@@ -102,6 +102,42 @@ jobs:
             core-py/tests/last_resilience_report.json
             core-py/tests/last_media_report.json
 
+  perf:
+    name: 性能守门（批处理 / 载荷）
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装 Qt 运行库
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libxkbfile1 libxkbcommon0 libdbus-1-3 libfontconfig1 libnss3 \
+            libglib2.0-0 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2 \
+            libxshmfence1 fonts-noto-cjk
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+
+      - name: 同步 Python 依赖
+        working-directory: core-py
+        run: uv sync --extra dev --python 3.12
+
+      # 阈值都是「差一个数量级」级别的（见 run_bench.py 的 GUARD 表）：
+      # 真正要挡的是批处理被去掉（burst-800 会从 0.28 ms/次退化成 ~200 ms/次）、
+      # 载荷路径退化，以及「为了快把结果搞错」——后者由两次正确性回归守。
+      - name: 性能守门
+        working-directory: core-py
+        run: .venv/bin/python benchmarks/run_bench.py --guard --json benchmarks/last_bench.json
+
+      - name: 失败时留下读数
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bench-report
+          path: core-py/benchmarks/last_bench.json
+
   frontend:
     name: 前端类型与产物指纹
     runs-on: ubuntu-22.04

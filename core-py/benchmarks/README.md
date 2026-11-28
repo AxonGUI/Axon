@@ -21,6 +21,27 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb \
 Axon JS→PY 的串行/突发/载荷/getVar，Python 侧驱动 PY→JS 与跨窗口扇出，
 另外测并发伸缩与常驻内存。结果同时打印并写进 `--json`。
 
+## CI 守门（`--guard`）
+
+CI 里跑的是 `--guard`，它不看「快了多少」，只看**有没有退一个数量级**：
+
+```bash
+python core-py/benchmarks/run_bench.py --guard --json core-py/benchmarks/last_bench.json
+```
+
+| 判据 | 阈值 | 本机实测 | 想挡的是什么 |
+| --- | --- | --- | --- |
+| `burst-800/perCall` | ≤ 20 ms | 0.28 ms | 批处理被去掉（会退化成 ~200 ms/次） |
+| `burst-200/perCall` | ≤ 40 ms | 1.06 ms | 同上，小规模也要合并 |
+| `seq-1B/p50` | ≤ 1.5 s | 205 ms | 串行路径被塞进多余的等待/节流 |
+| `payload-4MB/perCallMs` | ≤ 3 s | 53 ms | 大载荷路径退化（例如误加逐字节拷贝） |
+| echo 20 次回值 | 全等 | 20/20 | 「为了快把参数/结果搞错」 |
+| 4 MB 往返长度 | 精确 | 4 MiB | 载荷被截断或转义出错 |
+
+阈值故意留了一到两个数量级的余量：CI runner 比本机慢几倍也不会误报，但真正的
+结构性退化（批处理没了、多了一次冲洗）一定越线。失败时 `last_bench.json` 会作为
+产物上传。
+
 ## 结果（2026-11-25，本机容器：无 GPU、llvmpipe 软件渲染、Xvfb 1600×1000）
 
 ### 1. 单次往返延迟
