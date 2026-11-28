@@ -76,6 +76,12 @@ jobs:
         working-directory: core-py
         run: .venv/bin/python tests/run_resilience_tests.py
 
+      # 媒体走 axon://：真 <video> 的元数据 / seekable / 跳转，外加 4 个 Range 请求的字节核对。
+      # 视频能拖进度条靠的就是这些 206；越界区间那条同时守着「别让 Qt seek 越界把进程带崩」。
+      - name: 跑 media / Range 验证
+        working-directory: core-py
+        run: .venv/bin/python tests/run_media_tests.py
+
       # 真窗口（Xvfb，不是 offscreen 平台）：确认窗口真的出现、页面真的能跑。
       # 平台必须显式给 xcb——offscreen 平台的 isExposed() 也会返回 True，
       # 只有 platform/not_offscreen 那条能把两者区分开。
@@ -94,6 +100,7 @@ jobs:
             core-py/tests/last_report.json
             core-py/tests/last_multi_window_report.json
             core-py/tests/last_resilience_report.json
+            core-py/tests/last_media_report.json
 
   frontend:
     name: 前端类型与产物指纹
