@@ -1,0 +1,91 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>axon:// media</title>
+  </head>
+  <body>
+    <p id="status">loading</p>
+    <video id="v" width="320" height="240" preload="auto" muted></video>
+    <script>
+      const src = new URLSearchParams(location.search).get("src");
+      const video = document.getElementById("v");
+      const status = document.getElementById("status");
+      window.__media = null;
+
+      function report(value) {
+        window.__media = JSON.stringify(value);
+        status.textContent = value.ok ? "ok" : "fail";
+      }
+
+      (async () => {
+        const out = { src: src, ok: false, step: "init" };
+        try {
+          video.src = src;
+          await new Promise((resolve, reject) => {
+            video.onloadedmetadata = resolve;
+            video.onerror = () => reject(new Error("media error code=" + (video.error && video.error.code)));
+            setTimeout(() => reject(new Error("metadata timeout")), 10000);
+          });
+          out.step = "metadata";
+          out.duration = video.duration;
+          out.seekableLength = video.seekable.length;
+          out.seekableEnd = video.seekable.length ? video.seekable.end(0) : null;
+          out.videoWidth = video.videoWidth;
+          out.videoHeight = video.videoHeight;
+
+          const target = Math.round(video.duration * 65) / 100;
+          out.target = target;
+          video.currentTime = target;
+          await new Promise((resolve, reject) => {
+            const onSeeked = () => { cleanup(); resolve(); };
+            const onError = () => { cleanup(); reject(new Error("seek error")); };
+            const cleanup = () => {
+              video.removeEventListener("seeked", onSeeked);
+              video.removeEventListener("error", onError);
+            };
+            video.addEventListener("seeked", onSeeked);
+            video.addEventListener("error", onError);
+            setTimeout(() => { cleanup(); reject(new Error("seek timeout")); }, 10000);
+          });
+          out.step = "seeked";
+          out.currentTime = video.currentTime;
+          out.seekDelta = Math.abs(video.currentTime - target);
+          // 再往后播一点，确认 seek 之后还有数据可读（不是只有头尾）
+          await video.play().catch(() => {});
+          await new Promise((r) => setTimeout(r, 350));
+          out.playedFrom = video.currentTime;
+          video.pause();
+          out.framesAdvanced = video.currentTime > target;
+          out.ok = out.seekDelta <= 0.35 && out.seekableEnd === out.duration && video.videoWidth > 0;
+          // 协议层再验一遍：axon:// 对 Range 要回 206 + Content-Range，
+          // 且切出来的字节必须正好是那一段（媒体能跳，靠的就是这个）。
+          // 越界区间必须被我们自己 fail 掉：交给 Qt 去 seek 会直接 abort 进程。
+          // 越界区间必须由我们自己 fail 掉：交给 Qt 去 seek 越界位置会 abort 整个进程。
+          // 只等状态、不读 body —— 被 fail 的 job 的 body 读起来会一直挂着。
+          out.oversize = await Promise.race([
+            fetch(src, { headers: { Range: "bytes=999999-" } })
+              .then((r) => ({ resolved: true, status: r.status }))
+              .catch((e) => ({ resolved: false, error: String(e) })),
+            new Promise((r) => setTimeout(() => r({ timeout: true }), 3000)),
+          ]);
+          out.ranges = [];
+          for (const spec of ["bytes=0-99", "bytes=1000-1099", "bytes=-50"]) {
+            const r = await fetch(src, { headers: { Range: spec } });
+            const b = new Uint8Array(await r.arrayBuffer());
+            out.ranges.push({
+              spec, status: r.status, len: b.length,
+              first: b.length ? b[0] : null, last: b.length ? b[b.length - 1] : null,
+              cr: r.headers.get("content-range"),
+            });
+          }
+          report(out);
+        } catch (err) {
+          out.ok = false;
+          out.error = String(err && err.message ? err.message : err);
+          report(out);
+        }
+      })();
+    </script>
+  </body>
+</html>

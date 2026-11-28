@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Iterable
+from typing import Any, Iterable, cast
 
 from PySide6.QtCore import QBuffer, QByteArray, QFile, QIODevice, QObject, QUrl
 from PySide6.QtWebChannel import QWebChannel
@@ -48,6 +48,71 @@ class AxonAssetSchemeHandler(QWebEngineUrlSchemeHandler):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.served = 0
+        self.range_requests = 0
+        self.rejected_ranges = 0
+
+    @staticmethod
+    def _header(job: QWebEngineUrlRequestJob, name: bytes) -> bytes:
+        """取请求头。PySide6 6.11 把它暴露成 dict[QByteArray, QByteArray]。"""
+        try:
+            headers = cast("dict[QByteArray, Any]", job.requestHeaders())
+        except (AttributeError, TypeError):
+            return b""
+        if not isinstance(headers, dict):
+            return b""
+        value = headers.get(QByteArray(name))
+        if value is None:
+            return b""
+        data = getattr(value, "data", None)
+        if callable(data):
+            return cast("bytes", data())
+        if isinstance(value, (bytes, bytearray)):
+            return bytes(value)
+        return b""
+
+    @staticmethod
+    def parse_range(header: bytes, size: int) -> tuple[int, int] | str | None:
+        """解析单区间 Range。
+
+        返回 ``(start, length)``；``"unsatisfiable"`` 表示区间越界（应回 416）；
+        ``None`` 表示没有 Range 或多区间（按整份内容回，RFC 允许）。
+        """
+        if not header or size <= 0:
+            return None
+        text = header.decode("latin-1").strip()
+        if not text.lower().startswith("bytes="):
+            return None
+        spec = text[6:].replace(" ", "")
+        if "," in spec:  # 多区间：不实现 multipart/byteranges，回整份
+            return None
+        first, sep, last = spec.partition("-")
+        if not sep:
+            return None
+        if first == "":  # bytes=-N：末尾 N 字节
+            try:
+                suffix = int(last)
+            except ValueError:
+                return None
+            if suffix <= 0:
+                return "unsatisfiable"
+            start = max(0, size - suffix)
+            return start, size - start
+        try:
+            start = int(first)
+        except ValueError:
+            return None
+        if start >= size:
+            return "unsatisfiable"
+        if last == "":
+            return start, size - start
+        try:
+            end = int(last)
+        except ValueError:
+            return None
+        if end < start:
+            return None
+        end = min(end, size - 1)
+        return start, end - start + 1
 
     def requestStarted(self, job: QWebEngineUrlRequestJob) -> None:  # noqa: N802 - Qt 命名
         asset = AxonAsset.lookup(job.requestUrl().toString())
@@ -55,6 +120,22 @@ class AxonAssetSchemeHandler(QWebEngineUrlSchemeHandler):
             job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
             return
         self.served += 1
+
+        # Range 由 Qt/Chromium 自己处理：它会把 reply 的设备 seek 到区间起点、
+        # 只读区间长度，并生成 206 + Content-Range。我们自己再切一刀反而会
+        # 触发它把区间套在区间上（实测：QBuffer::seek Invalid pos → 进程 abort）。
+        # 所以这里只做两件事：① 越界区间自己 fail 掉，别让它拿去 seek（越界
+        # seek 会让 QtWebEngine 直接 abort）；② 把完整设备交给它。
+        size = asset.size
+        header = self._header(job, b"Range")
+        parsed = self.parse_range(header, size)
+        if parsed == "unsatisfiable":
+            self.rejected_ranges += 1
+            job.fail(QWebEngineUrlRequestJob.Error.RequestFailed)
+            return
+        if parsed is not None:
+            self.range_requests += 1
+
         try:
             job.setAdditionalResponseHeaders(
                 {
@@ -65,17 +146,25 @@ class AxonAssetSchemeHandler(QWebEngineUrlSchemeHandler):
         except (AttributeError, TypeError):
             pass
         mime = asset.mime.encode("ascii", "replace")
+        # 后缀区间（bytes=-N）Qt 不替我们定位：它按 Content-Range 报末尾 N 字节，
+        # 但读的时候仍从设备当前位置开始（实测 first 字节是文件头）。所以这里
+        # 自己把设备挪到 start，其余区间保持不动——Qt 会 seek 到区间起点。
+        start = parsed[0] if isinstance(parsed, tuple) and header.strip().startswith(b"bytes=-") else 0
         if asset.path is not None:
             file = QFile(str(asset.path))
             if not file.open(QIODevice.OpenModeFlag.ReadOnly):
                 job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
                 return
+            if start:
+                file.seek(start)
             file.setParent(job)  # 让 job 负责生命周期
             job.reply(mime, file)
             return
         buffer = QBuffer(job)
         buffer.setData(QByteArray(asset.data or b""))
         buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        if start:
+            buffer.seek(start)
         job.reply(mime, buffer)
 
 
