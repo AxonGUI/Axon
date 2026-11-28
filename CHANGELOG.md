@@ -5,6 +5,66 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义为
 `MAJOR.MINOR.PATCH`。Python 包名 `axon-gui`（模块名 `axon`），npm 包名 `axon-gui`。
 
+## [5.8.1] - 2026-11-28
+
+### 新增
+
+- **`axon://` 支持 Range**：`<video src="axon://…">` 能拖进度条、边下边播、断点续传。
+  媒体栈发 `Range: bytes=…` 时回 `206 Partial Content` + `Content-Range`；分段本身由
+  QtWebEngine 做（它把 reply 的设备 seek 到区间起点、只读区间长度），框架补两处边界：
+  越界区间提前 `fail()`（回 `400`，否则 Qt seek 越界会让渲染进程 abort）、后缀区间
+  （`bytes=-N`）自己 `seek(start)`。多区间不实现 multipart，按整份回 `200`（RFC 7233 允许）。
+
+### 验证
+
+- 新增 `core-py/tests/run_media_tests.py`（11 条：真 `<video>` 的元数据 / `seekable` /
+  跳到 65% / 跳完继续播 + `bytes=0-99` / `1000-1099` / `-50` 的字节核对 + 越界不崩），
+  已接进 `ci.yml`（三个 Python 版本）与 `macos.yml`（两个架构）。
+
+## [5.8.0] - 2026-11-27
+
+### 新增
+
+- **崩溃恢复**：渲染进程退出（崩溃 / 被杀）时，挂起的 Python→JS 调用立刻以
+  `AxonChannelLostError`（`code = "CHANNEL_LOST"`）收场，不再永远悬着；派发
+  `renderProcessCrashed` 事件（载荷 `{webName, status, exitCode, failedCalls, willReload}`），
+  默认自动重载页面并在 5 秒稳定后清零崩溃计数。`AxonGUIOptions` 新增 `crash_recovery`
+  （`"reload"` 默认 / `"none"` 自己接管）与 `crash_reload_limit`（默认 3 次）。
+- **断线语义**：页面卸载（`pagehide` / `beforeunload`）时 JS 侧把在飞的 Promise 全部
+  reject 成 `AxonChannelLostError`，通道状态变成 `{connected: false, reason: "page-unloaded"}`。
+- JS 侧导出 `AxonChannelLostError`、`markChannelDisconnected()`；Python 侧导出
+  `AxonChannelLostError`、`fail_pending_for()`。
+
+### 修复
+
+- 关闭窗口时挂起的调用用 `AxonNotConnectedError` 收场（原来要等 `destroyed`，而
+  `processEvents()` 不处理 DeferredDelete，可能永远等不到）。
+
+## [5.7.3] - 2026-11-27
+
+### 新增
+
+- **Python 3.13 / 3.14 支持**：`requires-python = ">=3.12,<3.16"`（上限跟 PySide6 的实际支持面对齐），
+  CI 矩阵覆盖 3.12 / 3.13 / 3.14。
+
+### 修复
+
+- **3.14 上关窗口后进程 abort**（`Must be called on Chrome_UIThread; actually called on Unknown Thread`）：
+  关掉的窗口只从注册表摘掉、没销毁，`QWebEngineView` 的 C++ 析构等 Python GC，若回收发生在工作线程
+  就会在非 GUI 线程调用 Chromium。现在 `closeEvent` 里显式 `setParent(None)` + `deleteLater()`，
+  并寄存引用直到 Qt 在主线程发出 `destroyed`。
+
+## [5.7.2] - 2026-11-27
+
+### 变更（依赖）
+
+- `PySide6>=6.7,<7.0`（原来无约束）；`setuptools>=77`；新增 `dev` extra（`mypy>=2.4,<3`）。
+- 前端：TypeScript 7 / Vite 8 / vite-plugin-dts 5 / uuid 14；Vite 8 换 rolldown 后不再传递安装
+  esbuild，改为显式 devDependency；npm `engines.node >= 20.19`。
+- CI：Actions 升到 checkout v7 / setup-node v7 / setup-python v7 / upload-artifact v7 /
+  download-artifact v8 / configure-pages v6 / upload-pages-artifact v5 / deploy-pages v5 /
+  gh-release v3；`setup-uv` 钉 `v10.4.0`（它没有浮动的 `v10` 主标签）。
+
 ## [5.7.1] - 2026-11-26
 
 ### 新增
