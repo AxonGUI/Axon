@@ -337,9 +337,104 @@ def measure_startup(url: str):
     return {"window+page": round(t_page or -1, 1), "channel-ready": round(t_channel or -1, 1)}
 
 
+# --guard 的判据。都是「差一个数量级」才失败的那种阈值：本机 p50 实测 205 ms、
+# burst-800 每调用 0.28 ms，CI 上慢几倍也不该越线；真正要挡的是「批处理被去掉」
+# （那会让 burst-800 变成 ~205 ms/次）和「载荷路径退化成逐字节」。
+GUARD = {
+    "js_side/burst-800/perCall": (20.0, "800 次调用摊薄到每次 ≤ 20 ms（去掉批处理会变成 ~200 ms）"),
+    "js_side/burst-200/perCall": (40.0, "200 次调用摊薄到每次 ≤ 40 ms"),
+    "js_side/seq-1B/p50": (1500.0, "串行往返 p50 ≤ 1.5 s（本机 205 ms，慢 7 倍仍算过）"),
+    "js_side/payload-4MB/perCallMs": (3000.0, "4 MB 载荷单次 ≤ 3 s"),
+}
+
+
+def _dig(result: dict, path: str) -> float:
+    node: object = result
+    for part in path.split("/"):
+        if not isinstance(node, dict) or part not in node:
+            raise KeyError(path)
+        node = node[part]
+    return float(node)  # type: ignore[arg-type]
+
+
+def js_async(view: AxonGUI, code: str, expr: str, timeout: float = 150.0):
+    """跑一段 async JS，等它把结果写进 ``expr``，再把 JSON 读回来。"""
+    js_blocking(view, f"{expr} = null; {code}", 10)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        raw = js_blocking(view, f"{expr} ? {expr} : ''", 10)
+        if raw:
+            return json.loads(raw)
+        QApplication.processEvents()
+        time.sleep(0.05)
+    raise TimeoutError(f"{expr} 超时")
+
+
+def run_guard(result: dict, view: AxonGUI) -> int:
+    """结构化判据 + 两次正确性回归；返回失败条数。"""
+    failures = 0
+    print("\n[guard] 阈值检查")
+    for path, (limit, why) in GUARD.items():
+        try:
+            value = _dig(result, path)
+        except (KeyError, TypeError, ValueError):
+            print(f"FAIL  {path:<22} 缺读数")
+            failures += 1
+            continue
+        ok = value <= limit
+        print(f"{'PASS' if ok else 'FAIL'}  {path:<22} {value:>9.2f} ≤ {limit:<7} {'' if ok else why}")
+        failures += 0 if ok else 1
+
+    # 正确性：批处理能把调用合并，但不能把参数或结果搞错——这是性能改动最容易踩的坑。
+    print("[guard] 正确性")
+    try:
+        corr = js_async(
+            view,
+            """(async () => {
+              const bad = [];
+              const call = window.axon.Axon.Bench;
+              for (let i = 0; i < 20; i++) {
+                const v = await call.echo(i);
+                if (v !== i) bad.push([i, String(v)]);
+              }
+              window.__corr = JSON.stringify({ bad });
+            })();""",
+            "window.__corr",
+        )
+        bad = corr.get("bad") or []
+        ok = not bad
+    except Exception as exc:  # noqa: BLE001 - guard 要把异常显示成 FAIL 而不是崩
+        ok, bad = False, repr(exc)[:120]
+    print(f"{'PASS' if ok else 'FAIL'}  echo 回值一致           {'20/20' if ok else bad[:3]}")
+    failures += 0 if ok else 1
+
+    size = 4 << 20
+    try:
+        big = js_async(
+            view,
+            f"""(async () => {{
+              const blob = "x".repeat({size});
+              const v = await window.axon.Axon.Bench.echo({{ blob }});
+              window.__big = JSON.stringify({{ len: v && v.blob ? v.blob.length : -1 }});
+            }})();""",
+            "window.__big",
+        )
+        ok = big.get("len") == size
+    except Exception as exc:  # noqa: BLE001
+        ok, big = False, repr(exc)[:120]
+    print(f"{'PASS' if ok else 'FAIL'}  4 MB 载荷往返         {'' if ok else big}")
+    failures += 0 if ok else 1
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--json", default=str(HERE / "last_bench.json"))
+    parser.add_argument(
+        "--guard",
+        action="store_true",
+        help="按阈值判定并通过退出码报告（CI 用），而不是只打印读数",
+    )
     args = parser.parse_args()
 
     ensure_bundle()
@@ -400,13 +495,17 @@ def main() -> int:
         "memory_mb": {"two_windows": memory_before},
     }
     Path(args.json).write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    failures = 0
+    if args.guard:
+        failures = run_guard(result, views[0])
+        print(f"\n[guard] 共 {len(GUARD) + 2} 条, 失败 {failures} 条")
     print(json.dumps(result, indent=2, ensure_ascii=False))
     for v in views:
         v.close()
     QApplication.processEvents()
     httpd.shutdown()
     shutil.rmtree(HERE / "web" / "__pycache__", ignore_errors=True)
-    return 0
+    return 0 if failures == 0 else 1
 
 
 if __name__ == "__main__":
