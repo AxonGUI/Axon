@@ -5,6 +5,72 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 <p align="center"><a href="CHANGELOG.md">简体中文</a> · <b>English</b></p>
 
+## [5.8.1] - 2026-11-28
+
+### Added
+
+- **Range support on `axon://`**: `<video src="axon://…">` can seek, stream progressively and resume
+  downloads. When the media stack sends `Range: bytes=…` the framework answers `206 Partial Content`
+  with a `Content-Range` header; the slicing itself is done by QtWebEngine (it seeks the reply device
+  to the range start and reads only the requested length). The framework covers two edges: an
+  out-of-bounds range is failed early with `400` (otherwise Qt seeks past EOF and aborts the renderer
+  process), and a suffix range (`bytes=-N`) seeks the device itself. Multi-range requests are not
+  implemented as multipart and fall back to a full `200`, which RFC 7233 allows.
+
+### Verified
+
+- New `core-py/tests/run_media_tests.py` (11 checks: a real `<video>` for metadata / `seekable` /
+  seek to 65% / playback after seek, plus byte-level checks for `bytes=0-99`, `1000-1099`, `-50`, and
+  an out-of-bounds range that must not crash), wired into `ci.yml` (three Python versions) and
+  `macos.yml` (two architectures).
+
+## [5.8.0] - 2026-11-27
+
+### Added
+
+- **Crash recovery**: when the render process dies (crash or kill), pending Python → JS calls settle
+  immediately with `AxonChannelLostError` (`code = "CHANNEL_LOST"`) instead of hanging forever, and a
+  `renderProcessCrashed` event is dispatched (`{webName, status, exitCode, failedCalls, willReload}`).
+  The page reloads automatically by default, with the crash counter reset after 5 stable seconds.
+  `AxonGUIOptions` gains `crash_recovery` (`"reload"` by default, `"none"` to take over) and
+  `crash_reload_limit` (3 by default).
+- **Disconnect semantics**: on `pagehide` / `beforeunload` the JS side rejects every in-flight promise
+  with `AxonChannelLostError` and the channel status becomes
+  `{connected: false, reason: "page-unloaded"}`.
+- New exports: `AxonChannelLostError` and `markChannelDisconnected()` on the JS side,
+  `AxonChannelLostError` and `fail_pending_for()` on the Python side.
+
+### Fixed
+
+- Pending calls are now settled with `AxonNotConnectedError` when a window closes (previously they
+  waited for `destroyed`, which `processEvents()` never delivers — DeferredDelete is not processed).
+
+## [5.7.3] - 2026-11-27
+
+### Added
+
+- **Python 3.13 / 3.14 support**: `requires-python = ">=3.12,<3.16"` (the upper bound matches what
+  PySide6 actually publishes), with CI covering 3.12 / 3.13 / 3.14.
+
+### Fixed
+
+- **Process abort on 3.14 after closing a window** (`Must be called on Chrome_UIThread; actually called
+  on Unknown Thread`): a closed window was only removed from the registry, not destroyed, so
+  `QWebEngineView`'s C++ destructor waited for Python GC — and collecting on a worker thread calls
+  Chromium off the GUI thread. `closeEvent` now does `setParent(None)` + `deleteLater()` and keeps a
+  reference until Qt emits `destroyed` on the main thread.
+
+## [5.7.2] - 2026-11-27
+
+### Changed (dependencies)
+
+- `PySide6>=6.7,<7.0` (previously unbounded); `setuptools>=77`; new `dev` extra (`mypy>=2.4,<3`).
+- Frontend: TypeScript 7 / Vite 8 / vite-plugin-dts 5 / uuid 14. Vite 8 (rolldown) no longer installs
+  esbuild transitively, so it is an explicit devDependency; npm `engines.node >= 20.16`.
+- CI: Actions bumped to checkout v7 / setup-node v7 / setup-python v7 / upload-artifact v7 /
+  download-artifact v8 / configure-pages v6 / upload-pages-artifact v5 / deploy-pages v5 /
+  gh-release v3; `setup-uv` is pinned to `v10.4.0` (it has no floating `v10` major tag).
+
 ## [5.7.1] - 2026-11-26
 
 ### Added
