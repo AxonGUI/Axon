@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 <p align="center"><a href="CHANGELOG.md">简体中文</a> · <b>English</b></p>
 
+## [5.8.2] - 2026-11-28
+
+### Added
+
+- **Python 3.15 support**: on 3.15.2 the suites pass (49/49 web, 18/18 multi-window,
+  20/20 crash-recovery, 11/11 media/Range) and the CI matrix now covers 3.12 / 3.13 / 3.14 / 3.15.
+  The install metadata is unchanged (`>=3.12,<3.16`, the upper bound matches PySide6's wheels).
+
 ## [5.8.1] - 2026-11-28
 
 ### Added

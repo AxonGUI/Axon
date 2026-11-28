@@ -5,6 +5,14 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义为
 `MAJOR.MINOR.PATCH`。Python 包名 `axon-gui`（模块名 `axon`），npm 包名 `axon-gui`。
 
+## [5.8.2] - 2026-11-28
+
+### 新增
+
+- **Python 3.15 支持**：3.15.2 上实测验证台 49/49、跨窗口 18/18、崩溃恢复 20/20、
+  media/Range 11/11，CI 矩阵扩到 3.12 / 3.13 / 3.14 / 3.15。安装元数据不变
+  （`>=3.12,<3.16`，上界跟 PySide6 实际发的轮子对齐）。
+
 ## [5.8.1] - 2026-11-28
 
 ### 新增
