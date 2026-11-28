@@ -15,19 +15,6 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
-  - package-ecosystem: npm
-    directory: /docs/web
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    groups:
-      docs-minor:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
   - package-ecosystem: pip
     directory: /core-py
     schedule:
