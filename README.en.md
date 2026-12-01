@@ -130,7 +130,7 @@ pages), `12/12` assertions in docs-only mode. The itemised list is in
 
 A personal project, the API still moves: the core channels (calls / properties / events / store /
 main thread) work end to end, Linux and Windows have regression scripts plus a packaging self-check,
-`pip install axon-gui` resolves from PyPI (5.3.5) and `axon-gui@1.1.1` is on npm. Good as an architecture
+`pip install axon-gui` resolves from PyPI (5.8.3) and `axon-gui@1.5.1` is on npm. Good as an architecture
 reference or as source you read and adapt; not something to put into production as a dependency yet.
 
 ---

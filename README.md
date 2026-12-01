@@ -116,7 +116,7 @@ core-py/.venv/bin/python core-py/tests/run_multi_window_tests.py  # 18 条跨窗
 个人项目，API 还在动：核心通道（调用/属性/事件/Store/主线程）已经端到端跑通，
 Linux / Windows / macOS（arm64 + Intel）三平台都有回归脚本，macOS 还会在 CI 上做真窗口可见性检查。
 渲染进程崩溃与通道中途断开也有确定行为（`AxonChannelLostError` + `renderProcessCrashed` 事件 + 自动重载），
-不是让调用永远悬着。PyPI 上是 `axon-gui` 5.8.0，npm 上是 `axon-gui@1.5.0`。
+不是让调用永远悬着。PyPI 上是 `axon-gui` 5.8.3，npm 上是 `axon-gui@1.5.1`。
 适合当架构参考或直接读源码改造，不建议现在作为生产依赖引入。
 
 ---
