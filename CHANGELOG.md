@@ -1,3 +1,7 @@
+## 5.8.3
+
+- `await Axon.<controller>` 不再被 Proxy 的 `then` 噎住（控制器级 Proxy 对 `then` 与 Symbol 返回 `undefined`，`await Axon.Controller` 直接得到它本身；`await Axon.Controller.prop` 的属性语义不变）。
+
 # 变更记录
 
 <p align="center"><b>简体中文</b> · <a href="CHANGELOG.en.md">English</a></p>

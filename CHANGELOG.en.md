@@ -1,3 +1,7 @@
+## 5.8.3
+
+- `await Axon.<controller>` no longer trips over the Proxy `then` hook (the controller-level Proxy returns `undefined` for `then` and Symbols, so `await Axon.Controller` resolves to the controller itself; property reads such as `await Axon.Controller.prop` behave as before).
+
 # Changelog
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions use
