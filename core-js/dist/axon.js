@@ -795,8 +795,9 @@ function Y(e) {
 	} : { args: e };
 }
 var le = new Proxy({}, { get(e, t) {
-	return new Proxy({}, {
+	if (t !== "then" && typeof t != "symbol") return new Proxy({}, {
 		get(e, n) {
+			if (n === "then" || typeof n == "symbol") return;
 			let r = (...e) => W.call({
 				controller_id: t,
 				func: n,
@@ -814,7 +815,7 @@ var le = new Proxy({}, { get(e, t) {
 			}, r;
 		},
 		set(e, n, r) {
-			return W.setVar({
+			return typeof n == "symbol" || W.setVar({
 				controller_id: t,
 				var_name: n,
 				value: r

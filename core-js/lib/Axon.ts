@@ -98,11 +98,24 @@ export function packCallArgs(callArgs: any[]): PackedCall {
 export const Axon = new Proxy(
   {},
   {
-    get(_, controller_id: string) {
+    get(_, controller_id: string | symbol) {
+      // Promise 规范化会读 then: 根对象上放一个不可调用的 then,
+      // `await Axon` / Promise.resolve(Axon) 才当成普通对象解析, 而不是
+      // 去解引用一个名叫 then 的控制器。Symbol 同理 (inspect/toStringTag)。
+      if (controller_id === "then" || typeof controller_id === "symbol") {
+        return undefined;
+      }
       return new Proxy(
         {},
         {
-          get(_, prop: string) {
+          get(_, prop: string | symbol) {
+            // 控制器级 Proxy 也必须挡 then: 否则 `await Axon.Controller`
+            // 会把 "then" 当成一次 getVar, 抛
+            // `Property then of Controller … not found`。
+            // 属性级的 thenable (`await Axon.Controller.prop`) 不受影响。
+            if (prop === "then" || typeof prop === "symbol") {
+              return undefined;
+            }
             const dispatcher = (...callArgs: any[]) =>
               AxonCall.call({
                 controller_id,
@@ -140,7 +153,10 @@ export const Axon = new Proxy(
             };
             return dispatcher;
           },
-          set(_, prop: string, value) {
+          set(_, prop: string | symbol, value) {
+            if (typeof prop === "symbol") {
+              return true;
+            }
             AxonCall.setVar({
               controller_id,
               var_name: prop,

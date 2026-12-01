@@ -1,7 +1,7 @@
 {
   "name": "axon-gui",
-  "version": "1.5.0",
-  "libHash": "9329521e6511a7cd074e7834c55b3eab0298b12679c02c77011ce16b96685f7d",
+  "version": "1.5.1",
+  "libHash": "687bd251302a3e01e22a5ee4c4a29771ad860ffea9d3eaa00f9191a878abdc39",
   "files": [
     "lib/Axon.ts",
     "lib/AxonChannel.ts",
