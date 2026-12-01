@@ -69,9 +69,14 @@ git push -u origin fix/something
 
 ## 发版
 
-1. 改版本号：`core-py/pyproject.toml`，以及 `docs/web/guide/quickstart.md` 与 `docs/web/en/guide/quickstart.md` 里的 wheel URL。
+1. 改版本号：`core-py/pyproject.toml` **与 `core-js/package.json` 一起改**（Python 5.x 与 npm 1.x 成对），
+   顺序是「改版本 → `cd core-js && npm run build` → 提交 `core-js/dist`」——`dist/build-info.json`
+   记的是构建时的版本，先 build 后改版本会让 CI 的「前端类型与产物指纹」变红。另外改
+   `docs/web/guide/quickstart.md` 与 `docs/web/en/guide/quickstart.md` 里的 wheel URL。
 2. 写 `CHANGELOG.md` 与 `CHANGELOG.en.md`（把 `Unreleased` 挪成新版本号）。
-3. `git tag -a v<版本> -m "Axon <版本>"` 并 push tag → `.github/workflows/release.yml` 产出
+3. **先把改动 PR 合并进 main，再在 main 上打 tag**（`git switch main && git pull` 之后
+   `git tag -a v<版本> -m "Axon <版本>"`）。tag 打在 PR 分支上时，tag 的提交不在 main 的祖先链里，
+   事后只能靠重写公开 tag 才能修正。push tag → `.github/workflows/release.yml` 产出
    Python 包 / npm 包 / Windows + Linux 客户端。
 4. **PyPI**：需要在 PyPI 上给这个仓库配一次 Trusted Publisher
    （Publisher: GitHub → `AxonGUI/Axon` → workflow `publish-pypi.yml` → environment `pypi`），
