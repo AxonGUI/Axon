@@ -297,7 +297,7 @@ class AxonJSCallHandler(QObject):
                 self.callback(
                     call_id,
                     "resolve",
-                    self._maybe_encode(
+                    self._outbound(
                         data["web_name"],
                         AxonController.get_attr(
                             data["web_name"], data["controller_id"], data["prop"]
@@ -350,8 +350,15 @@ class AxonJSCallHandler(QObject):
             self.returnReceiverBatchSignal.emit(items)
 
     @staticmethod
-    def _maybe_encode(web_name: WebName, value: Any) -> Any:
-        """JS 声明支持压缩时才压（老前端收到压缩块会不认得）。"""
+    def _outbound(web_name: WebName, value: Any) -> Any:
+        """出站值的**唯一**出口：所有 ``resolve`` 都从这里过。
+
+        前端 ``returnReceiverDecoded`` 对每一个 resolve 都做 decode，所以「编码」必须与
+        它成对；把编码收在这一个函数里，新增 ``type``（call / get / set …）时只要走
+        ``_outbound`` 就不会漏 —— 5.8.5 漏的正是 ``get`` 分支自己发值。
+
+        JS 声明支持压缩时才压（老前端收到压缩块会不认得）。
+        """
         from .AxonGUI import AxonGUI  # 局部导入：避免和 AxonGUI 的循环依赖
 
         web = AxonGUI.get_web(web_name)
@@ -364,7 +371,7 @@ class AxonJSCallHandler(QObject):
         try:
             _return = await func(*data.get("args") or [], **(data.get("kwargs") or {}))
             self.callback(
-                data["call_id"], "resolve", self._maybe_encode(data["web_name"], _return)
+                data["call_id"], "resolve", self._outbound(data["web_name"], _return)
             )
         except Exception:
             self.callback(data["call_id"], "reject", traceback.format_exc())
@@ -374,7 +381,7 @@ class AxonJSCallHandler(QObject):
         try:
             _return = func(*data.get("args") or [], **(data.get("kwargs") or {}))
             self.callback(
-                data["call_id"], "resolve", self._maybe_encode(data["web_name"], _return)
+                data["call_id"], "resolve", self._outbound(data["web_name"], _return)
             )
         except Exception:
             self.callback(data["call_id"], "reject", traceback.format_exc())

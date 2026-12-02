@@ -273,10 +273,6 @@ def python_tests() -> list[dict]:
         True,
     )
 
-    # 注意：JS 方法返回值这个方向两端都不走 codec（见 js2py_return_intact 的说明），
-    # 所以「撞名键不被误解压」只在 JS 侧测（codec/escape_py2js 与 codec/escape_js2py
-    # 两条 record 都在 tests.js），这里不再重复一条测不出来的记录。
-
     def js2py_return_intact() -> str:
         """JS 方法的大返回值必须原样到达。
 
@@ -318,9 +314,9 @@ def python_tests() -> list[dict]:
         saved = target._js_codec
         try:
             target._js_codec = True
-            on = _handler_cls._maybe_encode(web, big)
+            on = _handler_cls._outbound(web, big)
             target._js_codec = False
-            off = _handler_cls._maybe_encode(web, big)
+            off = _handler_cls._outbound(web, big)
         finally:
             target._js_codec = saved
         return {
@@ -340,9 +336,9 @@ def python_tests() -> list[dict]:
         saved = target._js_codec
         try:
             target._js_codec = True
-            below = _handler_cls._maybe_encode(web, "y" * (GZ_THRESHOLD - 1))
+            below = _handler_cls._outbound(web, "y" * (GZ_THRESHOLD - 1))
             noisy = base64.b64encode(os.urandom(GZ_THRESHOLD * 3 // 4)).decode("ascii")
-            packed = _handler_cls._maybe_encode(web, noisy)
+            packed = _handler_cls._outbound(web, noisy)
         finally:
             target._js_codec = saved
         return {
@@ -416,6 +412,48 @@ def python_tests() -> list[dict]:
         return "match" if installed == source else f"以 {installed} 在跑, 源码是 {source}"
 
     record("env/installed_matches_source", installed_matches_source, expected="match")
+
+    # ---- 协议形状：每一种 JSCallType 都得有往返断言 ----
+    # 5.8.5 修的 bug 是「新增/漏掉一条返回路径」的典型：前端对所有 resolve 都 decode，
+    # 后端只有方法调用 encode，`get` 分支自己发值就漏了。这里把「有哪些 type」钉在
+    # core-js 的源码上，并要求每个 type 都声明它由哪条断言覆盖往返 —— 以后 `JSCallType`
+    # 多出一个成员而没人加断言，这条就红。
+    _TYPE_COVERAGE = {
+        # type: (是否产出返回值, 覆盖往返的断言名)
+        "call": (True, ("codec/escape_py2js", "codec/js2py_return_intact")),
+        "get": (True, ("codec/getvar_big_prop", "codec/getvar_escaped_prop")),
+        "set": (False, ("js2py/setVar",)),  # 写后读回：set 本身 resolve None
+    }
+
+    def type_matrix() -> str:
+        import re
+
+        src = (REPO / "core-js" / "lib" / "AxonJSCall.ts").read_text(encoding="utf-8")
+        m = re.search(r"type JSCallType\s*=\s*([^;]+);", src)
+        if not m:
+            return "源码里找不到 JSCallType 声明"
+        declared = re.findall(r'"([a-z_]+)"', m.group(1))
+        missing = [t for t in declared if t not in _TYPE_COVERAGE]
+        extra = [t for t in _TYPE_COVERAGE if t not in declared]
+        if missing:
+            return f"这些 type 没有往返断言: {missing}"
+        if extra:
+            return f"断言表里有源码已不存在的 type: {extra}"
+        # 断言名必须真的出现在测试源码里（改名/删掉就红，别让映射表变成孤儿）
+        haystack = (REPO / "core-py" / "tests" / "run_web_tests.py").read_text(
+            encoding="utf-8"
+        ) + (REPO / "core-py" / "tests" / "web" / "tests.js").read_text(encoding="utf-8")
+        orphan = [
+            name
+            for _produces, names in _TYPE_COVERAGE.values()
+            for name in names
+            if name not in haystack or haystack.count(f'"{name}"') == 0
+        ]
+        if orphan:
+            return f"这些断言名在测试源码里不存在: {orphan}"
+        return f"ok@{len(declared)}"
+
+    record("protocol/type_matrix", type_matrix, expected=f"ok@{len(_TYPE_COVERAGE)}")
 
     return results
 
