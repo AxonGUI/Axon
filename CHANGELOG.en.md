@@ -10,8 +10,17 @@
 - **Crash reports lacked context**: `last_crash` only had `status`/`exitCode`/`normal`, which does
   not tell you *which* window crashed when several are open. It now carries `webName` and `url`.
 
+- **Reject payloads are now "one readable line + full traceback"**: Python used to send
+  `traceback.format_exc()` verbatim, so `e.message` was a multi-line block starting with
+  `Traceback (most recent call last):` and the useful line sat at the very end. The first line is
+  now a summary such as `ValueError: ...`, the full traceback follows it, and the frontend's
+  `AxonRemoteError.message` takes the first line while the new `detail` field keeps the rest.
+
 ### Tests
 
+- Web suite 61 → 63: `js2py/unknown_method`, `js2py/unknown_property` (an unknown method or
+  property must reject as `AxonRemoteError`/`REMOTE`, with a single-line `message` containing
+  `RuntimeError: Property ... not found` and the full traceback in `detail`).
 - Multi-window harness 18 → 21: `load/failure-recorded`, `load/failure-not-ready`,
   `load/failure-event` — a window is opened against a URL that cannot load and all three facts are
   checked; the latter two fail once the fix is removed.

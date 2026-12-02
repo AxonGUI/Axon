@@ -137,6 +137,18 @@ def get(web_name: WebName, controller_id: ControllerId) -> object:
     return controller
 
 
+def _reject_payload(exc: BaseException) -> str:
+    """把 Python 侧的异常转成前端能读的 reject 载荷：**一行摘要 + 完整 traceback**。
+
+    前端只拿得到字符串（``returnReceiver`` 把它包成 ``AxonRemoteError``）。整段
+    traceback 的第一行永远是 ``Traceback (most recent call last):``，真正有用的那行在
+    最后，于是 ``e.message`` 里最关键的信息反而藏在末尾。现在把摘要提到第一行，
+    JS 侧 ``message`` 取首行、``detail`` 留全文。
+    """
+    tb = traceback.format_exc()
+    return f"{type(exc).__name__}: {exc}\n{tb}"
+
+
 def get_attr(
     web_name: WebName, controller_id: ControllerId, prop: ControllerPropName
 ) -> Any:
@@ -316,8 +328,8 @@ class AxonJSCallHandler(QObject):
                 )
             else:
                 controller_sync_executor.submit(self.sync_call, prop, data)
-        except Exception:
-            self.callback(call_id, "reject", traceback.format_exc())
+        except Exception as exc:
+            self.callback(call_id, "reject", _reject_payload(exc))
 
     def callback(
         self,
@@ -373,8 +385,8 @@ class AxonJSCallHandler(QObject):
             self.callback(
                 data["call_id"], "resolve", self._outbound(data["web_name"], _return)
             )
-        except Exception:
-            self.callback(data["call_id"], "reject", traceback.format_exc())
+        except Exception as exc:
+            self.callback(data["call_id"], "reject", _reject_payload(exc))
 
     def sync_call(self, func: Callable[..., Any], data: JSCallData) -> None:
         """跑一个普通方法（在线程池里，别让 UI 线程卡住）。"""
@@ -383,8 +395,8 @@ class AxonJSCallHandler(QObject):
             self.callback(
                 data["call_id"], "resolve", self._outbound(data["web_name"], _return)
             )
-        except Exception:
-            self.callback(data["call_id"], "reject", traceback.format_exc())
+        except Exception as exc:
+            self.callback(data["call_id"], "reject", _reject_payload(exc))
 
 
 class JSCrossData(TypedDict, total=False):

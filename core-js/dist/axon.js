@@ -405,12 +405,14 @@ var C = class extends Error {
 		});
 	}
 }, D = class extends C {
+	detail;
 	constructor(e, t) {
-		super(e, {
+		let [n, ...r] = String(e).split("\n");
+		super(n || "远程调用失败", {
 			code: "REMOTE",
 			name: "AxonRemoteError",
 			cause: t
-		});
+		}), this.detail = r.join("\n").trim();
 	}
 }, O = !1;
 function k(e) {

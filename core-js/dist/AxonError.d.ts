@@ -28,7 +28,13 @@ export declare class AxonNotConnectedError extends AxonError {
 export declare class AxonChannelLostError extends AxonError {
     constructor(message?: string);
 }
-/** Python 侧抛出的异常，被转成 JS 错误。 */
+/** Python 侧抛出的异常，被转成 JS 错误。
+ *
+ * Python 送过来的是「一行摘要 + 换行 + 完整 traceback」：`message` 只留首行
+ * （`e.message` 在日志里能直接读），完整 traceback 放在 `detail`。
+ */
 export declare class AxonRemoteError extends AxonError {
-    constructor(message: string, cause?: unknown);
+    /** Python 侧的完整 traceback（`message` 里只有一行摘要）。 */
+    readonly detail: string;
+    constructor(payload: string, cause?: unknown);
 }
