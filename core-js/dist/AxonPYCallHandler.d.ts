@@ -36,7 +36,7 @@ declare module "./AxonChannel" {
 }
 export declare const AxonPYCallHandler: {
     init(): Promise<void>;
-    callback(retData: JSRetData): void;
+    callback(retData: JSRetData): Promise<void>;
     hasController({ call_id, controller_id, }: {
         call_id: CallId;
         controller_id: ControllerId;

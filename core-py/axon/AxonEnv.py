@@ -25,6 +25,15 @@ class AxonEnv(QObject):
         """告诉前端：这个后端会解压/会压缩大字符串。"""
         return True
 
+    @Property(bool, constant=True)
+    def supports_codec_ret(self) -> bool:
+        """告诉前端：这个后端也会解压「JS 方法的返回值」。
+
+        老后端（5.8.3 及以前）只解参数、不解返回值，不能收压缩回包——前端
+        靠这个属性缺失来保持「返回值不压」。
+        """
+        return True
+
     @Slot(bool)
     def codec(self, enabled: bool) -> None:
         """前端声明自己也会解压，之后才允许后端发压缩块。"""

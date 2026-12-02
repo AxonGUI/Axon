@@ -65,6 +65,13 @@
     boom() {
       throw new Error("js-boom");
     },
+    /** 报出收到的参数类型与长度：验「Python 压了、JS 解了」。 */
+    echoType(x) {
+      if (typeof x === "string") return "string|" + x.length;
+      if (x && typeof x === "object") return "object|" + Object.keys(x).join(",");
+      return typeof x;
+    },
+
     /** 大且可压缩的字符串：JS 侧 encode 必须真的发出压缩块。 */
     bigText(n) {
       return "x".repeat(n);
