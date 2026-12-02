@@ -259,6 +259,85 @@ def python_tests() -> list[dict]:
 
     record("asset/预算自动淘汰", budget_case, snippet="big=False")
 
+    # ---- 编解码与握手：AxonCodec.ts / AxonCodec.py 是两份实现，必须逐条对上 ----
+    # 大字符串能通不代表压缩真的发生了（不解压也能通），所以这里分开验：
+    # ①握手是否真开 ②压缩块是否真发出 ③键名撞标记是否不被误解压 ④关掉握手是否不压
+    import base64
+
+    from axon.AxonCodec import GZ_THRESHOLD
+    from axon.AxonJSCallHandler import AxonJSCallHandler as _handler_cls
+
+    record(
+        "codec/handshake_on",
+        lambda: getattr(AxonGUI.get_web(web), "_js_codec", None),
+        True,
+    )
+
+    # 注意：JS 方法返回值这个方向两端都不走 codec（见 js2py_return_intact 的说明），
+    # 所以「撞名键不被误解压」只在 JS 侧测（codec/escape_py2js 与 codec/escape_js2py
+    # 两条 record 都在 tests.js），这里不再重复一条测不出来的记录。
+
+    def js2py_return_intact() -> str:
+        """JS 方法的大返回值必须原样到达。
+
+        注意：这个方向当前**不做压缩**（JS `AxonPYCallHandler.callback` 直接把
+        retData 交给 `AxonPYCall.returnReceiver`，两端都没有 codec 调用），所以
+        这里只断言「数据完整」，不把「没压」写成期望——将来补上压缩时这条仍然成立。
+        """
+        size = GZ_THRESHOLD + 1024
+        text = Axon(web).JSBridge.bigText(size).result(10)
+        if not isinstance(text, str):
+            return f"类型不对: {type(text).__name__}"
+        if len(text) != size:
+            return f"长度不对: {len(text)} != {size}"
+        return "intact" if set(text) == {"x"} else "内容不对"
+
+    record("codec/js2py_return_intact", js2py_return_intact, expected="intact")
+
+    def guard_handshake() -> dict:
+        big = "x" * (GZ_THRESHOLD + 1024)
+        target = AxonGUI.get_web(web)
+        saved = target._js_codec
+        try:
+            target._js_codec = True
+            on = _handler_cls._maybe_encode(web, big)
+            target._js_codec = False
+            off = _handler_cls._maybe_encode(web, big)
+        finally:
+            target._js_codec = saved
+        return {
+            "on": isinstance(on, dict) and isinstance(on.get("__axon_gz"), str),
+            "off_unchanged": off == big,
+        }
+
+    record(
+        "codec/guard_handshake",
+        guard_handshake,
+        expected={"on": True, "off_unchanged": True},
+    )
+
+    def codec_edge_cases() -> dict:
+        """阈值以下不压；压不动的（压完仍 >= 90%）也原样返回。"""
+        target = AxonGUI.get_web(web)
+        saved = target._js_codec
+        try:
+            target._js_codec = True
+            below = _handler_cls._maybe_encode(web, "y" * (GZ_THRESHOLD - 1))
+            noisy = base64.b64encode(os.urandom(GZ_THRESHOLD * 3 // 4)).decode("ascii")
+            packed = _handler_cls._maybe_encode(web, noisy)
+        finally:
+            target._js_codec = saved
+        return {
+            "below_threshold_plain": isinstance(below, str),
+            "incompressible_plain": packed == noisy,
+        }
+
+    record(
+        "codec/threshold_and_ratio",
+        codec_edge_cases,
+        expected={"below_threshold_plain": True, "incompressible_plain": True},
+    )
+
     return results
 
 
