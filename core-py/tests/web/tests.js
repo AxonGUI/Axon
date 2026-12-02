@@ -65,6 +65,10 @@
     boom() {
       throw new Error("js-boom");
     },
+    /** 大且可压缩的字符串：JS 侧 encode 必须真的发出压缩块。 */
+    bigText(n) {
+      return "x".repeat(n);
+    },
   };
   AxonController.register("JSBridge", bridge);
   window.__bridge = bridge;
@@ -196,6 +200,19 @@
         typeof back === "string" && back.length >= n - 64,
         `Python 发 ${n} 字节，JS 收到 ${back && back.length}`
       );
+    }
+
+    /* 18b2. 键名撞压缩标记：两端都必须走 __axon_esc 转义，不能当压缩块去 gunzip */
+    {
+      const trap = await Axon.TestController.echo_trap_obj();
+      const trapOk =
+        !!trap && Object.keys(trap).length === 1 && typeof trap.__axon_gz === "string";
+      record("codec/escape_py2js", trapOk, `收到 ${JSON.stringify(trap)}`);
+
+      const back = await Axon.TestController.echo_obj(trapOk ? trap : { __axon_gz: "x" });
+      const backOk =
+        !!back && back.type === "dict" && !!back.value && back.value.__axon_gz === (trapOk ? trap.__axon_gz : "x");
+      record("codec/escape_js2py", backOk, `Python 收到 type=${back && back.type}`);
     }
 
     /* 18c. 二进制走 axon:// URL：img / fetch / 文件 / 释放 */

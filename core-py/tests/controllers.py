@@ -89,6 +89,24 @@ class TestController:
     def text_len(self, text):
         return len(text)
 
+    def echo_trap_obj(self):
+        """键名恰好撞上压缩标记：Python 侧 encode 必须包 __axon_esc，JS 侧拆包还原。
+
+        值是 gzip("TAMPERED-BY-ESCAPE") 的 base64 —— 转义失效时会真的被解开成那个
+        字符串，断言才咬得住。
+        """
+        return {"__axon_gz": "H4sIAAAAAAACAwtx9A1wDXJ10XWK1HUNdnYMcAUAxb5bIxIAAAA="}
+
+
+    def echo_obj(self, obj):
+        """回显收到的对象与类型。
+
+        JS→Py 调参方向同时经过 JS encode 与 Python decode：若 `__axon_esc`
+        转义失效，Python 会把撞名的桶真的 gunzip 成字符串，`type` 就从 dict
+        变成 str —— 断言靠这个区分。
+        """
+        return {"type": type(obj).__name__, "value": obj}
+
     def get_counter(self):
         return self.counter
 
