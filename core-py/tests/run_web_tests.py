@@ -356,6 +356,67 @@ def python_tests() -> list[dict]:
         expected={"below_threshold_plain": True, "incompressible_plain": True},
     )
 
+    def const_parity() -> dict:
+        """两份 AxonCodec 的常量必须逐字对上：阈值、压缩比、两个标记键。
+
+        这是**源码级**对照，不是行为测试：`AxonCodec.ts` 与 `AxonCodec.py`
+        各写死一份数字，只改一边时两侧的行为断言都可能照过（上面
+        `threshold_and_ratio` 读的是 Python 自己的常量），所以这里直接比源码。
+        """
+        import re
+
+        from axon.AxonCodec import MIN_RATIO, _ESC_KEY, _GZ_KEY
+
+        ts = (REPO / "core-js" / "lib" / "AxonCodec.ts").read_text(encoding="utf-8")
+
+        def ts_number(name: str) -> float | None:
+            m = re.search(
+                rf"\b{name}\s*=\s*(\d+(?:\.\d+)?(?:\s*\*\s*\d+(?:\.\d+)?)*)", ts
+            )
+            if not m:
+                return None
+            try:
+                value = 1.0
+                for part in re.split(r"\s*\*\s*", m.group(1)):
+                    value *= float(part)
+                return value
+            except ValueError:
+                return None
+
+        def ts_string(name: str) -> str | None:
+            m = re.search(rf'\b{name}\s*=\s*"([^"]+)"', ts)
+            return m.group(1) if m else None
+
+        return {
+            "threshold": ts_number("GZ_THRESHOLD") == float(GZ_THRESHOLD),
+            "ratio": ts_number("MIN_RATIO") == float(MIN_RATIO),
+            "gz_key": ts_string("GZ_KEY") == _GZ_KEY,
+            "esc_key": ts_string("ESC_KEY") == _ESC_KEY,
+        }
+
+    record(
+        "codec/const_parity",
+        const_parity,
+        expected={"threshold": True, "ratio": True, "gz_key": True, "esc_key": True},
+    )
+
+    def installed_matches_source() -> str:
+        """跑这套断言的 axon-gui 必须是这一份源码。
+
+        venv 停在旧 editable 安装时（例如源码已到 5.8.4、site-packages 还是
+        5.8.3），验证台照样全绿——测的是旧代码。这个坑本仓真踩过。
+        """
+        import importlib.metadata as md
+        import re
+
+        text = (REPO / "core-py" / "pyproject.toml").read_text(encoding="utf-8")
+        m = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
+        source = m.group(1) if m else "?"
+        installed = md.version("axon-gui")
+        return "match" if installed == source else f"以 {installed} 在跑, 源码是 {source}"
+
+    record("env/installed_matches_source", installed_matches_source, expected="match")
+
     return results
 
 
