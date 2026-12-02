@@ -7,6 +7,11 @@ from PySide6.QtCore import Property, QObject, Slot
 if TYPE_CHECKING:
     from .AxonGUI import AxonGUI
 
+# 桥接协议版本。线格式（压缩标记怎么长）不变就不用加，变的是「方向表」：
+# 初始版 = 1：call/get 的返回值两个方向都过 codec、reject 文案首行摘要。
+# 老后端根本没有这个属性 ⇒ 前端读到 0，按「什么都不压」的老规矩走。
+PROTOCOL_VERSION = 1
+
 
 class AxonEnv(QObject):
     """暴露给 JS 的环境对象（通道里叫 AxonEnv）。"""
@@ -33,6 +38,11 @@ class AxonEnv(QObject):
         靠这个属性缺失来保持「返回值不压」。
         """
         return True
+
+    @Property(int, constant=True)
+    def supports_protocol_version(self) -> int:
+        """告诉前端：这个后端认的协议版本（缺失 = 0，只有 5.8.6 起才有）。"""
+        return PROTOCOL_VERSION
 
     @Slot(bool)
     def codec(self, enabled: bool) -> None:

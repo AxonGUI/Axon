@@ -14,6 +14,19 @@ export const MIN_RATIO = 0.9;
 // AxonJSCall 里，是因为「Python 调 JS」这条通道（AxonPYCallHandler）也要读它。
 let _enabled = false;
 
+// 桥接协议版本（与 Python `AxonEnv.PROTOCOL_VERSION` 同值）。握手读到 0 表示
+// 对面是老后端：此时不启用压缩，也不发压缩回包。
+export const PROTOCOL_VERSION = 1;
+let _protoVersion = 0;
+
+export function setProtocolVersion(version: number): void {
+  _protoVersion = version;
+}
+
+export function isProtocolVersionAtLeast(version: number): boolean {
+  return _protoVersion >= version;
+}
+
 export function setCodecEnabled(enabled: boolean): void {
   _enabled = enabled;
 }

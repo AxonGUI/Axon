@@ -3,6 +3,7 @@ import {
   decode as codecDecode,
   encode as codecEncode,
   isCodecEnabled,
+  isProtocolVersionAtLeast,
 } from "./AxonCodec.ts";
 import { SignalInstance } from "./types";
 type ControllerId = string;
@@ -76,7 +77,7 @@ export const AxonPYCallHandler = {
     channel.hasControllerSignal.connect(AxonPYCallHandler.hasController);
     try {
       const env: any = (AxonChannels as any).AxonEnv;
-      _retCodec = !!(env && env.supports_codec_ret);
+      _retCodec = !!(env && env.supports_codec_ret && isProtocolVersionAtLeast(1));
     } catch {
       _retCodec = false;
     }

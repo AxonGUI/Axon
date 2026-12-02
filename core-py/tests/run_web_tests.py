@@ -17,6 +17,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import socketserver
 import subprocess
 import sys
@@ -272,6 +273,25 @@ def python_tests() -> list[dict]:
         lambda: getattr(AxonGUI.get_web(web), "_js_codec", None),
         True,
     )
+
+    def protocol_version_parity() -> str:
+        """两端的协议版本常量必须同值。
+
+        版本号就是「握手该怎么读」的说明：前端读到 0 表示对面是老后端，
+        只按 5.8.3 的老规矩走（不压缩）。两个数字写在不同语言里，必须对得上。
+        """
+        from axon.AxonEnv import PROTOCOL_VERSION as PY_VERSION
+
+        js_text = (REPO / "core-js" / "lib" / "AxonCodec.ts").read_text(encoding="utf-8")
+        found = re.search(r"export const PROTOCOL_VERSION\s*=\s*(\d+);", js_text)
+        if found is None:
+            return "core-js/lib/AxonCodec.ts 里找不到 PROTOCOL_VERSION"
+        js_version = int(found.group(1))
+        if js_version != PY_VERSION:
+            return f"Python {PY_VERSION} / JS {js_version}"
+        return "ok"
+
+    record("protocol/version_parity", protocol_version_parity, "ok")
 
     def js2py_return_intact() -> str:
         """JS 方法的大返回值必须原样到达。

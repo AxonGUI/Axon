@@ -306,50 +306,50 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			"__QObject*__": !0
 		};
 	}, typeof t == "object" && (t.exports = { QWebChannel: r });
-})), ne = /* @__PURE__ */ c(ee(), 1), p = te(), m = {}, h = {
+})), ne = /* @__PURE__ */ c(ee(), 1), re = te(), p = {}, m = {
 	connected: !1,
 	objects: []
-}, g;
-function _() {
-	return g || (g = (async () => {
-		if (typeof window > "u" || !window.qt) return h = {
+}, h;
+function g() {
+	return h || (h = (async () => {
+		if (typeof window > "u" || !window.qt) return m = {
 			connected: !1,
 			reason: "no-qt-transport",
 			objects: []
-		}, h;
+		}, m;
 		try {
 			await (0, ne.default)(() => new Promise((e) => {
-				new p.QWebChannel(window.qt.webChannelTransport, function(t) {
-					Object.assign(m, t.objects), e();
+				new re.QWebChannel(window.qt.webChannelTransport, function(t) {
+					Object.assign(p, t.objects), e();
 				});
 			}), {
 				retries: 50,
 				minTimeout: 10,
 				maxTimeout: 10
-			}), h = {
+			}), m = {
 				connected: !0,
-				objects: Object.keys(m)
+				objects: Object.keys(p)
 			};
 		} catch (e) {
-			h = {
+			m = {
 				connected: !1,
 				reason: "retry-exhausted",
 				objects: [],
 				error: e?.message || String(e)
-			}, console.error(`[AxonChannel] QWebChannel 初始化彻底失败。 - 重试次数: 50 - 错误信息: ${h.error}`);
+			}, console.error(`[AxonChannel] QWebChannel 初始化彻底失败。 - 重试次数: 50 - 错误信息: ${m.error}`);
 		}
-		return h;
-	})(), g);
+		return m;
+	})(), h);
 }
-function v(e) {
-	h = {
+function _(e) {
+	m = {
 		connected: !1,
 		reason: e,
 		objects: []
 	};
 }
-function re() {
-	return h.connected;
+function v() {
+	return m.connected;
 }
 // node_modules/uuid/dist/stringify.js
 var y = [];
@@ -359,16 +359,16 @@ function ie(e, t = 0) {
 }
 // node_modules/uuid/dist/rng.js
 var ae = /* @__PURE__ */ new Uint8Array(16);
-function b() {
+function oe() {
 	return crypto.getRandomValues(ae);
 }
 // node_modules/uuid/dist/v4.js
-function x(e, t, n) {
-	return !t && !e && crypto.randomUUID ? crypto.randomUUID() : S(e, t, n);
+function b(e, t, n) {
+	return !t && !e && crypto.randomUUID ? crypto.randomUUID() : x(e, t, n);
 }
-function S(e, t, n) {
+function x(e, t, n) {
 	e ||= {};
-	let r = e.random ?? e.rng?.() ?? b();
+	let r = e.random ?? e.rng?.() ?? oe();
 	if (r.length < 16) throw Error("Random bytes length must be >= 16");
 	if (r[6] = r[6] & 15 | 64, r[8] = r[8] & 63 | 128, t) {
 		if (n ||= 0, n < 0 || n + 16 > t.length) throw RangeError(`UUID byte range ${n}:${n + 15} is out of buffer bounds`);
@@ -378,33 +378,33 @@ function S(e, t, n) {
 	return ie(r);
 }
 // lib/AxonError.ts
-var C = class extends Error {
+var S = class extends Error {
 	code;
 	constructor(e, t = {}) {
 		super(e), this.name = t.name ?? "AxonError", this.code = t.code ?? "AXON", t.cause !== void 0 && (this.cause = t.cause);
 	}
-}, w = class extends C {
+}, C = class extends S {
 	constructor(e = "Python 没有在给定时间内返回") {
 		super(e, {
 			code: "TIMEOUT",
 			name: "AxonTimeoutError"
 		});
 	}
-}, T = class extends C {
+}, w = class extends S {
 	constructor(e = "Axon 通道还没有连上，先 await AxonInit()") {
 		super(e, {
 			code: "NOT_CONNECTED",
 			name: "AxonNotConnectedError"
 		});
 	}
-}, E = class extends C {
+}, T = class extends S {
 	constructor(e = "Axon 通道已断开（页面卸载或渲染进程退出），未完成的调用已中止") {
 		super(e, {
 			code: "CHANNEL_LOST",
 			name: "AxonChannelLostError"
 		});
 	}
-}, D = class extends C {
+}, E = class extends S {
 	detail;
 	constructor(e, t) {
 		let [n, ...r] = String(e).split("\n");
@@ -414,102 +414,108 @@ var C = class extends Error {
 			cause: t
 		}), this.detail = r.join("\n").trim();
 	}
-}, O = !1;
+}, D = !1, O = 0;
 function k(e) {
 	O = e;
 }
-function A() {
-	return O;
+function A(e) {
+	return O >= e;
 }
-var j = "__axon_gz", M = "__axon_esc";
-function oe(e) {
+function j(e) {
+	D = e;
+}
+function M() {
+	return D;
+}
+var N = "__axon_gz", P = "__axon_esc";
+function se(e) {
 	let t = "", n = 32768;
 	for (let r = 0; r < e.length; r += n) t += String.fromCharCode.apply(null, Array.from(e.subarray(r, r + n)));
 	return btoa(t);
 }
-function se(e) {
+function ce(e) {
 	let t = atob(e), n = new Uint8Array(t.length);
 	for (let e = 0; e < t.length; e++) n[e] = t.charCodeAt(e);
 	return n;
 }
-async function ce(e) {
-	let t = new TextEncoder().encode(e), n = new Blob([t]).stream().pipeThrough(new CompressionStream("gzip"));
-	return oe(new Uint8Array(await new Response(n).arrayBuffer()));
-}
 async function le(e) {
-	let t = se(e), n = new Blob([t]).stream().pipeThrough(new DecompressionStream("gzip"));
+	let t = new TextEncoder().encode(e), n = new Blob([t]).stream().pipeThrough(new CompressionStream("gzip"));
+	return se(new Uint8Array(await new Response(n).arrayBuffer()));
+}
+async function F(e) {
+	let t = ce(e), n = new Blob([t]).stream().pipeThrough(new DecompressionStream("gzip"));
 	return await new Response(n).text();
 }
-async function N(e) {
+async function I(e) {
 	if (e.length < 262144) return e;
-	let t = await ce(e);
-	return t.length < e.length * .9 ? { [j]: t } : e;
+	let t = await le(e);
+	return t.length < e.length * .9 ? { [N]: t } : e;
 }
-async function P(e) {
-	if (typeof e == "string") return N(e);
+async function L(e) {
+	if (typeof e == "string") return I(e);
 	if (Array.isArray(e)) {
 		let t = [];
-		for (let n of e) t.push(await P(n));
+		for (let n of e) t.push(await L(n));
 		return t;
 	}
 	if (e && typeof e == "object") {
-		if (Object.prototype.hasOwnProperty.call(e, j)) return { [M]: e };
+		if (Object.prototype.hasOwnProperty.call(e, N)) return { [P]: e };
 		let t = {};
-		for (let n of Object.keys(e)) t[n] = await P(e[n]);
+		for (let n of Object.keys(e)) t[n] = await L(e[n]);
 		return t;
 	}
 	return e;
 }
-async function F(e) {
+async function R(e) {
 	if (Array.isArray(e)) {
 		let t = [];
-		for (let n of e) t.push(await F(n));
+		for (let n of e) t.push(await R(n));
 		return t;
 	}
 	if (e && typeof e == "object") {
 		let t = Object.keys(e);
-		if (t.length === 1 && t[0] === j && typeof e[j] == "string") return await le(e[j]);
-		if (t.length === 1 && t[0] === M) return e[M];
+		if (t.length === 1 && t[0] === N && typeof e[N] == "string") return await F(e[N]);
+		if (t.length === 1 && t[0] === P) return e[P];
 		let n = {};
-		for (let r of t) n[r] = await F(e[r]);
+		for (let r of t) n[r] = await R(e[r]);
 		return n;
 	}
 	return e;
 }
 // lib/AxonJSCall.ts
-var I = {}, L = [], R = !1;
-function z(e = new E()) {
-	let t = Object.keys(I);
-	L.length = 0;
+var z = {}, B = [], V = !1;
+function H(e = new T()) {
+	let t = Object.keys(z);
+	B.length = 0;
 	for (let n of t) {
-		let t = I[n];
-		delete I[n];
+		let t = z[n];
+		delete z[n];
 		try {
 			t.reject(e);
 		} catch {}
 	}
 	return t.length;
 }
-var B = !1;
-function V() {
-	if (B || typeof window > "u" || typeof window.addEventListener != "function") return;
-	B = !0;
+var U = !1;
+function ue() {
+	if (U || typeof window > "u" || typeof window.addEventListener != "function") return;
+	U = !0;
 	let e = () => {
-		v("page-unloaded"), z();
+		_("page-unloaded"), H();
 	};
 	window.addEventListener("pagehide", e), window.addEventListener("beforeunload", e);
 }
-function H() {
-	if (R) return;
-	R = !0;
+function de() {
+	if (V) return;
+	V = !0;
 	let e = () => {
-		if (R = !1, L.length === 0) return;
-		let e = m.AxonJSCallHandler;
+		if (V = !1, B.length === 0) return;
+		let e = p.AxonJSCallHandler;
 		if (!e) {
-			L.length = 0;
+			B.length = 0;
 			return;
 		}
-		let t = L.splice(0, L.length);
+		let t = B.splice(0, B.length);
 		Promise.all(t.map(async (e) => {
 			if (!e.payload) return e;
 			let t = await e.payload;
@@ -524,75 +530,75 @@ function H() {
 	};
 	typeof queueMicrotask == "function" ? queueMicrotask(e) : Promise.resolve().then(e);
 }
-var U = {
+var W = {
 	async init() {
-		V();
-		let e = m.AxonJSCallHandler;
+		ue();
+		let e = p.AxonJSCallHandler;
 		try {
-			e.returnReceiverSignal.disconnect(U.returnReceiver);
+			e.returnReceiverSignal.disconnect(W.returnReceiver);
 		} catch {}
-		e.returnReceiverSignal.connect(U.returnReceiverDecoded);
+		e.returnReceiverSignal.connect(W.returnReceiverDecoded);
 		try {
-			let e = m.AxonEnv;
-			e && e.supports_codec && (k(!0), typeof e.codec == "function" && e.codec(!0));
+			let e = p.AxonEnv, t = Number(e && e.supports_protocol_version) || 0;
+			k(t), e && e.supports_codec && t >= 1 ? (j(!0), typeof e.codec == "function" && e.codec(!0)) : e && e.supports_codec && console.warn("[axon] 后端没有 protocol_version（大概率 < 5.8.7），本次不启用大字符串压缩；升级 Python 侧即可消除。");
 		} catch {
-			k(!1);
+			k(0), j(!1);
 		}
 		try {
 			let t = e.returnReceiverBatchSignal;
-			t && t.connect(U.returnReceiverBatch);
+			t && t.connect(W.returnReceiverBatch);
 		} catch {}
 	},
 	__call__({ controller_id: e, prop: t, args: n = [], kwargs: r = {}, timeout: i, type: a = "call" }) {
 		return new Promise((o, s) => {
-			let c = x();
+			let c = b();
 			if (i !== void 0) {
 				let e;
-				I[c] = {
+				z[c] = {
 					resolve: (t) => {
 						clearTimeout(e), o(t);
 					},
 					reject: (t) => {
 						clearTimeout(e), s(t);
 					}
-				}, e = setTimeout(() => U.returnReceiver([
+				}, e = setTimeout(() => W.returnReceiver([
 					c,
 					"reject",
-					new w(`Python 没有在 ${i}ms 内返回`)
+					new C(`Python 没有在 ${i}ms 内返回`)
 				]), i);
-			} else I[c] = {
+			} else z[c] = {
 				resolve: o,
 				reject: s
 			};
-			if (!m.AxonJSCallHandler) {
-				delete I[c], s(new T());
+			if (!p.AxonJSCallHandler) {
+				delete z[c], s(new w());
 				return;
 			}
-			let l = A() ? Promise.all([P(n), P(r)]).then(([e, t]) => ({
+			let l = M() ? Promise.all([L(n), L(r)]).then(([e, t]) => ({
 				args: e,
 				kwargs: t
 			})) : null;
-			L.push({
+			B.push({
 				call_id: c,
-				web_name: m.AxonEnv.web_name,
+				web_name: p.AxonEnv.web_name,
 				controller_id: e,
 				prop: t,
 				args: n,
 				kwargs: r,
 				type: a,
 				payload: l
-			}), H();
+			}), de();
 		});
 	},
 	call(e) {
-		return U.__call__({
+		return W.__call__({
 			...e,
 			type: "call",
 			prop: e.func
 		});
 	},
 	setVar({ controller_id: e, var_name: t, value: n, timeout: r }) {
-		return U.__call__({
+		return W.__call__({
 			controller_id: e,
 			type: "set",
 			args: [n],
@@ -601,7 +607,7 @@ var U = {
 		});
 	},
 	getVar({ controller_id: e, var_name: t, timeout: n }) {
-		return U.__call__({
+		return W.__call__({
 			controller_id: e,
 			type: "get",
 			prop: t,
@@ -610,7 +616,7 @@ var U = {
 	},
 	crossCall(e) {
 		let { timeout: t, ...n } = e;
-		return U.call({
+		return W.call({
 			controller_id: "AxonCrossCallHandler",
 			func: "onCall",
 			args: [n],
@@ -618,85 +624,85 @@ var U = {
 		});
 	},
 	returnReceiverBatch(e) {
-		for (let t of e) U.returnReceiverDecoded(t);
+		for (let t of e) W.returnReceiverDecoded(t);
 	},
 	async returnReceiverDecoded([e, t, n]) {
 		let r = n;
-		if (A() && t === "resolve") try {
-			r = await F(n);
+		if (M() && t === "resolve") try {
+			r = await R(n);
 		} catch (e) {
 			typeof console < "u" && console.warn && console.warn("[axon] codec decode failed, raw value passed through:", e), r = n;
 		}
-		U.returnReceiver([
+		W.returnReceiver([
 			e,
 			t,
 			r
 		]);
 	},
 	returnReceiver([e, t, n]) {
-		let r = I[e];
+		let r = z[e];
 		if (r) {
-			if (delete I[e], t === "reject") {
-				let e = n instanceof C ? n : new D(typeof n == "string" ? n : JSON.stringify(n ?? "远程调用失败"));
+			if (delete z[e], t === "reject") {
+				let e = n instanceof S ? n : new E(typeof n == "string" ? n : JSON.stringify(n ?? "远程调用失败"));
 				r.reject(e);
 			} else r.resolve(n);
 		}
 	}
-}, W = {}, G = !1, K = function(e) {
+}, G = {}, K = !1, q = function(e) {
 	return (t) => {
 		let n = e === void 0 ? t.name : e;
-		return W[n] = new t(), t;
+		return G[n] = new t(), t;
 	};
 };
-K.get = (e) => {
-	let t = W[e];
+q.get = (e) => {
+	let t = G[e];
 	if (!t) throw `[AxonController Error] Controller "${e}" not found`;
 	return t;
-}, K.register = (e, t) => {
-	W[e] = t;
-}, K.unregister = (e) => {
-	delete W[e];
+}, q.register = (e, t) => {
+	G[e] = t;
+}, q.unregister = (e) => {
+	delete G[e];
 };
-var q = {
+var J = {
 	async init() {
-		let e = m.AxonPYCall;
+		let e = p.AxonPYCall;
 		if (!e) throw Error("[AxonPYCallHandler] AxonPYCall channel missing");
 		try {
-			e.onCallSignal.disconnect(q.onCall);
+			e.onCallSignal.disconnect(J.onCall);
 		} catch {}
-		e.onCallSignal.connect(q.onCall);
+		e.onCallSignal.connect(J.onCall);
 		try {
-			e.hasControllerSignal.disconnect(q.hasController);
+			e.hasControllerSignal.disconnect(J.hasController);
 		} catch {}
-		e.hasControllerSignal.connect(q.hasController);
+		e.hasControllerSignal.connect(J.hasController);
 		try {
-			let e = m.AxonEnv;
-			G = !!(e && e.supports_codec_ret);
+			let e = p.AxonEnv;
+			K = !!(e && e.supports_codec_ret && A(1));
 		} catch {
-			G = !1;
+			K = !1;
 		}
 	},
 	async callback(e) {
 		let t = e;
-		if (G && e.state === "resolve") try {
+		if (K && e.state === "resolve") try {
 			t = {
 				...e,
-				data: await P(e.data)
+				data: await L(e.data)
 			};
 		} catch {
 			t = e;
 		}
-		m.AxonPYCall.returnReceiver(t);
+		p.AxonPYCall.returnReceiver(t);
 	},
 	hasController({ call_id: e, controller_id: t }) {
 		try {
-			K.get(t), q.callback({
+			q.get(t), J.callback({
 				call_id: e,
 				state: "resolve",
 				data: !0
 			});
 		} catch {
-			q.callback({
+			J.callback({
 				call_id: e,
 				state: "resolve",
 				data: !1
@@ -706,12 +712,12 @@ var q = {
 	async onCall(e) {
 		try {
 			let t = e.args || [], n = e.kwargs || {};
-			if (A()) try {
-				t = await F(t), n = await F(n);
+			if (M()) try {
+				t = await R(t), n = await R(n);
 			} catch {}
-			let r = K.get(e.controller_id);
+			let r = q.get(e.controller_id);
 			if (e.type === "set") {
-				r[e.prop] = t[0], q.callback({
+				r[e.prop] = t[0], J.callback({
 					call_id: e.call_id,
 					state: "resolve",
 					data: null
@@ -720,7 +726,7 @@ var q = {
 			}
 			let i = r[e.prop];
 			if (e.type === "get") {
-				q.callback({
+				J.callback({
 					call_id: e.call_id,
 					state: "resolve",
 					data: i
@@ -728,20 +734,20 @@ var q = {
 				return;
 			}
 			let a = Object.keys(n).length ? [...t, n] : t, o = await i.apply(r, a);
-			q.callback({
+			J.callback({
 				call_id: e.call_id,
 				state: "resolve",
 				data: o
 			});
 		} catch (t) {
-			q.callback({
+			J.callback({
 				call_id: e.call_id,
 				state: "reject",
 				data: String(t)
 			});
 		}
 	}
-}, ue = class {
+}, fe = class {
 	name;
 	value;
 	store;
@@ -755,7 +761,7 @@ var q = {
 		return Promise.resolve(this.value).then(e, t);
 	}
 	set(e) {
-		this.value !== e && (this.value = e, U.call({
+		this.value !== e && (this.value = e, W.call({
 			controller_id: this.store.controller_id,
 			func: "set",
 			args: [this.name, e]
@@ -764,26 +770,26 @@ var q = {
 	setFromPeer(e) {
 		this.value !== e && (this.value = e);
 	}
-}, J = class e {
+}, Y = class e {
 	static AxonStoreMap = /* @__PURE__ */ new Map();
 	static shared;
 	id;
 	store;
 	controller_id;
 	static init() {
-		e.shared = new e("__shared__"), K.register(e.shared.id, e.shared), K.register("JSAxonStoreSyncManager", new de());
+		e.shared = new e("__shared__"), q.register(e.shared.id, e.shared), q.register("JSAxonStoreSyncManager", new pe());
 	}
 	constructor(t, n = !0) {
 		if (e.AxonStoreMap.has(t)) return e.AxonStoreMap.get(t);
-		this.id = t, this.controller_id = `__AxonStore_${this.id}__`, this.store = /* @__PURE__ */ new Map(), e.AxonStoreMap.set(t, this), K.register(this.controller_id, this), n && U.call({
+		this.id = t, this.controller_id = `__AxonStore_${this.id}__`, this.store = /* @__PURE__ */ new Map(), e.AxonStoreMap.set(t, this), q.register(this.controller_id, this), n && W.call({
 			controller_id: "PYAxonStoreSyncManager",
 			func: "createStore",
-			args: [this.id, m.AxonEnv.web_name]
+			args: [this.id, p.AxonEnv.web_name]
 		});
 	}
 	prop(e, t) {
 		if (this.store.has(e)) return this.store.get(e);
-		let n = new ue(e, t, this);
+		let n = new fe(e, t, this);
 		return this.store.set(e, n), n;
 	}
 	get(e) {
@@ -796,41 +802,41 @@ var q = {
 		this.prop(e).setFromPeer(t);
 	}
 	release() {
-		this._release(), U.call({
+		this._release(), W.call({
 			controller_id: "PYAxonStoreSyncManager",
 			func: "deleteStore",
-			args: [this.id, m.AxonEnv.web_name]
+			args: [this.id, p.AxonEnv.web_name]
 		});
 	}
 	_release() {
-		e.AxonStoreMap.delete(this.id), K.unregister(this.controller_id);
+		e.AxonStoreMap.delete(this.id), q.unregister(this.controller_id);
 	}
-}, de = class {
+}, pe = class {
 	createStore(e) {
-		return new J(e);
+		return new Y(e);
 	}
 	deleteStore(e) {
-		let t = J.AxonStoreMap.get(e);
+		let t = Y.AxonStoreMap.get(e);
 		t && t._release();
 	}
 };
 // lib/Axon.ts
-function Y(e) {
+function X(e) {
 	return e.length === 0 ? { args: [] } : Array.isArray(e[0]) && e.length > 1 ? {
 		args: e[0],
 		kwargs: e[1],
 		timeout: e[2]
 	} : { args: e };
 }
-var fe = new Proxy({}, { get(e, t) {
+var me = new Proxy({}, { get(e, t) {
 	if (t !== "then" && typeof t != "symbol") return new Proxy({}, {
 		get(e, n) {
 			if (n === "then" || typeof n == "symbol") return;
-			let r = (...e) => U.call({
+			let r = (...e) => W.call({
 				controller_id: t,
 				func: n,
-				...Y(e)
-			}), i, a = () => (i ||= U.getVar({
+				...X(e)
+			}), i, a = () => (i ||= W.getVar({
 				controller_id: t,
 				var_name: n
 			}), i);
@@ -843,44 +849,44 @@ var fe = new Proxy({}, { get(e, t) {
 			}, r;
 		},
 		set(e, n, r) {
-			return typeof n == "symbol" || U.setVar({
+			return typeof n == "symbol" || W.setVar({
 				controller_id: t,
 				var_name: n,
 				value: r
 			}), !0;
 		}
 	});
-} }), pe = "AxonCrossCallHandler";
-function X(e, t) {
-	return U.call({
-		controller_id: pe,
+} }), he = "AxonCrossCallHandler";
+function Z(e, t) {
+	return W.call({
+		controller_id: he,
 		func: "onCall",
 		args: [e],
 		timeout: t
 	});
 }
-var Z = {
+var Q = {
 	windows() {
-		return X({ action: "windows" });
+		return Z({ action: "windows" });
 	},
 	async has(e) {
-		return (await Z.windows()).includes(e);
+		return (await Q.windows()).includes(e);
 	},
 	web(e) {
 		return new Proxy({}, { get(t, n) {
 			return new Proxy({}, { get(t, r) {
-				return (...t) => X({
+				return (...t) => Z({
 					action: "call",
 					web_name: e,
 					controller_id: n,
 					func: r,
-					...Y(t)
+					...X(t)
 				});
 			} });
 		} });
 	},
 	call({ web: e, controller: t, func: n, args: r = [], kwargs: i, timeout: a }) {
-		return X({
+		return Z({
 			action: "call",
 			web_name: e,
 			controller_id: t,
@@ -891,7 +897,7 @@ var Z = {
 		}, a);
 	},
 	broadcast({ controller: e, func: t, args: n = [], kwargs: r, timeout: i, exclude: a }) {
-		return X({
+		return Z({
 			action: "broadcast",
 			controller_id: e,
 			func: t,
@@ -902,14 +908,14 @@ var Z = {
 		}, i);
 	},
 	emit(e, ...t) {
-		return X({
+		return Z({
 			action: "emit",
 			type: e,
 			args: t
 		});
 	},
 	emitTo(e, t, ...n) {
-		return X({
+		return Z({
 			action: "call",
 			web_name: e,
 			controller_id: "AxonEvent",
@@ -917,7 +923,7 @@ var Z = {
 			args: [t, ...n]
 		});
 	}
-}, me = Z, Q = new class {
+}, ge = Q, $ = new class {
 	__listeners;
 	__onceEventListenerMap;
 	constructor() {
@@ -927,25 +933,25 @@ var Z = {
 	off = this.removeListener;
 	addListener(e, t, n) {
 		let r = t;
-		if (Q.__listeners[e] ||= /* @__PURE__ */ new Set(), Q.__onceEventListenerMap[e] ||= /* @__PURE__ */ new Map(), Q.__listeners[e].has(t) || Q.__onceEventListenerMap[e].has(t)) return () => Q.removeListener(e, t);
+		if ($.__listeners[e] ||= /* @__PURE__ */ new Set(), $.__onceEventListenerMap[e] ||= /* @__PURE__ */ new Map(), $.__listeners[e].has(t) || $.__onceEventListenerMap[e].has(t)) return () => $.removeListener(e, t);
 		if (n?.once) {
 			let n = t;
 			r = (...t) => {
-				Q.removeListener(e, n), n(...t);
-			}, Q.__onceEventListenerMap[e].set(n, r);
+				$.removeListener(e, n), n(...t);
+			}, $.__onceEventListenerMap[e].set(n, r);
 		}
-		return Q.__listeners[e].add(r), () => Q.removeListener(e, t);
+		return $.__listeners[e].add(r), () => $.removeListener(e, t);
 	}
 	removeListener(e, t) {
-		if (!Q.__listeners[e] || !Q.__onceEventListenerMap[e]) return;
-		let n = Q.__onceEventListenerMap[e].get(t);
-		n ? (Q.__onceEventListenerMap[e].delete(t), Q.__listeners[e].delete(n)) : Q.__listeners[e].delete(t);
+		if (!$.__listeners[e] || !$.__onceEventListenerMap[e]) return;
+		let n = $.__onceEventListenerMap[e].get(t);
+		n ? ($.__onceEventListenerMap[e].delete(t), $.__listeners[e].delete(n)) : $.__listeners[e].delete(t);
 	}
 	removeAllListeners(e) {
-		Q.__listeners[e]?.clear(), Q.__onceEventListenerMap[e]?.clear();
+		$.__listeners[e]?.clear(), $.__onceEventListenerMap[e]?.clear();
 	}
 	dispatchEvent(e, ...t) {
-		Q.__listeners[e]?.forEach((n) => {
+		$.__listeners[e]?.forEach((n) => {
 			try {
 				n(...t);
 			} catch (t) {
@@ -954,7 +960,7 @@ var Z = {
 		});
 	}
 	dispatchPYEvent({ type: e, args: t = [], kwargs: n = {} }) {
-		return U.call({
+		return W.call({
 			controller_id: "AxonEvent",
 			func: "dispatch_event",
 			args: [e, ...t],
@@ -962,10 +968,10 @@ var Z = {
 		});
 	}
 }();
-K.register("AxonEvent", Q);
+q.register("AxonEvent", $);
 // lib/index.ts
-async function he() {
-	let e = await _(), t = {
+async function _e() {
+	let e = await g(), t = {
 		mode: "web",
 		connected: e.connected,
 		ready: !1,
@@ -973,25 +979,25 @@ async function he() {
 		objects: e.objects,
 		error: e.error
 	};
-	return e.connected ? (await q.init(), await U.init(), await J.init(), await ge(), {
+	return e.connected ? (await J.init(), await W.init(), await Y.init(), await ve(), {
 		...t,
 		ready: !0,
 		mode: "app"
 	}) : t;
 }
-async function ge() {
-	let e = m.AxonEnv;
+async function ve() {
+	let e = p.AxonEnv;
 	if (e && typeof e.ready == "function") try {
 		await e.ready();
 	} catch (e) {
 		console.warn("[AxonInit] 通知 Python 前端就绪失败:", e);
 	}
 }
-function $() {
-	return h.connected && !!_e();
+function ye() {
+	return m.connected && !!be();
 }
-function _e() {
-	let e = h.objects;
+function be() {
+	let e = m.objects;
 	return e.includes("AxonEnv") && e.includes("AxonJSCallHandler") && e.includes("AxonPYCall");
 }
-export { fe as Axon, U as AxonCall, E as AxonChannelLostError, h as AxonChannelStatus, m as AxonChannels, K as AxonController, me as AxonCross, C as AxonError, Q as AxonEvent, he as AxonInit, T as AxonNotConnectedError, D as AxonRemoteError, J as AxonStore, w as AxonTimeoutError, _ as initChannels, re as isAxonConnected, $ as isAxonReady, v as markChannelDisconnected };
+export { me as Axon, W as AxonCall, T as AxonChannelLostError, m as AxonChannelStatus, p as AxonChannels, q as AxonController, ge as AxonCross, S as AxonError, $ as AxonEvent, _e as AxonInit, w as AxonNotConnectedError, E as AxonRemoteError, Y as AxonStore, C as AxonTimeoutError, g as initChannels, v as isAxonConnected, ye as isAxonReady, _ as markChannelDisconnected };
