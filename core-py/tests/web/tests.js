@@ -129,6 +129,43 @@
       code: "REMOTE",
     });
 
+    /* 5b. 未知方法 / 未知属性：reject 载荷要「一行摘要 + 完整 traceback」
+       （5.8.6 起 message 只留首行，全文进 detail——以前 e.message 是一整段
+       以 "Traceback (most recent call last):" 开头的多行文本，日志里没法读） */
+    async function checkRemoteError(name, factory, expectInMessage) {
+      try {
+        const value = await factory();
+        record(name, false, `本应失败却成功: ${JSON.stringify(value)}`);
+        return;
+      } catch (err) {
+        const problems = [];
+        if (!(err instanceof Error)) problems.push(`不是 Error: ${typeof err}`);
+        if (err.name !== "AxonRemoteError") problems.push(`name=${err.name} 期望 AxonRemoteError`);
+        if (err.code !== "REMOTE") problems.push(`code=${err.code} 期望 REMOTE`);
+        const message = String(err && err.message);
+        const detail = String(err && err.detail);
+        if (message.includes("\n")) problems.push("message 里还有换行（应当只有一行）");
+        for (const piece of expectInMessage) {
+          if (!message.includes(piece)) problems.push(`message 里没有 "${piece}": ${message.slice(0, 160)}`);
+        }
+        if (!detail.includes("Traceback (most recent call last):")) {
+          problems.push(`detail 里没有完整 traceback: ${detail.slice(0, 120)}`);
+        }
+        record(name, problems.length === 0, problems.join("; "));
+      }
+    }
+
+    await checkRemoteError(
+      "js2py/unknown_method",
+      () => Axon.TestController.nope(),
+      ["RuntimeError", "Property nope", "not found"],
+    );
+    await checkRemoteError(
+      "js2py/unknown_property",
+      () => Axon.TestController.nope_prop,
+      ["RuntimeError", "Property nope_prop", "not found"],
+    );
+
     /* 6. 读 Python 属性（走 thenable） */
     eq("js2py/getVar", await Axon.TestController.counter, 0);
     /* 7. 写 Python 属性 */

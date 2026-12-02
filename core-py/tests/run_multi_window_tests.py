@@ -35,7 +35,7 @@ sys.path.insert(0, str(REPO / "core-py"))
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from axon import AxonCross, AxonGUI, AxonMagicGUI  # noqa: E402
+from axon import AxonCross, AxonEvent, AxonGUI, AxonMagicGUI  # noqa: E402
 
 WEB_DIR = HERE / "web"
 BUNDLE = WEB_DIR / "axon.bundle.js"
@@ -291,6 +291,39 @@ def main() -> int:
             shared_value == "from-a",
             f"B 读到 {shared_value!r}",
         )
+
+        # 12. 加载失败要看得见：以前不看 loadFinished 的 ok, 失败也被当成
+        # 「页面已加载、通道迟迟不就绪」, 症状模糊到没法查。这里开一个必然
+        # 加载失败的窗口，核对 last_load / loadFailed / 未就绪三件事。
+        failed_events: list = []
+        AxonEvent.add_listener("loadFailed", failed_events.append)
+        win_bad = AxonGUI("bad", "file:///nonexistent/axon-page.html")
+        win_bad.show()
+        try:
+            deadline = time.time() + 20
+            while win_bad.last_load is None and time.time() < deadline:
+                app.processEvents()
+                time.sleep(0.02)
+            load = win_bad.last_load or {}
+            record(
+                "load/failure-recorded",
+                load.get("ok") is False and "nonexistent" in str(load.get("url")),
+                f"last_load={load}",
+            )
+            record(
+                "load/failure-not-ready",
+                win_bad._page_loaded is False and win_bad.render_crashed is False,
+                f"page_loaded={win_bad._page_loaded} crashed={win_bad.render_crashed}",
+            )
+            record(
+                "load/failure-event",
+                any(e.get("webName") == "bad" for e in failed_events),
+                f"events={failed_events}",
+            )
+        finally:
+            AxonEvent.remove_listener("loadFailed", failed_events.append)
+            win_bad.close()
+            win_bad.deleteLater()
 
         # 12. 超时：目标窗口慢，调用方按 timeout 放弃
         ok, detail = driver.assert_js(

@@ -1,3 +1,32 @@
+## [5.8.6] - 2026-12-02
+
+### 修复
+
+- **加载失败被当成「加载成功」**：`loadFinished(ok)` 的 `ok` 一直没被接住，页面 404/连不上时
+  窗口照样标记为「已加载」，于是症状只剩「通道一直不就绪」，看不出是哪一步。现在记
+  `last_load = {"ok", "url"}`，失败时不再标记已加载，并派发 `loadFailed` 事件（载荷含 `webName`、`url`）。
+- **崩溃报告缺上下文**：`last_crash` 只有 `status`/`exitCode`/`normal`，多窗口时分不清崩的是谁。
+  现在补 `webName` 与 `url`。
+
+- **reject 载荷改成「一行摘要 + 完整 traceback」**：以前 Python 直接把
+  `traceback.format_exc()` 送给前端，`e.message` 是一整段以 `Traceback (most recent call
+  last):` 开头的多行文本，日志里读不到关键那行。现在首行是 `ValueError: ...` 这样的摘要，
+  全文照旧附在下面；前端 `AxonRemoteError.message` 取首行、完整 traceback 放进新增的
+  `detail` 字段。
+
+### 测试
+
+- 验证台 61 → 63 条：`js2py/unknown_method`、`js2py/unknown_property`（未知方法/属性必须
+  reject 成 `AxonRemoteError`/`REMOTE`，`message` 一行且含 `RuntimeError: Property ... not
+  found`，`detail` 里是完整 traceback）。
+- 多窗口验证台 18 → 21 条：`load/failure-recorded`、`load/failure-not-ready`、`load/failure-event`
+  （开一个必然加载失败的窗口，核对三件事；去掉修复后后两条即红）。
+
+### 文档
+
+- 新增指南页「窗口白屏、崩溃与加载失败怎么查」（中英），把 `last_load` / `last_crash` /
+  `loadFailed` / `loadFinished` 四者分工写清。
+
 ## [5.8.5] - 2026-12-02
 
 ### 修复

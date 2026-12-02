@@ -1,3 +1,35 @@
+## [5.8.6] - 2026-12-02
+
+### Fixed
+
+- **A failed load was treated as a successful one**: the `ok` argument of `loadFinished(ok)` was
+  never captured, so a 404 / unreachable page still marked the window as loaded and the only
+  symptom left was "the channel never becomes ready". The window now records
+  `last_load = {"ok", "url"}`, stays un-loaded on failure, and dispatches a `loadFailed` event
+  (payload carries `webName` and `url`).
+- **Crash reports lacked context**: `last_crash` only had `status`/`exitCode`/`normal`, which does
+  not tell you *which* window crashed when several are open. It now carries `webName` and `url`.
+
+- **Reject payloads are now "one readable line + full traceback"**: Python used to send
+  `traceback.format_exc()` verbatim, so `e.message` was a multi-line block starting with
+  `Traceback (most recent call last):` and the useful line sat at the very end. The first line is
+  now a summary such as `ValueError: ...`, the full traceback follows it, and the frontend's
+  `AxonRemoteError.message` takes the first line while the new `detail` field keeps the rest.
+
+### Tests
+
+- Web suite 61 → 63: `js2py/unknown_method`, `js2py/unknown_property` (an unknown method or
+  property must reject as `AxonRemoteError`/`REMOTE`, with a single-line `message` containing
+  `RuntimeError: Property ... not found` and the full traceback in `detail`).
+- Multi-window harness 18 → 21: `load/failure-recorded`, `load/failure-not-ready`,
+  `load/failure-event` — a window is opened against a URL that cannot load and all three facts are
+  checked; the latter two fail once the fix is removed.
+
+### Docs
+
+- New guide page "Blank window, crashes & load failures" (zh + en) explaining what `last_load`,
+  `last_crash`, `loadFailed` and `loadFinished` each answer.
+
 ## [5.8.5] - 2026-12-02
 
 ### Fixed
