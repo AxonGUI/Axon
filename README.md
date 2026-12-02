@@ -6,8 +6,8 @@
 
 # Axon（分发包名 `axon-gui`）
 
-[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%205.8.6-3451b2)](https://pypi.org/project/axon-gui/)
-[![npm](https://img.shields.io/badge/npm-axon--gui%201.5.4-cb3837)](https://www.npmjs.com/package/axon-gui)
+[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%205.8.7-3451b2)](https://pypi.org/project/axon-gui/)
+[![npm](https://img.shields.io/badge/npm-axon--gui%201.5.5-cb3837)](https://www.npmjs.com/package/axon-gui)
 [![docs](https://img.shields.io/badge/%E8%AF%B4%E6%98%8E%E4%B9%A6-GitHub%20Pages-3451b2)](https://axongui.github.io/)
 [![release](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
@@ -116,7 +116,7 @@ core-py/.venv/bin/python core-py/tests/run_multi_window_tests.py  # 18 条跨窗
 个人项目，API 还在动：核心通道（调用/属性/事件/Store/主线程）已经端到端跑通，
 Linux / Windows / macOS（arm64 + Intel）三平台都有回归脚本，macOS 还会在 CI 上做真窗口可见性检查。
 渲染进程崩溃与通道中途断开也有确定行为（`AxonChannelLostError` + `renderProcessCrashed` 事件 + 自动重载），
-不是让调用永远悬着。PyPI 上是 `axon-gui` 5.8.6，npm 上是 `axon-gui@1.5.4`。
+不是让调用永远悬着。PyPI 上是 `axon-gui` 5.8.7，npm 上是 `axon-gui@1.5.5`。
 适合当架构参考或直接读源码改造，不建议现在作为生产依赖引入。
 
 ---
