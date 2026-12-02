@@ -1,3 +1,30 @@
+## [5.8.5] - 2026-12-02
+
+### Fixed
+
+- **Property reads (`type=get`) were never compressed and could be mis-decoded**: the JS side
+  `returnReceiverDecoded` decodes **every** resolve, but on the Python side only method calls went
+  through `_maybe_encode` — the property branch was missed. So (1) large property values always
+  crossed as plain text, and (2) a property returning a single-key object
+  `{"__axon_gz": "<valid base64>"}` was genuinely gunzipped by the front end, so the reader got
+  something other than the original object. Property reads now share the method-call encoding path.
+
+### Changed
+
+- A failed decode on the JS side is no longer silent: the raw value is still passed through (one bad
+  block must not kill the call), but a `console.warn` is emitted so that "what you got is not the
+  original value" is visible while debugging.
+
+### Tests
+
+- Test bed 56 → 58: `codec/const_parity` (the TS constants must equal the Python ones — behavioural
+  assertions read Python's own constants, so a JS-side drift would never go red) and
+  `env/installed_matches_source` (the `axon-gui` in the venv must match the source version, so the
+  suite cannot silently test old code).
+- Test bed 58 → 60: `codec/getvar_big_prop` (large property value arrives intact) and
+  `codec/getvar_escaped_prop` (a property whose key collides with the marker must not be
+  mis-decoded; it goes red without the fix).
+
 ## 5.8.3
 
 - `await Axon.<controller>` no longer trips over the Proxy `then` hook (the controller-level Proxy returns `undefined` for `then` and Symbols, so `await Axon.Controller` resolves to the controller itself; property reads such as `await Axon.Controller.prop` behave as before).

@@ -314,6 +314,11 @@ export const AxonCall = {
       try {
         value = await codecDecode(data);
       } catch (e) {
+        // 解不开就原值透传（不让一次坏的压缩块把整条调用打死），但**不静默**：
+        // 留下告警，排查时能看出「拿到的其实不是原值」。
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[axon] codec decode failed, raw value passed through:", e);
+        }
         value = data;
       }
     }

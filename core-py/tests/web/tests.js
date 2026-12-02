@@ -222,6 +222,28 @@
       record("codec/escape_js2py", backOk, `Python 收到 type=${back && back.type}`);
     }
 
+    /* 18b3. 读属性（type=get）与调方法走同一条回程：大值能压、撞名桶不能被误解压 */
+    {
+      const n = 256 * 1024 + 1024;
+      const big = await Axon.TestController.big_prop;
+      record(
+        "codec/getvar_big_prop",
+        typeof big === "string" && big.length === n,
+        `读到 ${typeof big} len=${big && big.length}`
+      );
+
+      const prop = await Axon.TestController.trap_prop;
+      // 转义失效时 JS 会把桶真的 gunzip 成字符串 "TAMPERED-BY-ESCAPE"
+      record(
+        "codec/getvar_escaped_prop",
+        !!prop &&
+          typeof prop === "object" &&
+          typeof prop.__axon_gz === "string" &&
+          prop.__axon_gz.length > 20,
+        `读到 ${typeof prop}`
+      );
+    }
+
     /* 18c. 二进制走 axon:// URL：img / fetch / 文件 / 释放 */
     {
       const imgUrl = await Axon.TestController.asset_image();
