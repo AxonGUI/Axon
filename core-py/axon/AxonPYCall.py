@@ -233,9 +233,12 @@ class AxonPYCall(QObject):
         if future is None or future.done():
             return
         if data["state"] == "resolve":
-            future.set_result(data.get("data"))
+            # 新前端会在 supports_codec_ret 为真时压返回值；没有压缩块时
+            # decode 是恒等变换，老前端也安全。
+            future.set_result(codec_decode(data.get("data")))
         else:
             future.set_exception(JSRuntimeError(data["data"]))
 
 
-from .AxonCodec import encode as codec_encode  # noqa: E402  (循环导入: 放最后)
+from .AxonCodec import decode as codec_decode  # noqa: E402  (循环导入: 放最后)
+from .AxonCodec import encode as codec_encode  # noqa: E402

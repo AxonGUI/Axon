@@ -8,5 +8,7 @@
  */
 export declare const GZ_THRESHOLD: number;
 export declare const MIN_RATIO = 0.9;
+export declare function setCodecEnabled(enabled: boolean): void;
+export declare function isCodecEnabled(): boolean;
 export declare function encode(value: any): Promise<any>;
 export declare function decode(value: any): Promise<any>;

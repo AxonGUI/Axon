@@ -2,6 +2,23 @@
 
 - `await Axon.<controller>` 不再被 Proxy 的 `then` 噎住（控制器级 Proxy 对 `then` 与 Symbol 返回 `undefined`，`await Axon.Controller` 直接得到它本身；`await Axon.Controller.prop` 的属性语义不变）。
 
+## [5.8.4] - 2026-12-02
+
+### 修复
+
+- **Python 调 JavaScript 时，大参数会以压缩块原样交给用户函数**：≥256KB 的字符串参数自 5.4.3 起
+  会被压成 `{"__axon_gz": ...}` 发过去，而前端收包时没有解压，于是用户函数拿到的是那个字典
+  （`typeof x` 是 `object`，`x.length` 是 `undefined`）。现在 `AxonPYCallHandler.onCall` 收包先解压，
+  位置参数与 kwargs 都覆盖。
+- **JS 方法的返回值现在也会压缩**：此前只有「Python 结果」这一个方向压，JS 方法的大返回值一直
+  以明文过桥。新增能力位 `supports_codec_ret`——后端声明自己会解返回值（5.8.4 起）才开启，
+  与老后端/老前端混用时自动退回明文，不会互相发解不开的块。
+
+### 测试
+
+- 验证台 55 → 56 条：新增 `codec/py2js_large_arg`（Python 传 2MB 参数，JS 侧必须收到字符串）；
+  `codec/js2py_return_intact` 从「只验长度完整」变成真断言（漏了 `decode` 会拿到字典）。
+
 # 变更记录
 
 <p align="center"><b>简体中文</b> · <a href="CHANGELOG.en.md">English</a></p>

@@ -280,9 +280,10 @@ def python_tests() -> list[dict]:
     def js2py_return_intact() -> str:
         """JS 方法的大返回值必须原样到达。
 
-        注意：这个方向当前**不做压缩**（JS `AxonPYCallHandler.callback` 直接把
-        retData 交给 `AxonPYCall.returnReceiver`，两端都没有 codec 调用），所以
-        这里只断言「数据完整」，不把「没压」写成期望——将来补上压缩时这条仍然成立。
+        这个方向现在也会压缩（JS `AxonPYCallHandler.callback` 发前 encode，
+        Python `AxonPYCall.returnReceiver` 收后 decode，靠后端
+        `supports_codec_ret` 能力位开启）。断言仍是「原样到达」：漏了 decode
+        会收到 `{"__axon_gz": ...}` 字典，类型检查就红。
         """
         size = GZ_THRESHOLD + 1024
         text = Axon(web).JSBridge.bigText(size).result(10)
@@ -293,6 +294,23 @@ def python_tests() -> list[dict]:
         return "intact" if set(text) == {"x"} else "内容不对"
 
     record("codec/js2py_return_intact", js2py_return_intact, expected="intact")
+
+    def py2js_large_arg() -> str:
+        """Python→JS 传大参数：JS 侧必须收到字符串，不是压缩块。
+
+        `AxonPYCall._call` 在 `_js_codec` 为真时会把 ≥256KB 的 str 压成
+        `{"__axon_gz": ...}`，JS 侧 `AxonPYCallHandler.onCall` 不解回来就会把
+        一个字典当参数交给用户函数。
+        """
+        size = GZ_THRESHOLD + 1024
+        got = Axon(web).JSBridge.echoType("x" * size).result(10)
+        return got if isinstance(got, str) else f"非字符串: {type(got).__name__}"
+
+    record(
+        "codec/py2js_large_arg",
+        py2js_large_arg,
+        expected=f"string|{GZ_THRESHOLD + 1024}",
+    )
 
     def guard_handshake() -> dict:
         big = "x" * (GZ_THRESHOLD + 1024)

@@ -2,6 +2,27 @@
 
 - `await Axon.<controller>` no longer trips over the Proxy `then` hook (the controller-level Proxy returns `undefined` for `then` and Symbols, so `await Axon.Controller` resolves to the controller itself; property reads such as `await Axon.Controller.prop` behave as before).
 
+## [5.8.4] - 2026-12-02
+
+### Fixed
+
+- **Large arguments from Python to JavaScript reached user functions as a compressed block**: since
+  5.4.3, string arguments ≥256KB were gzipped into `{"__axon_gz": ...}`, but the front end never
+  decompressed them, so the user function received that dictionary (`typeof x` was `object` and
+  `x.length` was `undefined`). `AxonPYCallHandler.onCall` now decodes before dispatch, covering both
+  positional arguments and kwargs.
+- **Return values of JS methods are compressed too**: previously only the "Python result" direction
+  was compressed, so large return values from JS methods crossed as plain JSON. A new capability flag
+  `supports_codec_ret` gates it — it is enabled only when the backend declares it can decode return
+  values (5.8.4 and later), so mixed old/new pairings fall back to plain text instead of shipping
+  blocks the other side cannot read.
+
+### Tests
+
+- Suite 55 → 56: added `codec/py2js_large_arg` (Python passes a 2MB argument; JS must receive a
+  string). `codec/js2py_return_intact` is now a real assertion rather than a length-only check
+  (a missing `decode` yields a dictionary).
+
 # Changelog
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions use

@@ -1,8 +1,16 @@
 import { AxonChannels } from "./AxonChannel";
+import {
+  decode as codecDecode,
+  encode as codecEncode,
+  isCodecEnabled,
+} from "./AxonCodec.ts";
 import { SignalInstance } from "./types";
 type ControllerId = string;
 type ControllerPropName = string;
 const controllers: { [key in ControllerId]: any } = {};
+// 返回值是否也压缩：只有声明了 supports_codec_ret 的后端才解回包。
+// 老后端（5.8.3 及以前）只解参数、不解返回值，给它发压缩块会被当字典。
+let _retCodec = false;
 export type _AxonController = {
   (id?: ControllerId): <T extends { new (): any }>(controller: T) => T;
   get(controller_id: ControllerId): any;
@@ -66,9 +74,23 @@ export const AxonPYCallHandler = {
       channel.hasControllerSignal.disconnect(AxonPYCallHandler.hasController);
     } catch {}
     channel.hasControllerSignal.connect(AxonPYCallHandler.hasController);
+    try {
+      const env: any = (AxonChannels as any).AxonEnv;
+      _retCodec = !!(env && env.supports_codec_ret);
+    } catch {
+      _retCodec = false;
+    }
   },
-  callback(retData: JSRetData) {
-    AxonChannels.AxonPYCall.returnReceiver(retData);
+  async callback(retData: JSRetData) {
+    let payload = retData;
+    if (_retCodec && retData.state === "resolve") {
+      try {
+        payload = { ...retData, data: await codecEncode(retData.data) };
+      } catch {
+        payload = retData;
+      }
+    }
+    AxonChannels.AxonPYCall.returnReceiver(payload);
   },
   hasController({
     call_id,
@@ -94,9 +116,19 @@ export const AxonPYCallHandler = {
   },
   async onCall(data: PYControllerData) {
     try {
+      // 后端把大参数压成 {__axon_gz}（5.4.3 起），这里必须先解回来；
+      // 没有压缩块时 decode 是恒等变换，老后端也安全。
+      let args = data.args || [];
+      let kwargs = data.kwargs || {};
+      if (isCodecEnabled()) {
+        try {
+          args = await codecDecode(args);
+          kwargs = await codecDecode(kwargs);
+        } catch {}
+      }
       const controller = AxonController.get(data.controller_id);
       if (data.type === "set") {
-        controller[data.prop] = data.args[0];
+        controller[data.prop] = args[0];
         AxonPYCallHandler.callback({
           call_id: data.call_id,
           state: "resolve",
@@ -115,10 +147,9 @@ export const AxonPYCallHandler = {
       }
       // kwargs 的约定: 非空时作为「最后一个对象参数」传入。
       // JS 函数拿不到关键字参数, 这是跨语言唯一可行的折中。
-      const kwargs = data.kwargs || {};
       const callArgs = Object.keys(kwargs).length
-        ? [...data.args, kwargs]
-        : data.args;
+        ? [...args, kwargs]
+        : args;
       const ret = await prop.apply(controller, callArgs);
       AxonPYCallHandler.callback({
         call_id: data.call_id,

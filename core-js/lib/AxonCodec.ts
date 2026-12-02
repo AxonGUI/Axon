@@ -10,6 +10,18 @@
 export const GZ_THRESHOLD = 256 * 1024;
 export const MIN_RATIO = 0.9;
 
+// 是否启用压缩：由握手决定（后端声明 supports_codec 后开启）。放在这里而不是
+// AxonJSCall 里，是因为「Python 调 JS」这条通道（AxonPYCallHandler）也要读它。
+let _enabled = false;
+
+export function setCodecEnabled(enabled: boolean): void {
+  _enabled = enabled;
+}
+
+export function isCodecEnabled(): boolean {
+  return _enabled;
+}
+
 const GZ_KEY = "__axon_gz";
 const ESC_KEY = "__axon_esc";
 

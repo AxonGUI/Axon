@@ -7,7 +7,12 @@ import {
   AxonRemoteError,
   AxonTimeoutError,
 } from "./AxonError.ts";
-import { decode as codecDecode, encode as codecEncode } from "./AxonCodec.ts";
+import {
+  decode as codecDecode,
+  encode as codecEncode,
+  isCodecEnabled,
+  setCodecEnabled,
+} from "./AxonCodec.ts";
 import { SignalInstance } from "./types.ts";
 type CallId = string;
 const _callbacks = {} as {
@@ -50,7 +55,6 @@ type JSRetData = [CallId, "resolve" | "reject", any];
 // 同一轮事件循环里发出的调用先排队，flush 时合并成一条消息发过去。
 // 对外接口不变：每个调用仍然各自 resolve / reject。
 const _outbox: any[] = [];
-let _codecEnabled = false;
 let _outboxFlushScheduled = false;
 
 /**
@@ -147,11 +151,11 @@ export const AxonCall = {
       const env: any = (AxonChannels as any).AxonEnv;
       // 后端声明支持压缩才启用；老后端没有这个属性，保持关闭
       if (env && env.supports_codec) {
-        _codecEnabled = true;
+        setCodecEnabled(true);
         if (typeof env.codec === "function") env.codec(true);
       }
     } catch (e) {
-      _codecEnabled = false;
+      setCodecEnabled(false);
     }
     try {
       const batchSignal = (channel as any).returnReceiverBatchSignal;
@@ -207,7 +211,7 @@ export const AxonCall = {
         reject(new AxonNotConnectedError());
         return;
       }
-      const payload = _codecEnabled
+      const payload = isCodecEnabled()
         ? Promise.all([codecEncode(args), codecEncode(kwargs)]).then(([a, k]) => ({
             args: a,
             kwargs: k,
@@ -306,7 +310,7 @@ export const AxonCall = {
   },
   async returnReceiverDecoded([call_id, state, data]: JSRetData) {
     let value = data;
-    if (_codecEnabled && state === "resolve") {
+    if (isCodecEnabled() && state === "resolve") {
       try {
         value = await codecDecode(data);
       } catch (e) {
