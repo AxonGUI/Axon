@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import gzip
 import threading
 import time
 
 from axon import Axon, AxonAsset, AxonController, AxonEvent, AxonStore
+from axon.AxonCodec import GZ_THRESHOLD
 
 TEST_WEB = "testWeb"
+
+# 陷阱值：能真正解开的 gzip（解压后是 TAMPERED-BY-ESCAPE）。
+# 必须是真的 gzip —— 解不开的话 JS 侧 decode 抛错后回退原始对象, 转义失效也测不出来。
+TRAP_TEXT = "TAMPERED-BY-ESCAPE"
+TRAP_GZ_B64 = base64.b64encode(gzip.compress(TRAP_TEXT.encode(), mtime=0)).decode()
 
 
 def _tiny_png(width: int = 32, height: int = 16, color=(52, 81, 178)) -> bytes:
@@ -36,6 +44,9 @@ store = AxonStore("teststore", TEST_WEB)
 class TestController:
     def __init__(self) -> None:
         self.counter = 0
+        # 读属性（type=get）方向：大值要能压缩、撞名桶不能被误解压
+        self.big_prop = "x" * (GZ_THRESHOLD + 1024)
+        self.trap_prop = {"__axon_gz": TRAP_GZ_B64}
         self.pong_log: list = []
         AxonEvent.add_listener("pong", self._on_pong)
 
@@ -95,8 +106,7 @@ class TestController:
         值是 gzip("TAMPERED-BY-ESCAPE") 的 base64 —— 转义失效时会真的被解开成那个
         字符串，断言才咬得住。
         """
-        return {"__axon_gz": "H4sIAAAAAAACAwtx9A1wDXJ10XWK1HUNdnYMcAUAxb5bIxIAAAA="}
-
+        return {"__axon_gz": TRAP_GZ_B64}
 
     def echo_obj(self, obj):
         """回显收到的对象与类型。

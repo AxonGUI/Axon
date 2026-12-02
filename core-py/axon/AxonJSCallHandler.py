@@ -290,11 +290,18 @@ class AxonJSCallHandler(QObject):
                 return
 
             if data["type"] == "get":
+                # 读属性与调方法走同一条回程：JS 侧 returnReceiverDecoded 对**所有**
+                # resolve 都做 decode，所以这里也必须 encode。否则 ①大属性值永远不压
+                # ②属性值恰好是单键 {"__axon_gz": "<合法 base64>"} 时会被 JS 真解开，
+                # 读到的就不是原来那个对象了。
                 self.callback(
                     call_id,
                     "resolve",
-                    AxonController.get_attr(
-                        data["web_name"], data["controller_id"], data["prop"]
+                    self._maybe_encode(
+                        data["web_name"],
+                        AxonController.get_attr(
+                            data["web_name"], data["controller_id"], data["prop"]
+                        ),
                     ),
                 )
                 return

@@ -622,8 +622,8 @@ var U = {
 		let r = n;
 		if (A() && t === "resolve") try {
 			r = await F(n);
-		} catch {
-			r = n;
+		} catch (e) {
+			typeof console < "u" && console.warn && console.warn("[axon] codec decode failed, raw value passed through:", e), r = n;
 		}
 		U.returnReceiver([
 			e,

@@ -1,3 +1,26 @@
+## [5.8.5] - 2026-12-02
+
+### 修复
+
+- **读属性（`type=get`）的结果既从不压缩、又会被误当压缩块解开**：JS 侧
+  `returnReceiverDecoded` 对**所有** resolve 都做解压，而 Python 只有方法调用这一支走了
+  `_maybe_encode`，读属性这一支漏了。于是 ①大属性值一直以明文过桥；②属性值恰好是
+  `{"__axon_gz": "<合法 base64>"}` 这种单键对象时会被 JS 真的 gunzip，读到的不是原来的对象。
+  现在读属性与方法调用共用同一条编码路径。
+
+### 变更
+
+- JS 侧解压失败不再静默：仍原值透传（不让一个坏块打死整条调用），但 `console.warn` 一条，
+  排查时能看出「拿到的其实不是原值」。
+
+### 测试
+
+- 验证台 56 → 58 条：`codec/const_parity`（TS 常量与 Python 常量必须同值——行为断言读的是
+  Python 自己的常量，JS 侧漂了不会红）、`env/installed_matches_source`（venv 里的
+  `axon-gui` 版本必须等于源码版本，防「以为在测新代码」）。
+- 验证台 58 → 60 条：`codec/getvar_big_prop`（读属性大值完整）、`codec/getvar_escaped_prop`
+  （读属性撞名桶不能被误解压；去掉修复即红）。
+
 ## 5.8.3
 
 - `await Axon.<controller>` 不再被 Proxy 的 `then` 噎住（控制器级 Proxy 对 `then` 与 Symbol 返回 `undefined`，`await Axon.Controller` 直接得到它本身；`await Axon.Controller.prop` 的属性语义不变）。
