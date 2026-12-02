@@ -1,3 +1,37 @@
+## [5.8.7] - 2026-12-02
+
+### Added
+
+- **The handshake now carries a protocol version.** The backend exposes
+  `AxonEnv.PROTOCOL_VERSION` (currently `1`) and a read-only property
+  `supports_protocol_version`. A value of `0`/absent means "old backend". The number
+  describes the **direction table**, not the wire format: the compression markers never
+  changed shape, only which directions use them — numbering the wire format would yield the
+  same value every time and prove nothing.
+
+### Fixed
+
+- **A new frontend talking to an old backend used to send blocks it could not decode.**
+  The frontend only checked `supports_codec`, which backends as old as 5.8.3 also answer with
+  `true`, so compressed JS return values were sent to a backend that cannot unpack them. With
+  protocol version `< 1` the frontend now leaves compression off, never re-sends `codec(true)`,
+  and logs one console warning about the mismatch.
+- **Compressed replies are gated on the version too**: `_retCodec` now requires
+  `supports_codec_ret` **and** protocol version `>= 1`.
+
+### Tests
+
+- Test bed 63 → 65: `protocol/version_parity` (the Python and JS `PROTOCOL_VERSION` constants
+  must match) and `protocol/mixed_handshake` (pretend the backend has no version, confirm the
+  frontend stays uncompressed and does not re-announce `codec(true)`, then confirm it comes
+  back after restoring).
+
+### Docs
+
+- New "Frontend and backend version mismatch" section (zh/en `guide/troubleshooting`): what a
+  `0` reading means, the shape of the console warning, and the symptom — a wrong shape for
+  large values rather than an error.
+
 ## [5.8.6] - 2026-12-02
 
 ### Fixed

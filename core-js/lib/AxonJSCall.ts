@@ -12,6 +12,7 @@ import {
   encode as codecEncode,
   isCodecEnabled,
   setCodecEnabled,
+  setProtocolVersion,
 } from "./AxonCodec.ts";
 import { SignalInstance } from "./types.ts";
 type CallId = string;
@@ -149,12 +150,22 @@ export const AxonCall = {
     channel.returnReceiverSignal.connect(AxonCall.returnReceiverDecoded);
     try {
       const env: any = (AxonChannels as any).AxonEnv;
-      // 后端声明支持压缩才启用；老后端没有这个属性，保持关闭
-      if (env && env.supports_codec) {
+      const version = Number(env && env.supports_protocol_version) || 0;
+      setProtocolVersion(version);
+      // 协议版本 >= 1 才谈压缩；老后端没有这个属性（读到 0），保持关闭
+      if (env && env.supports_codec && version >= 1) {
         setCodecEnabled(true);
         if (typeof env.codec === "function") env.codec(true);
+      } else if (env && env.supports_codec) {
+        // 后端是 5.8.6 之前的老版本：读不到协议版本号。按老规矩不压缩——
+        // 新前端发压缩块、老后端解不开，会变成「数据到了但形状不对」。
+        console.warn(
+          "[axon] 后端没有 protocol_version（大概率 < 5.8.7），本次不启用大字符串压缩；" +
+            "升级 Python 侧即可消除。",
+        );
       }
     } catch (e) {
+      setProtocolVersion(0);
       setCodecEnabled(false);
     }
     try {

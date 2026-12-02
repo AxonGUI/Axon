@@ -1,7 +1,7 @@
 /* Axon 接口验证套件 —— 在真实 QWebEngine + 真实 QWebChannel 里跑。
  * 结果写进 window.__results，window.__done 置 true 表示整轮跑完。 */
 (function () {
-  const { Axon, AxonInit, AxonStore, AxonEvent, AxonController } = AxonLib;
+  const { Axon, AxonCall, AxonChannels, AxonInit, AxonStore, AxonEvent, AxonController } = AxonLib;
   const results = [];
   const out = document.getElementById("out");
   window.__results = results;
@@ -278,6 +278,30 @@
           typeof prop.__axon_gz === "string" &&
           prop.__axon_gz.length > 20,
         `读到 ${typeof prop}`
+      );
+    }
+
+    /* 18b4. 协议版本：老后端（读不到版本号）时不能开压缩，也不能补发 codec(true) */
+    {
+      const env = AxonChannels.AxonEnv;
+      const ownDesc = Object.getOwnPropertyDescriptor(env, "supports_protocol_version");
+      const protoDesc = ownDesc
+        ? ownDesc
+        : Object.getOwnPropertyDescriptor(Object.getPrototypeOf(env), "supports_protocol_version");
+      const okReset = await Axon.TestController.reset_codec_flag();
+      Object.defineProperty(env, "supports_protocol_version", { value: 0, configurable: true });
+      await AxonCall.init();
+      await sleep(150);
+      const oldBackendFlag = await Axon.TestController.codec_flag();
+      if (protoDesc) Object.defineProperty(env, "supports_protocol_version", protoDesc);
+      else env.supports_protocol_version = 1;
+      await AxonCall.init();
+      await sleep(150);
+      const newBackendFlag = await Axon.TestController.codec_flag();
+      record(
+        "protocol/mixed_handshake",
+        okReset === true && oldBackendFlag === false && newBackendFlag === true,
+        `重置=${okReset}, 老后端 codec=${oldBackendFlag}, 新版 codec=${newBackendFlag}`
       );
     }
 
