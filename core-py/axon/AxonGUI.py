@@ -81,6 +81,9 @@ class AxonGUI(AxonWebEngineView):
         # 崩溃-重载计数: 连续崩到 crash_reload_limit 就停手，交给应用处理
         self._crash_count = 0
         self._load_generation = 0
+        # 最近一次加载的结果: 加载失败时「页面已加载但通道迟迟不通」最难查，
+        # 把 ok/url 记下来，配合 loadFailed 事件能直接看出卡在哪一步
+        self.last_load: dict[str, object] | None = None
         self.loadStarted.connect(self._loadStarted)
         self.loadFinished.connect(self._loadFinished)
 
@@ -155,7 +158,21 @@ class AxonGUI(AxonWebEngineView):
         self._js_ready = False
         self._load_finished_dispatched = False
 
-    def _loadFinished(self) -> None:
+    def _loadFinished(self, ok: bool = True) -> None:
+        self.last_load = {"ok": bool(ok), "url": self.url().toString()}
+        if not ok:
+            # 加载失败（404 / 连不上 / 被拦截）: 不能算「页面已加载」。
+            # 以前这里不看 ok, 失败也被当成已加载, 于是症状只剩「通道一直不就绪」,
+            # 看不出是哪一步。现在记下 url 并派发 loadFailed, 页面保持未就绪。
+            self._page_loaded = False
+            AxonEvent.dispatch_event(
+                "loadFailed",
+                {
+                    "webName": self.web_name,
+                    "url": self.last_load["url"],
+                },
+            )
+            return
         self._page_loaded = True
         self.render_crashed = False
         # 页面活过一段时间才算「稳住了」，这时才把崩溃计数清零；
@@ -183,6 +200,10 @@ class AxonGUI(AxonWebEngineView):
         已经死了。现在三件事都做，并且把「崩了几次」记下来避免重载死循环。
         """
         super()._on_render_process_terminated(status, exit_code)
+        # 基类只记 status/exitCode/normal; 崩溃报告里最缺的恰恰是「哪个窗口、哪个页面」
+        if self.last_crash is not None:
+            self.last_crash["webName"] = self.web_name
+            self.last_crash["url"] = self.url().toString()
         last = self.last_crash or {}
         if last.get("normal"):
             return

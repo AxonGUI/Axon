@@ -1,3 +1,26 @@
+## [5.8.6] - 2026-12-02
+
+### Fixed
+
+- **A failed load was treated as a successful one**: the `ok` argument of `loadFinished(ok)` was
+  never captured, so a 404 / unreachable page still marked the window as loaded and the only
+  symptom left was "the channel never becomes ready". The window now records
+  `last_load = {"ok", "url"}`, stays un-loaded on failure, and dispatches a `loadFailed` event
+  (payload carries `webName` and `url`).
+- **Crash reports lacked context**: `last_crash` only had `status`/`exitCode`/`normal`, which does
+  not tell you *which* window crashed when several are open. It now carries `webName` and `url`.
+
+### Tests
+
+- Multi-window harness 18 → 21: `load/failure-recorded`, `load/failure-not-ready`,
+  `load/failure-event` — a window is opened against a URL that cannot load and all three facts are
+  checked; the latter two fail once the fix is removed.
+
+### Docs
+
+- New guide page "Blank window, crashes & load failures" (zh + en) explaining what `last_load`,
+  `last_crash`, `loadFailed` and `loadFinished` each answer.
+
 ## [5.8.5] - 2026-12-02
 
 ### Fixed
