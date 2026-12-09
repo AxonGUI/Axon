@@ -96,8 +96,7 @@ pub fn arg<T: serde::de::DeserializeOwned>(
 }
 
 pub fn to_value<T: Serialize>(value: T) -> Result<Value, InvokeError> {
-    serde_json::to_value(value)
-        .map_err(|error| protocol_error("encode_failed", &error.to_string()))
+    serde_json::to_value(value).map_err(|error| protocol_error("encode_failed", &error.to_string()))
 }
 
 struct Registry {
@@ -148,17 +147,28 @@ fn hello(registry: &[Registry]) -> Value {
         let mut info = Map::new();
         info.insert(
             "methods".into(),
-            Value::Array(entry.methods.iter().map(|m| Value::String((*m).into())).collect()),
+            Value::Array(
+                entry
+                    .methods
+                    .iter()
+                    .map(|m| Value::String((*m).into()))
+                    .collect(),
+            ),
         );
         info.insert(
             "props".into(),
-            Value::Array(entry.props.iter().map(|p| Value::String((*p).into())).collect()),
+            Value::Array(
+                entry
+                    .props
+                    .iter()
+                    .map(|p| Value::String((*p).into()))
+                    .collect(),
+            ),
         );
         controllers.insert(entry.name.to_string(), Value::Object(info));
     }
     serde_json::json!({
         "op": "hello",
-        "type": "hello",
         "protocol": 2,
         "controllers": Value::Object(controllers),
     })
@@ -168,14 +178,34 @@ fn handle(line: &str, registry: &[Registry]) {
     let parsed: Value = match serde_json::from_str(line) {
         Ok(value) => value,
         Err(error) => {
-            write_line(&error_response(Value::Null, protocol_error("bad_request", &error.to_string())));
+            write_line(&error_response(
+                Value::Null,
+                protocol_error("bad_request", &error.to_string()),
+            ));
             return;
         }
     };
     let id = parsed.get("id").cloned().unwrap_or(Value::Null);
-    let controller_name = parsed.get("controller").and_then(Value::as_str).unwrap_or("");
-    let Some(entry) = registry.iter().find(|entry| entry.name == controller_name) else {
-        write_line(&error_response(id, protocol_error("unknown_controller", controller_name)));
+    let controller_name = parsed
+        .get("controller")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    // 只有一个控制器且请求没带 `controller` 时，默认就是它（与 Node / Go / C# 一致）。
+    let resolved = if controller_name.is_empty() && registry.len() == 1 {
+        registry[0].name
+    } else {
+        controller_name
+    };
+    let Some(entry) = registry.iter().find(|entry| entry.name == resolved) else {
+        let detail = if resolved.is_empty() {
+            format!("未指定 controller（进程内 {} 个）", registry.len())
+        } else {
+            resolved.to_string()
+        };
+        write_line(&error_response(
+            id,
+            protocol_error("unknown_controller", &detail),
+        ));
         return;
     };
     let op = parsed.get("op").and_then(Value::as_str).unwrap_or("");
@@ -191,7 +221,10 @@ fn handle(line: &str, registry: &[Registry]) {
         .unwrap_or(&empty_kwargs);
     let target = parsed.get("name").and_then(Value::as_str).unwrap_or("");
     if op == "set" && entry.methods.contains(&target) {
-        write_line(&error_response(id, protocol_error("property_is_method", target)));
+        write_line(&error_response(
+            id,
+            protocol_error("property_is_method", target),
+        ));
         return;
     }
     let mut server = match entry.server.lock() {

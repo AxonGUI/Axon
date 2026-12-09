@@ -57,7 +57,6 @@ public static class Controller
         WriteLine(new JsonObject
         {
             ["op"] = "hello",
-            ["type"] = "hello",
             ["protocol"] = 2,
             ["controllers"] = controllers,
         });
@@ -72,8 +71,13 @@ public static class Controller
             request = JsonNode.Parse(line) as JsonObject ?? throw new ProtocolError("bad_request", "");
             id = request["id"]?.DeepClone();
             var controller = request["controller"]?.GetValue<string>() ?? "";
+            // 只有一个控制器且请求没带 `controller` 时，默认就是它（与 Node / Go / Rust 一致）。
+            if (controller.Length == 0 && byName.Count == 1)
+                controller = byName.Keys.First();
             if (!byName.TryGetValue(controller, out var endpoint))
-                throw new ProtocolError("unknown_controller", controller);
+                throw new ProtocolError(
+                    "unknown_controller",
+                    controller.Length == 0 ? $"未指定 controller（进程内 {byName.Count} 个）" : controller);
             var op = request["op"]?.GetValue<string>() ?? "";
             var result = op switch
             {
