@@ -191,8 +191,29 @@ def register(
     web_name: WebName = "*",
     id: Optional[ControllerId] = None,
 ) -> None:
-    """注册一个已经建好的实例（可以是全局对象）。"""
-    controller_id = controller.__class__.__name__ if id is None else id
+    """注册一个已经建好的实例（可以是全局对象）。
+
+    多控制器进程（``AxonRemote.RemoteControllers``）自带
+    ``__axon_controller_ids__`` 视图表，这里按表逐个登记，同一个进程只起一次。
+    """
+    linked = getattr(controller, "__axon_controller_ids__", None)
+    if isinstance(linked, dict) and linked:
+        for controller_id_, view in linked.items():
+            _register_one(view, web_name, controller_id_)
+        return
+    _register_one(controller, web_name, id)
+
+
+def _register_one(
+    controller: object,
+    web_name: WebName,
+    id: Optional[ControllerId],
+) -> None:
+    controller_id = (
+        id
+        or getattr(controller, "__axon_controller_id__", None)
+        or controller.__class__.__name__
+    )
     if web_name == "*":
         globalControllers[controller_id] = controller
     controllerDict[web_name][controller_id] = controller

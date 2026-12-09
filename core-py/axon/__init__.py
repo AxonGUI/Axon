@@ -11,7 +11,7 @@ from .AxonGUI import AxonGUI, AxonGUIOptions
 from .AxonJSCallHandler import AxonController
 from .AxonMagicGUI import AxonMagicGUI
 from .AxonPYCall import AxonCall
-from .AxonRemote import RemoteController, RemoteControllerError
+from .AxonRemote import RemoteController, RemoteControllerError, RemoteControllers
 from .AxonStore import AxonStore
 
 # 跨窗口调用（模块级 API：AxonCross.windows() / call() / broadcast() / emit()）
@@ -37,6 +37,7 @@ __all__ = [
     "AxonGUIOptions",
     "AxonMagicGUI",
     "RemoteController",
+    "RemoteControllers",
     "RemoteControllerError",
     "AxonStore",
 ]

@@ -1,0 +1,30 @@
+{
+  "name": "axon-controller",
+  "version": "0.1.0",
+  "description": "Node.js controller SDK for AxonGUI: expose Python-style controllers to an Axon window over a JSON-line process protocol",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "conformance.mjs",
+    "echo.mjs",
+    "multi.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "axongui",
+    "controller",
+    "webview",
+    "ipc"
+  ],
+  "license": "MIT",
+  "bin": {
+    "axon-conformance": "./conformance.mjs"
+  }
+}

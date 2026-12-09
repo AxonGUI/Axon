@@ -190,6 +190,13 @@
       code: "REMOTE",
     });
 
+    /* 7d. 多控制器进程（协议 v2）：同一个进程里的 Echo 与 Math 各调一次，
+       证明按 controller 字段路由正确、互不串台。只在 AXON_REMOTE_MULTI 设了时跑。 */
+    if (new URLSearchParams(location.search).get("multi") === "1") {
+      eq("remote/multi_call", await Axon.Math.mul(4, 5), 20);
+      eq("remote/multi_sibling", await Axon.Echo.add(1, 1), 2);
+    }
+
     /* 8. PY → JS 调用 */
     eq(
       "py2js/call",

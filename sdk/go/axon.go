@@ -27,7 +27,7 @@ import (
 )
 
 // ProtocolVersion 是当前 SDK 实现的协议主版本。
-const ProtocolVersion = 1
+const ProtocolVersion = 2
 
 // Options 是 Serve 的可选参数；零值即 stdin/stdout。
 type Options struct {
@@ -39,15 +39,16 @@ type Options struct {
 // Run 是 Serve 的旧名字，保留一个版本兼容。
 //
 // Deprecated: 用 Serve，和 Node SDK 的 serve() 同名同义。
-func Run(controller any, opts ...Options) error { return Serve(controller, opts...) }
+func Run(args ...any) error { return Serve(args...) }
 
 type request struct {
-	ID     string          `json:"id"`
-	Op     string          `json:"op"`
-	Name   string          `json:"name,omitempty"`
-	Args   []any           `json:"args,omitempty"`
-	Kwargs map[string]any  `json:"kwargs,omitempty"`
-	Value  json.RawMessage `json:"value,omitempty"`
+	ID         string          `json:"id"`
+	Op         string          `json:"op"`
+	Controller string          `json:"controller,omitempty"`
+	Name       string          `json:"name,omitempty"`
+	Args       []any           `json:"args,omitempty"`
+	Kwargs     map[string]any  `json:"kwargs,omitempty"`
+	Value      json.RawMessage `json:"value,omitempty"`
 }
 
 type errorPayload struct {
@@ -81,30 +82,54 @@ type target struct {
 //
 // 与 Node SDK 的 serve() 同名同义：都是「把控制器挂到 stdio 上」。
 // Node 的 serve() 返回句柄（事件循环自己活着），Go 这里直接阻塞。
-func Serve(controller any, options ...Options) error {
+func Serve(args ...any) error {
 	var opts Options
-	if len(options) > 0 {
-		opts = options[0]
-	}
-	value := reflect.ValueOf(controller)
-	for value.Kind() == reflect.Ptr {
-		if value.IsNil() {
-			return errors.New("axon: 控制器不能是 nil")
+	controllers := make([]any, 0, len(args))
+	for _, arg := range args {
+		switch v := arg.(type) {
+		case Options:
+			opts = v
+		case *Options:
+			if v != nil {
+				opts = *v
+			}
+		default:
+			controllers = append(controllers, arg)
 		}
-		value = value.Elem()
 	}
-	if value.Kind() != reflect.Struct {
-		return fmt.Errorf("axon: 控制器必须是结构体（或结构体指针），拿到 %s", value.Kind())
+	if len(controllers) == 0 {
+		return errors.New("axon: Serve 需要至少一个控制器")
+	}
+	if opts.Name != "" && len(controllers) > 1 {
+		return errors.New("axon: 多控制器时不能用 Options.Name（名字取自各控制器类型名）")
 	}
 
-	targets := indexTargets(value)
-	if targets == nil {
-		return errors.New("axon: 控制器没有可暴露的方法或字段")
+	byName := make(map[string]map[string]*target, len(controllers))
+	for _, controller := range controllers {
+		value := reflect.ValueOf(controller)
+		for value.Kind() == reflect.Ptr {
+			if value.IsNil() {
+				return errors.New("axon: 控制器不能是 nil")
+			}
+			value = value.Elem()
+		}
+		if value.Kind() != reflect.Struct {
+			return fmt.Errorf("axon: 控制器必须是结构体（或结构体指针），拿到 %s", value.Kind())
+		}
+		targets := indexTargets(value)
+		if targets == nil {
+			return errors.New("axon: 控制器没有可暴露的方法或字段")
+		}
+		name := value.Type().Name()
+		if opts.Name != "" {
+			name = opts.Name
+		}
+		if _, dup := byName[name]; dup {
+			return fmt.Errorf("axon: 控制器名 %q 重复", name)
+		}
+		byName[name] = targets
 	}
-	name := opts.Name
-	if name == "" {
-		name = value.Type().Name()
-	}
+
 	in := opts.In
 	if in == nil {
 		in = os.Stdin
@@ -125,31 +150,42 @@ func Serve(controller any, options ...Options) error {
 		_, _ = out.Write(append(line, '\n'))
 	}
 
-	methods := make([]string, 0, len(targets))
-	props := make([]string, 0, len(targets))
-	for _, t := range targets {
-		if t.kind == 0 {
-			methods = append(methods, t.name)
-		} else {
-			props = append(props, t.name)
+	hello := make(map[string]any, len(byName))
+	for name, targets := range byName {
+		methods := make([]string, 0, len(targets))
+		props := make([]string, 0, len(targets))
+		for _, t := range targets {
+			if t.kind == 0 {
+				methods = append(methods, t.name)
+			} else {
+				props = append(props, t.name)
+			}
 		}
+		hello[name] = map[string]any{"methods": methods, "props": props}
 	}
-	hello, _ := json.Marshal(map[string]any{
-		"op": "hello", "protocol": ProtocolVersion, "name": name, "methods": methods, "props": props,
+	line, _ := json.Marshal(map[string]any{
+		"op": "hello", "protocol": ProtocolVersion, "controllers": hello,
 	})
 	writeMu.Lock()
-	_, _ = out.Write(append(hello, '\n'))
+	_, _ = out.Write(append(line, '\n'))
 	writeMu.Unlock()
+
+	only := ""
+	if len(byName) == 1 {
+		for name := range byName {
+			only = name
+		}
+	}
 
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
+		input := strings.TrimSpace(scanner.Text())
+		if input == "" {
 			continue
 		}
 		var msg request
-		if err := json.Unmarshal([]byte(line), &msg); err != nil {
+		if err := json.Unmarshal([]byte(input), &msg); err != nil {
 			continue // 协议之外的行忽略；日志应写 stderr
 		}
 		go func(m request) {
@@ -160,6 +196,17 @@ func Serve(controller any, options ...Options) error {
 					}})
 				}
 			}()
+			controllerName := m.Controller
+			if controllerName == "" {
+				controllerName = only
+			}
+			targets := byName[controllerName]
+			if targets == nil {
+				send(response{ID: m.ID, OK: false, Error: &errorPayload{
+					Type: "AxonInvokeError", Message: "unknown_controller: " + controllerName,
+				}})
+				return
+			}
 			t, ok := targets[m.Name]
 			if !ok {
 				send(response{ID: m.ID, OK: false, Error: &errorPayload{

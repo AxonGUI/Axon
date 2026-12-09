@@ -1,3 +1,27 @@
+## [5.8.11] - 2026-12-09
+
+### 新增
+
+- **协议 v2：一个控制器进程可挂多个控制器**。Node 写 `serve(new Echo(), new Math())`、
+  Go 写 `axon.Serve(&Echo{}, &Math{})`，hello 里报 `controllers` 映射，请求带上 `controller`
+  字段；宿主仍接受 v1 的进程（旧 SDK 不改也能用）。
+- **控制器 SDK 独立成 npm 包 `axon-controller`**（0.1.0）：`import { serve } from "axon-controller"`，
+  一致性套件用 `npx axon-conformance`。宿主与前端都不依赖它，纯可选。
+- **Node 单文件可执行（SEA）**：`sdk/node/build-sea.mjs` 把控制器与 Node 运行时打成约 121 MB
+  的单文件，零参数注册，与 `go build` 的产物同形态；macOS 注入后自动 ad-hoc 签名。
+
+### 破坏性变更
+
+- `axon-gui` 不再导出 `axon-gui/controller`（1.5.9 起）。SDK 从 12-08 起才会被安装到用户项目，
+  无已知使用方；迁移只需把 import 改成 `axon-controller`。
+- `RemoteController` 的 `id` 可省略：同名控制器取 `__axon_controller_id__` 或类名，
+  `AxonController.register` 与 `RemoteControllers` 的 `id` 也随之为可选。
+
+### 测试
+
+- 一致性套件 15/15（单控制器）、19/19（多控制器）；Node、Go、Node SEA 产物各跑一遍。
+- 验证台 72/72（单控制器，Python/Node/Go）与 74/74（多控制器，Node/Go）。
+
 ## [5.8.10] - 2026-12-09
 
 ### 修复
