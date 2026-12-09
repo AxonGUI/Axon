@@ -100,6 +100,10 @@ async function checkSingle() {
       (e) => e
     );
     record("error/unknown_method", String(missing?.message ?? "").includes("method_not_found"));
+    record("error/protocol_type", missing?.type === "AxonInvokeError", JSON.stringify(missing?.type));
+
+    const setValue = await call({ op: "set", name: "total", value: 1 });
+    record("set/returns_null", setValue === null, JSON.stringify(setValue));
 
     const noProp = await call({ op: "get", name: "nope" }).then(
       () => null,
@@ -126,9 +130,9 @@ async function checkSingle() {
     record(
       "call/kwargs",
       profile === "go"
-        ? !kw.ok && String(kw.e?.message ?? "").includes("不支持关键字参数")
+        ? !kw.ok && kw.e?.type === "AxonInvokeError" && String(kw.e?.message ?? "").includes("kwargs_unsupported")
         : kw.ok && kw.v === "hi",
-      JSON.stringify(kw.ok ? kw.v : kw.e?.message)
+      JSON.stringify(kw.ok ? kw.v : `${kw.e?.type}: ${kw.e?.message}`)
     );
   } catch (e) {
     record("harness/crash", false, String(e?.stack ?? e));
