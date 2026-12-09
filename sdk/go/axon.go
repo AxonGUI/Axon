@@ -6,7 +6,7 @@
 //	func (s *Shop) Add(a, b float64) float64 { return a + b }
 //	func (s *Shop) Get_total() float64       { return s.Total }
 //
-//	func main() { axon.Run(&Shop{}) }   // stdin/stdout 上跑协议
+//	func main() { axon.Serve(&Shop{}) } // stdin/stdout 上跑协议
 //
 // 前端侧不需要任何改动：`await Axon.Shop.add(1, 2)` 与 Python 控制器同语义。
 // 线格式见仓库根 spec/controller-v1.md。
@@ -36,8 +36,10 @@ type Options struct {
 	Out  io.Writer // 默认 os.Stdout
 }
 
-// Run 在进程的 stdin/stdout 上提供控制器服务（等价于 Serve(controller, Options{})）。
-func Run(controller any) error { return Serve(controller, Options{}) }
+// Run 是 Serve 的旧名字，保留一个版本兼容。
+//
+// Deprecated: 用 Serve，和 Node SDK 的 serve() 同名同义。
+func Run(controller any, opts ...Options) error { return Serve(controller, opts...) }
 
 type request struct {
 	ID     string          `json:"id"`
@@ -76,7 +78,14 @@ type target struct {
 }
 
 // Serve 在 in/out 上提供控制器服务，阻塞直到输入 EOF。
-func Serve(controller any, opts Options) error {
+//
+// 与 Node SDK 的 serve() 同名同义：都是「把控制器挂到 stdio 上」。
+// Node 的 serve() 返回句柄（事件循环自己活着），Go 这里直接阻塞。
+func Serve(controller any, options ...Options) error {
+	var opts Options
+	if len(options) > 0 {
+		opts = options[0]
+	}
 	value := reflect.ValueOf(controller)
 	for value.Kind() == reflect.Ptr {
 		if value.IsNil() {

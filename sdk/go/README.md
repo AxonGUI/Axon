@@ -15,7 +15,7 @@ type Shop struct {
 func (s *Shop) Add(a, b float64) float64 { return a + b }
 func (s *Shop) Get_total() float64       { return s.Total }
 
-func main() { axon.Run(&Shop{}) }
+func main() { axon.Serve(&Shop{}) }
 ```
 
 * 导出方法/字段名首字母转小写（`Add` → `add`）；`axon:"名字"` 可改字段登记名。
