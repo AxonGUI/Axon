@@ -12,9 +12,9 @@ import readline from "node:readline";
 // Go 是 "main.(*Echo).Boom" —— 只对 traceback 的「含具体方法名」放宽，
 // 其余断言（protocol/methods/props/call/get/set/error type+message）各语言一致。
 const profile = process.env.AXON_CONFORMANCE_PROFILE ?? "node";
-const command = process.argv[2] ?? "node";
+const command = process.argv[2];
 const args = process.argv.slice(3);
-if (args.length === 0) {
+if (!command) {
   console.error("用法: node conformance.mjs <命令> [参数...]");
   process.exit(2);
 }
