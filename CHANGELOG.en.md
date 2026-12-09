@@ -1,3 +1,36 @@
+## [5.8.8] - 2026-12-09
+
+### Added
+
+- **Out-of-process controllers (protocol v1).** `axon.RemoteController` registers a child
+  process as an ordinary controller:
+  `AxonController.register(RemoteController("Echo", "node", ["sdk/node/echo.mjs"]), id="Echo")`.
+  The frontend's `await Axon.Echo.add(1, 2)` has exactly the same semantics as an in-process
+  Python controller — methods, async results, property get/set, exceptions, timeouts and
+  process exit. Property reads go through the async channel, so the Qt main thread never
+  blocks on a round trip to the child.
+- **A language-neutral wire format.** `spec/controller-v1.md` defines the stdio JSONL
+  framing, the hello handshake, `call/get/set` requests and `ok/error` responses. The
+  protocol version is independent of the package version and only bumps when the semantics
+  break.
+- **Node SDK.** `import { serve } from "axon-gui/controller"` (a new subpath export in the
+  npm package). Class methods are discovered automatically; `this` binding, async return
+  values and `type/message/traceback` error payloads are covered.
+
+### Tests
+
+- The suite grows from 65 to 72: seven `remote/*` assertions (call / async / slow /
+  property get / property set / set verified through a **remote method** / remote exception).
+  The same assertions can be re-run with the controller swapped for a Node process
+  (`AXON_REMOTE_ECHO=node`), proving no frontend change is needed.
+- The SDK ships its own Qt-free conformance suite `core-js/sdk/node/conformance.mjs`
+  (14 assertions). Mutation check: removing the remote branch in `_dispatch` turns
+  `remote/getVar` and `remote/setVar_visible` red.
+
+### Docs
+
+- Added `spec/controller-v1.md`, the single source of truth for the wire format.
+
 ## [5.8.7] - 2026-12-02
 
 ### Added

@@ -1,12 +1,13 @@
 {
   "name": "axon-gui",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "type": "module",
   "files": [
     "dist",
     "tests/types/tsconfig.json",
     "vite-plugin.d.ts",
-    "vite-plugin.js"
+    "vite-plugin.js",
+    "sdk"
   ],
   "main": "./dist/axon.umd.cjs",
   "module": "./dist/axon.js",
@@ -22,7 +23,8 @@
     "./vite-plugin": {
       "types": "./vite-plugin.d.ts",
       "import": "./vite-plugin.js"
-    }
+    },
+    "./controller": "./sdk/node/index.mjs"
   },
   "scripts": {
     "dev": "vite",

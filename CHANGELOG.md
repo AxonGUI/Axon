@@ -1,3 +1,28 @@
+## [5.8.8] - 2026-12-09
+
+### 新增
+
+- **进程外控制器（协议 v1）**：`axon.RemoteController` 把一个子进程注册成普通控制器——
+  `AxonController.register(RemoteController("Echo", "node", ["sdk/node/echo.mjs"]), id="Echo")`，
+  前端 `await Axon.Echo.add(1, 2)` 与进程内 Python 控制器完全同语义（方法、async、读/写属性、
+  异常、超时、进程退出）。读属性走异步通道，不会在 Qt 主线程上等子进程往返。
+- **语言中立的线格式**：`spec/controller-v1.md` 定义 stdio 上的 JSONL 帧、hello 握手、
+  `call/get/set` 三种请求与 `ok/error` 响应；协议版本独立于包版本，不兼容才升 2。
+- **Node SDK**：`import { serve } from "axon-gui/controller"`（npm 包新增子路径导出），
+  类方法自动登记，`this` 绑定、async 返回值、错误 `type/message/traceback` 都已覆盖。
+
+### 测试
+
+- 验证台 65 → 72 条：`remote/*` 七条断言（call / async / slow / 读属性 / 写属性 /
+  写后由**远端方法**确认 / 远端异常）。同一组断言可把控制器换成 Node 进程
+  （`AXON_REMOTE_ECHO=node`）再跑一遍，证明前端代码零改动。
+- SDK 自带一致性套件 `core-js/sdk/node/conformance.mjs`（不依赖 Qt，14 条）；
+  牙：去掉 `_dispatch` 的远程分支后 `remote/getVar`、`remote/setVar_visible` 红。
+
+### 文档
+
+- 新增 `spec/controller-v1.md`（线格式唯一来源）。
+
 ## [5.8.7] - 2026-12-02
 
 ### 新增
