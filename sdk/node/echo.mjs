@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** 一致性回显控制器（协议 v1 的 Node 参考实现）。 */
+/** 一致性回显控制器（Node 参考实现）。 */
 import { serve } from "./index.mjs";
 
 class Echo {
@@ -11,6 +11,9 @@ class Echo {
   }
   echo(s) {
     return `remote:${s}`;
+  }
+  kw(args, kwargs) {
+    return kwargs.text;
   }
   boom() {
     throw new RangeError("remote-boom");

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 协议 v2 一致性套件（不依赖 Qt）：拉起一个控制器子进程，按 spec 逐条断言。
+ * 一致性套件（不依赖 Qt）：拉起一个控制器子进程，按 spec 逐条断言。
  *
  * 任何语言的 SDK 只要让 `node conformance.mjs <命令> [参数...]` 全绿，
  * 就算接上了 —— Python 侧的 `remote/*` 断言验的是同一套语义。
@@ -59,7 +59,7 @@ const waitHello = async (conn) => {
   return conn.hello;
 };
 
-/** 单控制器进程的 13 条断言（Echo）。 */
+/** 单控制器进程的断言（Echo）。 */
 async function checkSingle() {
   const conn = connect(command, args);
   try {
@@ -100,6 +100,36 @@ async function checkSingle() {
       (e) => e
     );
     record("error/unknown_method", String(missing?.message ?? "").includes("method_not_found"));
+
+    const noProp = await call({ op: "get", name: "nope" }).then(
+      () => null,
+      (e) => e
+    );
+    record("error/property_not_found", String(noProp?.message ?? "").includes("property_not_found"));
+
+    const setMethod = await call({ op: "set", name: "add", value: 1 }).then(
+      () => null,
+      (e) => e
+    );
+    record("error/set_method", String(setMethod?.message ?? "").includes("property_is_method"));
+
+    // 大负载双向：入参 1 MiB、出参 >1 MiB（Go 的 Scanner 上限、Node 的行读写都在这里过一遍）
+    const big = "x".repeat(1024 * 1024);
+    const bigOut = await call({ op: "call", name: "echo", args: [big] });
+    record("call/big_payload", bigOut === `remote:${big}`, `got ${String(bigOut).length} chars`);
+
+    // 关键字参数：能接的 SDK 返回结果；不能接的必须明确拒绝，不能静默传空
+    const kw = await call({ op: "call", name: "kw", args: [], kwargs: { text: "hi" } }).then(
+      (v) => ({ ok: true, v }),
+      (e) => ({ ok: false, e })
+    );
+    record(
+      "call/kwargs",
+      profile === "go"
+        ? !kw.ok && String(kw.e?.message ?? "").includes("不支持关键字参数")
+        : kw.ok && kw.v === "hi",
+      JSON.stringify(kw.ok ? kw.v : kw.e?.message)
+    );
   } catch (e) {
     record("harness/crash", false, String(e?.stack ?? e));
   } finally {

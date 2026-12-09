@@ -25,6 +25,9 @@ func (e *Echo) Add(a, b float64) float64 { return a + b }
 
 func (e *Echo) Echo(value any) string { return fmt.Sprintf("remote:%v", value) }
 
+// Kw 只为验证「Go 控制器收到 kwargs 必须明确拒绝」——正常情况下永远走不到这里。
+func (e *Echo) Kw(value any) string { return "kw" }
+
 func (e *Echo) Boom() error { return &RangeError{msg: "remote-boom"} }
 
 func (e *Echo) Slow(ms float64) string {

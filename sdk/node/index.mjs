@@ -1,5 +1,5 @@
 /**
- * Axon 进程外控制器 SDK（Node.js，协议 v2）。
+ * Axon 进程外控制器 SDK（Node.js）。
  *
  * 用法：
  *
@@ -17,14 +17,14 @@
  *
  * 也可以传数组：`serve([new Shop(), new Cart()])`。
  * 前端侧不需要任何改动：`await Axon.Shop.add(1, 2)` 与 Python 控制器同语义。
- * 线格式见仓库根 `spec/controller-v2.md`（v1 单控制器 hello 仍能被宿主接受）。
+ * 线格式见仓库根 `spec/controller.md`。
  */
 
 import readline from "node:readline";
 
 const PROTOCOL_VERSION = 2;
 
-/** 收集实例与原型链上的公开名字（类方法在 prototype 上，Object.keys 看不到）。 */
+/** 沿原型链收集公开名字（类方法在 prototype 上，Object.keys 看不到）。 */
 function publicNames(obj) {
   const names = new Set();
   let cur = obj;
@@ -36,6 +36,36 @@ function publicNames(obj) {
     cur = Object.getPrototypeOf(cur);
   }
   return [...names];
+}
+
+/**
+ * 找一个名字的属性描述符（不读值——读值会触发 getter，getter 可能在 hello
+ * 阶段就有副作用甚至抛错，启动即崩）。
+ */
+function findDescriptor(obj, key) {
+  let cur = obj;
+  while (cur && cur !== Object.prototype && cur !== Function.prototype) {
+    const desc = Object.getOwnPropertyDescriptor(cur, key);
+    if (desc) return desc;
+    cur = Object.getPrototypeOf(cur);
+  }
+  return undefined;
+}
+
+/** 按描述符把名字分成方法 / 属性，分类过程不执行任何控制器代码。 */
+function classify(obj) {
+  const methods = [];
+  const props = [];
+  for (const name of publicNames(obj)) {
+    const desc = findDescriptor(obj, name);
+    if (!desc) continue;
+    if ("value" in desc) {
+      (typeof desc.value === "function" ? methods : props).push(name);
+    } else {
+      props.push(name); // getter/setter 一律算属性
+    }
+  }
+  return { methods, props };
 }
 
 /** serve() 的选项对象（普通对象且有 name/input/output 之一），不是控制器实例。 */
@@ -63,19 +93,37 @@ export function serve(...args) {
 
   const byName = new Map();
   for (const controller of controllers) {
-    const declared = controller.constructor?.name ?? "Controller";
+    if (!controller || (typeof controller !== "object" && typeof controller !== "function")) {
+      throw new Error("serve(): 控制器必须是对象实例");
+    }
+    const declared = controller.constructor?.name || "Controller";
     const name = controllers.length === 1 && opts.name ? opts.name : declared;
     if (byName.has(name)) throw new Error(`serve(): 控制器名 ${name} 重复`);
-    const names = publicNames(controller);
-    byName.set(name, {
-      instance: controller,
-      methods: names.filter((n) => typeof controller[n] === "function"),
-      props: names.filter((n) => typeof controller[n] !== "function"),
-    });
+    const { methods, props } = classify(controller);
+    if (methods.length === 0 && props.length === 0) {
+      throw new Error(`serve(): 控制器 ${name} 没有可暴露的方法或属性`);
+    }
+    byName.set(name, { instance: controller, methods, props });
   }
   const only = byName.size === 1 ? [...byName.keys()][0] : null;
 
-  const send = (payload) => output.write(JSON.stringify(payload) + "\n");
+  // 返回值序列化失败（BigInt、循环引用……）不能让进程崩掉：改成协议错误。
+  function encode(payload) {
+    try {
+      return JSON.stringify(payload);
+    } catch (err) {
+      return JSON.stringify({
+        id: payload.id,
+        ok: false,
+        error: {
+          type: "AxonEncodeError",
+          message: `返回值无法序列化为 JSON: ${err?.message ?? err}`,
+          traceback: "",
+        },
+      });
+    }
+  }
+  const send = (payload) => output.write(encode(payload) + "\n");
 
   send({
     op: "hello",
@@ -94,12 +142,19 @@ export function serve(...args) {
         throw new Error(`unknown_controller: ${String(controllerName)}`);
       }
       const controller = entry.instance;
+      const desc = findDescriptor(controller, target);
       let value;
       if (op === "call") {
-        const fn = controller[target];
-        if (typeof fn !== "function") {
+        if (desc && !("value" in desc) ) {
+          throw new Error(`property_is_not_callable: ${String(target)}`);
+        }
+        if (desc && typeof desc.value !== "function") {
+          throw new Error(`property_is_not_callable: ${String(target)}`);
+        }
+        if (!desc) {
           throw new Error(`method_not_found: ${String(target)}`);
         }
+        const fn = controller[target];
         const callArgs = Array.isArray(message.args) ? message.args : [];
         const kwargs =
           message.kwargs && typeof message.kwargs === "object" ? message.kwargs : {};
@@ -110,11 +165,17 @@ export function serve(...args) {
           ? await fn.call(controller, callArgs, kwargs)
           : await fn.apply(controller, callArgs);
       } else if (op === "get") {
-        if (typeof controller[target] === "function") {
+        if (!desc) {
+          throw new Error(`property_not_found: ${String(target)}`);
+        }
+        if ("value" in desc && typeof desc.value === "function") {
           throw new Error(`property_is_method: ${String(target)}`);
         }
         value = controller[target];
       } else if (op === "set") {
+        if (desc && "value" in desc && typeof desc.value === "function") {
+          throw new Error(`property_is_method: ${String(target)}`);
+        }
         controller[target] = message.value;
         value = null;
       } else {

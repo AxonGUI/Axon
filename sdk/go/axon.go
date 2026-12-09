@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"reflect"
 	"runtime/debug"
@@ -107,6 +108,9 @@ func Serve(args ...any) error {
 	byName := make(map[string]map[string]*target, len(controllers))
 	for _, controller := range controllers {
 		value := reflect.ValueOf(controller)
+		if value.Kind() != reflect.Ptr {
+			return fmt.Errorf("axon: 控制器必须传指针（*T），拿到 %T", controller)
+		}
 		for value.Kind() == reflect.Ptr {
 			if value.IsNil() {
 				return errors.New("axon: 控制器不能是 nil")
@@ -116,7 +120,10 @@ func Serve(args ...any) error {
 		if value.Kind() != reflect.Struct {
 			return fmt.Errorf("axon: 控制器必须是结构体（或结构体指针），拿到 %s", value.Kind())
 		}
-		targets := indexTargets(value)
+		targets, err := indexTargets(value)
+		if err != nil {
+			return err
+		}
 		if targets == nil {
 			return errors.New("axon: 控制器没有可暴露的方法或字段")
 		}
@@ -209,8 +216,18 @@ func Serve(args ...any) error {
 			}
 			t, ok := targets[m.Name]
 			if !ok {
+				kind := "property_not_found"
+				if m.Op == "call" {
+					kind = "method_not_found"
+				}
 				send(response{ID: m.ID, OK: false, Error: &errorPayload{
-					Type: "AxonInvokeError", Message: "method_not_found: " + m.Name,
+					Type: "AxonInvokeError", Message: kind + ": " + m.Name,
+				}})
+				return
+			}
+			if t.kind == 0 && m.Op != "call" {
+				send(response{ID: m.ID, OK: false, Error: &errorPayload{
+					Type: "AxonInvokeError", Message: "property_is_method: " + m.Name,
 				}})
 				return
 			}
@@ -264,6 +281,9 @@ func (t *target) invoke(msg request) (any, error) {
 	if fnType.IsVariadic() {
 		return nil, fmt.Errorf("AxonInvokeError: %s 使用了可变参数，暂不支持", t.name)
 	}
+	if len(msg.Kwargs) > 0 {
+		return nil, fmt.Errorf("AxonInvokeError: Go 控制器不支持关键字参数，请用位置参数调用 %s", t.name)
+	}
 	args := make([]reflect.Value, fnType.NumIn())
 	for i := 0; i < fnType.NumIn(); i++ {
 		var raw any
@@ -286,7 +306,7 @@ func (t *target) invoke(msg request) (any, error) {
 	return nil, nil
 }
 
-func indexTargets(value reflect.Value) map[string]*target {
+func indexTargets(value reflect.Value) (map[string]*target, error) {
 	out := map[string]*target{}
 	typ := value.Type()
 	for i := 0; i < typ.NumField(); i++ {
@@ -295,6 +315,9 @@ func indexTargets(value reflect.Value) map[string]*target {
 			continue // 未导出
 		}
 		name := field.Tag.Get("axon")
+		if name == "-" {
+			continue
+		}
 		if name == "" {
 			name = lowerFirst(field.Name)
 		}
@@ -311,12 +334,15 @@ func indexTargets(value reflect.Value) map[string]*target {
 			continue
 		}
 		name := lowerFirst(method.Name)
+		if _, exists := out[name]; exists {
+			return nil, fmt.Errorf("axon: 字段与同名方法冲突（%s），改名或给字段加 axon:\"-\"", name)
+		}
 		out[name] = &target{name: name, kind: 0, fn: ptr.Method(i)}
 	}
 	if len(out) == 0 {
-		return nil
+		return nil, nil
 	}
-	return out
+	return out, nil
 }
 
 func lowerFirst(s string) string {
@@ -357,6 +383,9 @@ func coerce(raw any, want reflect.Type) (reflect.Value, error) {
 		}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if n, ok := raw.(float64); ok {
+			if n != math.Trunc(n) {
+				return reflect.Value{}, fmt.Errorf("期望 %s，拿到 %v（小数不能传给整数参数）", want, n)
+			}
 			return reflect.ValueOf(int64(n)).Convert(want), nil
 		}
 	case reflect.Slice:
