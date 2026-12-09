@@ -192,7 +192,11 @@ def register(
     id: Optional[ControllerId] = None,
 ) -> None:
     """注册一个已经建好的实例（可以是全局对象）。"""
-    controller_id = controller.__class__.__name__ if id is None else id
+    controller_id = (
+        id
+        or getattr(controller, "__axon_controller_id__", None)
+        or controller.__class__.__name__
+    )
     if web_name == "*":
         globalControllers[controller_id] = controller
     controllerDict[web_name][controller_id] = controller

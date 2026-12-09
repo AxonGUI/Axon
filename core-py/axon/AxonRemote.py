@@ -55,6 +55,8 @@ class RemoteController:
         auto_restart: bool = True,
     ) -> None:
         self.name = name
+        # 供 AxonController.register 在省略 id 时取用；进程内的名字就是它
+        self.__axon_controller_id__ = name
         self._command = command
         self._args = list(args)
         self._cwd = cwd
