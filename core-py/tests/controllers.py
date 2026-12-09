@@ -49,7 +49,7 @@ import sys
 from axon import RemoteController
 
 _AXON_ROOT = Path(__file__).parent.parent.parent
-_SDK_NODE_ECHO = _AXON_ROOT / "core-js" / "sdk" / "node" / "echo.mjs"
+_SDK_NODE_ECHO = _AXON_ROOT / "sdk" / "node" / "echo.mjs"
 _REMOTE_KIND = os.environ.get("AXON_REMOTE_ECHO", "")
 if _REMOTE_KIND == "node":
     # 真·跨语言：同一个前端、同一组 remote/* 断言，控制器换成 Node 进程
@@ -57,6 +57,9 @@ if _REMOTE_KIND == "node":
 elif _REMOTE_KIND == "go":
     # 同一个前端、同一组 remote/* 断言，控制器换成 Go 进程（go -C 进 sdk/go 模块）
     remote_echo = RemoteController("Echo", "go", ["-C", str(_AXON_ROOT / "sdk" / "go"), "run", "./echo"])
+elif _REMOTE_KIND:
+    # 直接给可执行文件（如 SEA 打包产物 / go build 的二进制）
+    remote_echo = RemoteController("Echo", _REMOTE_KIND, [])
 else:
     remote_echo = RemoteController(
         "Echo", sys.executable, [str(Path(__file__).with_name("remote_echo.py"))]
@@ -78,6 +81,11 @@ elif _MULTI_KIND == "go":
             "go", ["-C", str(_AXON_ROOT / "sdk" / "go"), "run", "./multi"]
         ),
         web_name=TEST_WEB,
+    )
+elif _MULTI_KIND:
+    # 直接给可执行文件（如 SEA 打包产物）
+    AxonController.register(
+        RemoteControllers(_MULTI_KIND, []), web_name=TEST_WEB
     )
 
 
