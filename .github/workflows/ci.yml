@@ -140,6 +140,34 @@ jobs:
           AXON_CONFORMANCE_PROFILE: go
         run: node sdk/node/conformance.mjs go -C sdk/go run ./echo
 
+  sea:
+    name: Node SEA（打包产物一致性）
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: core-js/package-lock.json
+
+      - name: 装依赖（esbuild + postject 的宿主）
+        working-directory: core-js
+        run: npm ci --no-audit --no-fund
+
+      - name: 打包单文件可执行
+        working-directory: sdk/node
+        run: |
+          node build-sea.mjs --entry echo.mjs --out dist/sea/echo
+          node build-sea.mjs --entry multi.mjs --out dist/sea/multi
+
+      - name: 一致性套件（对产物，不依赖 PATH 里的 node）
+        working-directory: sdk/node
+        run: |
+          node conformance.mjs ./dist/sea/echo
+          AXON_CONFORMANCE_MULTI="$(pwd)/dist/sea/multi" node conformance.mjs ./dist/sea/echo
+
   perf:
     name: 性能守门（批处理 / 载荷）
     runs-on: ubuntu-22.04

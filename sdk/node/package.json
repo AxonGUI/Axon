@@ -23,5 +23,8 @@
     "webview",
     "ipc"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "bin": {
+    "axon-conformance": "./conformance.mjs"
+  }
 }

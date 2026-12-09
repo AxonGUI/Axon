@@ -1,3 +1,31 @@
+## [5.8.11] - 2026-12-09
+
+### Added
+
+- **Protocol v2: several controllers in one controller process.** Node writes
+  `serve(new Echo(), new Math())`, Go writes `axon.Serve(&Echo{}, &Math{})`; hello reports a
+  `controllers` map and requests carry a `controller` field. The host still accepts v1 processes,
+  so old SDKs keep working unchanged.
+- **The controller SDK is now its own npm package, `axon-controller`** (0.1.0):
+  `import { serve } from "axon-controller"`, conformance via `npx axon-conformance`. Neither the
+  host nor the frontend depends on it — it is optional.
+- **Node single-file executable (SEA):** `sdk/node/build-sea.mjs` bundles a controller and the
+  Node runtime into one ~121 MB file, registered with zero args, the same shape as a `go build`
+  artifact. The script re-signs ad-hoc on macOS.
+
+### Breaking
+
+- `axon-gui` no longer exports `axon-gui/controller` (since 1.5.9). The SDK has only existed since
+  12-08, so no known consumers; migrating means importing from `axon-controller`.
+- `RemoteController`'s `id` is optional: a same-named controller takes `__axon_controller_id__` or
+  its class name, and `id` is optional on `AxonController.register` and `RemoteControllers` too.
+
+### Tests
+
+- Conformance suite 15/15 (one controller), 19/19 (several); run against Node, Go, and the Node
+  SEA artifact.
+- Web bed 72/72 (single controller, Python/Node/Go) and 74/74 (multi-controller, Node/Go).
+
 ## [5.8.10] - 2026-12-09
 
 ### Fixed
