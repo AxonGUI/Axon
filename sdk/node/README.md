@@ -73,7 +73,7 @@ AxonController.register(RemoteControllers("/opt/myapp/bin/multi", []))
 $ node build-sea.mjs --entry echo.mjs --out dist/sea/echo
 [4/4] 完成: .../dist/sea/echo (121.1 MB)
 $ node conformance.mjs ./dist/sea/echo
-共 15 条, 失败 0 条
+共 22 条, 失败 0 条
 $ AXON_REMOTE_ECHO=dist/sea/echo AXON_REMOTE_MULTI=dist/sea/multi \
     xvfb-run -a python tests/run_web_tests.py
 共 74 条, 失败 0 条
