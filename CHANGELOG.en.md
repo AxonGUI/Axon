@@ -1,3 +1,19 @@
+## [5.8.9] - 2026-12-09
+
+### Added
+
+- **Go SDK** at `github.com/AxonGUI/Axon/sdk/go`: `axon.Run(&Controller{})` exposes a Go
+  struct as an Axon controller. Exported methods/fields are registered automatically
+  (first letter lowercased; `axon:"name"` renames a field), a method returning `error`
+  surfaces as an exception, and `string`/number/`bool`/slice/map parameters are coerced
+  to the method signature. Ships `sdk/go/echo` plus CI: `go vet`, `go build`, the protocol
+  conformance suite, and one web-bed run with the controller swapped to a Go process.
+
+### Tests
+
+- Web bed 72/72 with Python, Node and Go echo controllers respectively; conformance
+  suite 14/14 (`AXON_CONFORMANCE_PROFILE=go` only relaxes the traceback method-name shape).
+
 ## [5.8.8] - 2026-12-09
 
 ### Added
