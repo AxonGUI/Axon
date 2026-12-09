@@ -55,7 +55,8 @@ function connect(cmd, cmdArgs) {
 }
 
 const waitHello = async (conn) => {
-  for (let i = 0; i < 100 && !conn.hello; i += 1) await new Promise((r) => setTimeout(r, 20));
+  // 冷启动（.NET / Rust 首次运行、CI 冷缓存）可能超过 2s；给 20s 窗口。
+  for (let i = 0; i < 1000 && !conn.hello; i += 1) await new Promise((r) => setTimeout(r, 20));
   return conn.hello;
 };
 
