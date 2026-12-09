@@ -12,6 +12,7 @@
     "conformance.mjs",
     "echo.mjs",
     "multi.mjs",
+    "build-sea.mjs",
     "README.md"
   ],
   "engines": {
