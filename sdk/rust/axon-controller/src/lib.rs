@@ -191,10 +191,21 @@ fn handle(line: &str, registry: &[Registry]) {
         .get("controller")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let Some(entry) = registry.iter().find(|entry| entry.name == controller_name) else {
+    // 只有一个控制器且请求没带 `controller` 时，默认就是它（与 Node / Go / C# 一致）。
+    let resolved = if controller_name.is_empty() && registry.len() == 1 {
+        registry[0].name
+    } else {
+        controller_name
+    };
+    let Some(entry) = registry.iter().find(|entry| entry.name == resolved) else {
+        let detail = if resolved.is_empty() {
+            format!("未指定 controller（进程内 {} 个）", registry.len())
+        } else {
+            resolved.to_string()
+        };
         write_line(&error_response(
             id,
-            protocol_error("unknown_controller", controller_name),
+            protocol_error("unknown_controller", &detail),
         ));
         return;
     };

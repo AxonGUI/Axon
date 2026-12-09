@@ -99,6 +99,11 @@ async function checkSingle() {
     record("get/prop", (await call({ op: "get", name: "total" })) === 0);
     await call({ op: "set", name: "total", value: 9 });
     record("set/then-get", (await call({ op: "get", name: "total" })) === 9);
+    record(
+      "routing/default_controller",
+      (await call({ op: "call", name: "add", args: [5, 6] })) === 11,
+    );
+
     record("set/visible-to-method", (await call({ op: "call", name: "get_total", args: [] })) === 9);
     record("call/slow", (await call({ op: "call", name: "slow", args: [30] })) === "done");
 
@@ -181,6 +186,10 @@ async function checkMulti(raw) {
       .call({ controller: "Nope", op: "call", name: "add", args: [1, 1] })
       .then(() => null, (e) => e);
     record("multi/unknown_controller", String(wrong?.message ?? "").includes("unknown_controller"));
+    const ambiguous = await conn
+      .call({ op: "call", name: "add", args: [1, 2] })
+      .then(() => null, (e) => e);
+    record("multi/requires_controller", String(ambiguous?.message ?? "").includes("unknown_controller"));
   } catch (e) {
     record("harness/multi_crash", false, String(e?.stack ?? e));
   } finally {

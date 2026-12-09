@@ -196,6 +196,7 @@ func Serve(args ...any) error {
 
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	var wg sync.WaitGroup
 	for scanner.Scan() {
 		input := strings.TrimSpace(scanner.Text())
 		if input == "" {
@@ -205,7 +206,9 @@ func Serve(args ...any) error {
 		if err := json.Unmarshal([]byte(input), &msg); err != nil {
 			continue // 协议之外的行忽略；日志应写 stderr
 		}
+		wg.Add(1)
 		go func(m request) {
+			defer wg.Done()
 			defer func() {
 				if r := recover(); r != nil {
 					send(response{ID: m.ID, OK: false, Error: &errorPayload{
@@ -249,6 +252,7 @@ func Serve(args ...any) error {
 			send(response{ID: m.ID, OK: true, Value: value})
 		}(msg)
 	}
+	wg.Wait() // stdin 关闭后等在途请求写完，避免最后一条响应被进程退出吞掉
 	return scanner.Err()
 }
 
