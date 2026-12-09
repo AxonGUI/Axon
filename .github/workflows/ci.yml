@@ -122,8 +122,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: 格式与 lint
+        run: |
+          cargo fmt --check --manifest-path sdk/rust/Cargo.toml
+          cargo clippy --all-targets --manifest-path sdk/rust/Cargo.toml -- -D warnings
       - name: 构建 echo / multi
-        run: cargo build --release -p axon-echo -p axon-multi --manifest-path sdk/rust/Cargo.toml
+        run: cargo build --release --locked -p axon-echo -p axon-multi --manifest-path sdk/rust/Cargo.toml
       - name: 一致性套件（单控制器）
         run: AXON_CONFORMANCE_PROFILE=rust node sdk/node/conformance.mjs sdk/rust/target/release/axon-echo
       - name: 一致性套件（多控制器）
@@ -138,8 +144,8 @@ jobs:
           dotnet-version: 8.0.x
       - name: 构建 echo / multi
         run: |
-          dotnet build -c Release sdk/dotnet/echo/echo.csproj
-          dotnet build -c Release sdk/dotnet/multi/multi.csproj
+          dotnet build -c Release -warnaserror sdk/dotnet/echo/echo.csproj
+          dotnet build -c Release -warnaserror sdk/dotnet/multi/multi.csproj
       - name: 一致性套件（单控制器）
         run: AXON_CONFORMANCE_PROFILE=csharp node sdk/node/conformance.mjs sdk/dotnet/echo/bin/Release/net8.0/echo
       - name: 一致性套件（多控制器）

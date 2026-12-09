@@ -25,7 +25,11 @@ Python 侧：
 ```python
 from axon.AxonGUI import AxonGUI
 
-AxonGUI.remoteControllers("dotnet", ["sdk/dotnet/echo/bin/Release/net8.0/echo"])
+from axon import AxonController, RemoteController
+
+AxonController.register(
+    RemoteController("Echo", "dotnet", ["sdk/dotnet/echo/bin/Release/net8.0/echo"])
+)
 ```
 
 ## 约定

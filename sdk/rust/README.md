@@ -28,7 +28,11 @@ Python 侧：
 ```python
 from axon.AxonGUI import AxonGUI
 
-AxonGUI.remoteControllers("rust", ["sdk/rust/target/release/axon-echo"])
+from axon import AxonController, RemoteController
+
+AxonController.register(
+    RemoteController("Echo", "sdk/rust/target/release/axon-echo", [])
+)
 ```
 
 ## 约定

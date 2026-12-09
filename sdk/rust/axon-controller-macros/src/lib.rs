@@ -83,39 +83,40 @@ pub fn controller(_attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     }
 
-    let call_arms: Vec<proc_macro2::TokenStream> = methods
-        .iter()
-        .map(|method| {
-            let name_lit = syn::LitStr::new(&method.name, proc_macro2::Span::call_site());
-            let ident = &method.ident;
-            let bindings = method.params.iter().enumerate().map(|(index, (param, ty))| {
+    let call_arms: Vec<proc_macro2::TokenStream> =
+        methods
+            .iter()
+            .map(|method| {
+                let name_lit = syn::LitStr::new(&method.name, proc_macro2::Span::call_site());
+                let ident = &method.ident;
+                let bindings = method.params.iter().enumerate().map(|(index, (param, ty))| {
                 let param_name = param.to_string();
                 quote! {
                     let #param: #ty = axon_controller::arg(args, kwargs, #index, #param_name)?;
                 }
             });
-            let args = method.params.iter().map(|(param, _)| param);
-            let invoke = if method.returns_result {
+                let args = method.params.iter().map(|(param, _)| param);
+                let invoke = if method.returns_result {
+                    quote! {
+                        match self.#ident(#(#args),*) {
+                            Ok(value) => axon_controller::to_value(value),
+                            Err(error) => Err(error),
+                        }
+                    }
+                } else {
+                    quote! {
+                        let out = self.#ident(#(#args),*);
+                        axon_controller::to_value(out)
+                    }
+                };
                 quote! {
-                    match self.#ident(#(#args),*) {
-                        Ok(value) => axon_controller::to_value(value),
-                        Err(error) => Err(error),
+                    #name_lit => {
+                        #(#bindings)*
+                        #invoke
                     }
                 }
-            } else {
-                quote! {
-                    let out = self.#ident(#(#args),*);
-                    axon_controller::to_value(out)
-                }
-            };
-            quote! {
-                #name_lit => {
-                    #(#bindings)*
-                    #invoke
-                }
-            }
-        })
-        .collect();
+            })
+            .collect();
 
     let get_arms: Vec<proc_macro2::TokenStream> = methods
         .iter()

@@ -17,9 +17,14 @@ import readline from "node:readline";
 const profile = process.env.AXON_CONFORMANCE_PROFILE ?? "node";
 const command = process.argv[2];
 const args = process.argv.slice(3);
-if (!command) {
-  console.error("用法: node conformance.mjs <命令> [参数...]");
-  process.exit(2);
+const usage = `用法: node conformance.mjs <命令> [参数...]
+
+环境变量:
+  AXON_CONFORMANCE_PROFILE   node | go | csharp | rust（默认 node）
+  AXON_CONFORMANCE_MULTI     多控制器进程的命令（含参数），例如 "sdk/go/multi"`;
+if (!command || command === "--help" || command === "-h") {
+  (command ? console.log : console.error)(usage);
+  process.exit(command ? 0 : 2);
 }
 
 const results = [];
@@ -31,12 +36,26 @@ const record = (name, ok, detail = "") => {
 /** 拉起一个子进程并返回 { call, hello, kill }。 */
 function connect(cmd, cmdArgs) {
   const child = spawn(cmd, cmdArgs, { stdio: ["pipe", "pipe", "inherit"] });
+  child.on("error", (error) => {
+    console.error(`无法启动控制器 "${[cmd, ...cmdArgs].join(" ")}": ${error.message}`);
+    process.exit(2);
+  });
   const lines = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
   let hello = null;
   let seq = 0;
+  let warned = false;
   const pending = new Map();
   lines.on("line", (line) => {
-    const message = JSON.parse(line);
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      if (!warned) {
+        warned = true;
+        console.error(`[conformance] 忽略非协议输出（构建日志混进了 stdout？）: ${line.slice(0, 120)}`);
+      }
+      return;
+    }
     const waiting = pending.get(String(message.id));
     if (waiting) {
       pending.delete(String(message.id));
