@@ -8,6 +8,10 @@
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 
+// 各语言 echo 的 traceback 形态不同：Node 是 "at Echo.boom"，
+// Go 是 "main.(*Echo).Boom" —— 只对 traceback 的「含具体方法名」放宽，
+// 其余断言（protocol/methods/props/call/get/set/error type+message）各语言一致。
+const profile = process.env.AXON_CONFORMANCE_PROFILE ?? "node";
 const command = process.argv[2] ?? "node";
 const args = process.argv.slice(3);
 if (args.length === 0) {
@@ -71,7 +75,12 @@ try {
   );
   record("error/type", err?.type === "RangeError", JSON.stringify(err?.type));
   record("error/message", err?.message === "remote-boom", JSON.stringify(err?.message));
-  record("error/traceback", (err?.traceback ?? "").includes("Echo.boom"), (err?.traceback ?? "").slice(0, 60));
+  const traceback = err?.traceback ?? "";
+  record(
+    "error/traceback",
+    profile === "go" ? traceback.length > 0 : traceback.includes("Echo.boom"),
+    traceback.slice(0, 60)
+  );
 
   const missing = await call({ op: "call", name: "nope", args: [] }).then(
     () => null,

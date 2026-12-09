@@ -1,3 +1,18 @@
+## [5.8.9] - 2026-12-09
+
+### 新增
+
+- **Go SDK**：`github.com/AxonGUI/Axon/sdk/go` —— `axon.Run(&Controller{})` 即可把
+  Go 结构体暴露成 Axon 控制器；导出方法/字段自动登记（首字母转小写、`axon:"名字"`
+  可改名），返回 `error` 即前端异常，支持 `string`/数字/`bool`/切片/map 参数转换。
+  配套 `sdk/go/echo` 与 CI：`go vet`、`go build`、协议一致性套件，另在 3.14 上把验证台的
+  控制器换成 Go 进程跑一遍（同一组 `remote/*` 断言）。
+
+### 测试
+
+- 验证台 72/72（Python echo / Node echo / Go echo 三种控制器各跑一遍）；
+  一致性套件 14/14（`AXON_CONFORMANCE_PROFILE=go` 只放宽 traceback 里的方法名形态）。
+
 ## [5.8.8] - 2026-12-09
 
 ### 新增

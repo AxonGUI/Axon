@@ -46,6 +46,10 @@ jobs:
           cache: npm
           cache-dependency-path: core-js/package-lock.json
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+
       - name: 装前端依赖（打包 bundle 用 esbuild）
         working-directory: core-js
         run: npm ci
@@ -57,6 +61,15 @@ jobs:
       - name: 同步 Python 依赖（含 dev extra：mypy 版本钉在 pyproject 里）
         working-directory: core-py
         run: uv sync --extra dev --python ${{ matrix.python-version }}
+
+      # 同一组 remote/* 断言，控制器换成真 Go 进程：证明「换语言不用改前端」。
+      # 只挑一个 Python 版本跑，避免四条矩阵各多一轮 12 分钟。
+      - name: 进程外控制器换成 Go 进程再跑一遍验证台
+        if: matrix.python-version == '3.14'
+        working-directory: core-py
+        env:
+          AXON_REMOTE_ECHO: go
+        run: .venv/bin/python tests/run_web_tests.py
 
       - name: 包能被 import（需要 Qt 运行库，所以放在这个 job）
         working-directory: core-py
@@ -101,6 +114,31 @@ jobs:
             core-py/tests/last_multi_window_report.json
             core-py/tests/last_resilience_report.json
             core-py/tests/last_media_report.json
+
+  go-sdk:
+    name: Go SDK（协议一致性）
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+
+      - name: go vet + build
+        working-directory: sdk/go
+        run: |
+          go vet ./...
+          go build ./...
+
+      - name: 协议一致性套件（不依赖 Qt）
+        env:
+          AXON_CONFORMANCE_PROFILE: go
+        run: node core-js/sdk/node/conformance.mjs go -C sdk/go run ./echo
 
   perf:
     name: 性能守门（批处理 / 载荷）

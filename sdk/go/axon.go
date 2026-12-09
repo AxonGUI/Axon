@@ -1,0 +1,332 @@
+// Package axon 用 Go 写 Axon 控制器。
+//
+// 用法（与 Node SDK 同形）：
+//
+//	type Shop struct{ Total float64 `axon:"total"` }
+//	func (s *Shop) Add(a, b float64) float64 { return a + b }
+//	func (s *Shop) Get_total() float64       { return s.Total }
+//
+//	func main() { axon.Run(&Shop{}) }   // stdin/stdout 上跑协议
+//
+// 前端侧不需要任何改动：`await Axon.Shop.add(1, 2)` 与 Python 控制器同语义。
+// 线格式见仓库根 spec/controller-v1.md。
+package axon
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"reflect"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"unicode"
+)
+
+// ProtocolVersion 是当前 SDK 实现的协议主版本。
+const ProtocolVersion = 1
+
+// Options 是 Serve 的可选参数；零值即 stdin/stdout。
+type Options struct {
+	Name string    // hello 里的显示名，默认取控制器类型名
+	In   io.Reader // 默认 os.Stdin
+	Out  io.Writer // 默认 os.Stdout
+}
+
+// Run 在进程的 stdin/stdout 上提供控制器服务（等价于 Serve(controller, Options{})）。
+func Run(controller any) error { return Serve(controller, Options{}) }
+
+type request struct {
+	ID     string          `json:"id"`
+	Op     string          `json:"op"`
+	Name   string          `json:"name,omitempty"`
+	Args   []any           `json:"args,omitempty"`
+	Kwargs map[string]any  `json:"kwargs,omitempty"`
+	Value  json.RawMessage `json:"value,omitempty"`
+}
+
+type errorPayload struct {
+	Type      string `json:"type"`
+	Message   string `json:"message"`
+	Traceback string `json:"traceback,omitempty"`
+}
+
+type response struct {
+	ID    string        `json:"id"`
+	OK    bool          `json:"ok"`
+	Value any           `json:"value,omitempty"`
+	Error *errorPayload `json:"error,omitempty"`
+}
+
+// TypedError 让控制器自定义回给前端的错误类型名（默认取 Go 类型名）。
+type TypedError interface {
+	error
+	AxonType() string
+}
+
+type target struct {
+	name  string
+	kind  int // 0 = 方法, 1 = 属性
+	fn    reflect.Value
+	field reflect.Value
+	typ   reflect.Type
+}
+
+// Serve 在 in/out 上提供控制器服务，阻塞直到输入 EOF。
+func Serve(controller any, opts Options) error {
+	value := reflect.ValueOf(controller)
+	for value.Kind() == reflect.Ptr {
+		if value.IsNil() {
+			return errors.New("axon: 控制器不能是 nil")
+		}
+		value = value.Elem()
+	}
+	if value.Kind() != reflect.Struct {
+		return fmt.Errorf("axon: 控制器必须是结构体（或结构体指针），拿到 %s", value.Kind())
+	}
+
+	targets := indexTargets(value)
+	if targets == nil {
+		return errors.New("axon: 控制器没有可暴露的方法或字段")
+	}
+	name := opts.Name
+	if name == "" {
+		name = value.Type().Name()
+	}
+	in := opts.In
+	if in == nil {
+		in = os.Stdin
+	}
+	out := opts.Out
+	if out == nil {
+		out = os.Stdout
+	}
+
+	var writeMu sync.Mutex
+	send := func(payload response) {
+		line, err := json.Marshal(payload)
+		if err != nil {
+			line, _ = json.Marshal(response{ID: payload.ID, OK: false, Error: &errorPayload{Type: "AxonEncodeError", Message: err.Error()}})
+		}
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		_, _ = out.Write(append(line, '\n'))
+	}
+
+	methods := make([]string, 0, len(targets))
+	props := make([]string, 0, len(targets))
+	for _, t := range targets {
+		if t.kind == 0 {
+			methods = append(methods, t.name)
+		} else {
+			props = append(props, t.name)
+		}
+	}
+	hello, _ := json.Marshal(map[string]any{
+		"op": "hello", "protocol": ProtocolVersion, "name": name, "methods": methods, "props": props,
+	})
+	writeMu.Lock()
+	_, _ = out.Write(append(hello, '\n'))
+	writeMu.Unlock()
+
+	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var msg request
+		if err := json.Unmarshal([]byte(line), &msg); err != nil {
+			continue // 协议之外的行忽略；日志应写 stderr
+		}
+		go func(m request) {
+			defer func() {
+				if r := recover(); r != nil {
+					send(response{ID: m.ID, OK: false, Error: &errorPayload{
+						Type: "AxonPanic", Message: fmt.Sprint(r), Traceback: string(debug.Stack()),
+					}})
+				}
+			}()
+			t, ok := targets[m.Name]
+			if !ok {
+				send(response{ID: m.ID, OK: false, Error: &errorPayload{
+					Type: "AxonInvokeError", Message: "method_not_found: " + m.Name,
+				}})
+				return
+			}
+			value, err := t.invoke(msg)
+			if err != nil {
+				send(response{ID: m.ID, OK: false, Error: describe(err)})
+				return
+			}
+			send(response{ID: m.ID, OK: true, Value: value})
+		}(msg)
+	}
+	return scanner.Err()
+}
+
+func describe(err error) *errorPayload {
+	var typed TypedError
+	typeName := "AxonInvokeError"
+	if errors.As(err, &typed) {
+		typeName = typed.AxonType()
+	}
+	return &errorPayload{Type: typeName, Message: err.Error(), Traceback: string(debug.Stack())}
+}
+
+func (t *target) invoke(msg request) (any, error) {
+	switch t.kind {
+	case 1:
+		if msg.Op != "get" && msg.Op != "set" {
+			return nil, fmt.Errorf("AxonInvokeError: 属性 %s 只支持 get/set", t.name)
+		}
+		if msg.Op == "get" {
+			return t.field.Interface(), nil
+		}
+		var raw any
+		if len(msg.Value) > 0 {
+			if err := json.Unmarshal(msg.Value, &raw); err != nil {
+				return nil, fmt.Errorf("AxonInvokeError: 读不懂 value: %w", err)
+			}
+		}
+		converted, err := coerce(raw, t.typ)
+		if err != nil {
+			return nil, err
+		}
+		t.field.Set(converted)
+		return nil, nil
+	}
+
+	if msg.Op != "call" {
+		return nil, fmt.Errorf("AxonInvokeError: 方法 %s 只支持 call", t.name)
+	}
+	fnType := t.fn.Type()
+	if fnType.IsVariadic() {
+		return nil, fmt.Errorf("AxonInvokeError: %s 使用了可变参数，暂不支持", t.name)
+	}
+	args := make([]reflect.Value, fnType.NumIn())
+	for i := 0; i < fnType.NumIn(); i++ {
+		var raw any
+		if i < len(msg.Args) {
+			raw = msg.Args[i]
+		}
+		converted, err := coerce(raw, fnType.In(i))
+		if err != nil {
+			return nil, fmt.Errorf("AxonInvokeError: 第 %d 个参数: %w", i+1, err)
+		}
+		args[i] = converted
+	}
+	outs := t.fn.Call(args)
+	if n := len(outs); n > 0 {
+		if last := outs[n-1]; last.Type().Implements(reflect.TypeOf((*error)(nil)).Elem()) && !last.IsNil() {
+			return nil, last.Interface().(error)
+		}
+		return outs[0].Interface(), nil
+	}
+	return nil, nil
+}
+
+func indexTargets(value reflect.Value) map[string]*target {
+	out := map[string]*target{}
+	typ := value.Type()
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if field.PkgPath != "" {
+			continue // 未导出
+		}
+		name := field.Tag.Get("axon")
+		if name == "" {
+			name = lowerFirst(field.Name)
+		}
+		fieldValue := value.Field(i)
+		if !fieldValue.CanSet() {
+			continue
+		}
+		out[name] = &target{name: name, kind: 1, field: fieldValue, typ: field.Type}
+	}
+	ptr := value.Addr()
+	for i := 0; i < ptr.NumMethod(); i++ {
+		method := ptr.Type().Method(i)
+		if !unicode.IsUpper(rune(method.Name[0])) {
+			continue
+		}
+		name := lowerFirst(method.Name)
+		out[name] = &target{name: name, kind: 0, fn: ptr.Method(i)}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	r[0] = unicode.ToLower(r[0])
+	return string(r)
+}
+
+func coerce(raw any, want reflect.Type) (reflect.Value, error) {
+	if raw == nil {
+		switch want.Kind() {
+		case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map:
+			return reflect.Zero(want), nil
+		}
+		return reflect.Value{}, fmt.Errorf("不能把 null 传给 %s", want)
+	}
+	got := reflect.ValueOf(raw)
+	if got.Type().AssignableTo(want) {
+		return got, nil
+	}
+	switch want.Kind() {
+	case reflect.Interface:
+		return got, nil
+	case reflect.String:
+		if s, ok := raw.(string); ok {
+			return reflect.ValueOf(s).Convert(want), nil
+		}
+	case reflect.Bool:
+		if b, ok := raw.(bool); ok {
+			return reflect.ValueOf(b), nil
+		}
+	case reflect.Float64, reflect.Float32:
+		if n, ok := raw.(float64); ok {
+			return reflect.ValueOf(n).Convert(want), nil
+		}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if n, ok := raw.(float64); ok {
+			return reflect.ValueOf(int64(n)).Convert(want), nil
+		}
+	case reflect.Slice:
+		if items, ok := raw.([]any); ok {
+			result := reflect.MakeSlice(want, len(items), len(items))
+			for i, item := range items {
+				converted, err := coerce(item, want.Elem())
+				if err != nil {
+					return reflect.Value{}, err
+				}
+				result.Index(i).Set(converted)
+			}
+			return result, nil
+		}
+	case reflect.Map:
+		if items, ok := raw.(map[string]any); ok && want.Key().Kind() == reflect.String {
+			result := reflect.MakeMapWithSize(want, len(items))
+			for k, item := range items {
+				converted, err := coerce(item, want.Elem())
+				if err != nil {
+					return reflect.Value{}, err
+				}
+				result.SetMapIndex(reflect.ValueOf(k).Convert(want.Key()), converted)
+			}
+			return result, nil
+		}
+	}
+	return reflect.Value{}, fmt.Errorf("期望 %s，拿到 %T", want, raw)
+}
