@@ -32,8 +32,8 @@ AxonController.register(RemoteController("Echo", "node", ["echo.mjs"]))
 一致性套件：
 
 ```bash
-node conformance.mjs node echo.mjs                       # 15 条
-AXON_CONFORMANCE_MULTI="node multi.mjs" node conformance.mjs node multi.mjs   # 19 条
+node conformance.mjs node echo.mjs                       # 22 条
+AXON_CONFORMANCE_MULTI="node multi.mjs" node conformance.mjs node echo.mjs     # 27 条
 ```
 
 协议规范见仓库 `spec/controller.md`。
@@ -65,7 +65,7 @@ AxonController.register(RemoteControllers("/opt/myapp/bin/multi", []))
 - 产物平台 = 构建机平台；交叉编译不做（Node SEA 不支持），要 Windows 产物就在 Windows 上构建，Linux/macOS 同理。
 - macOS 注入后原签名失效，脚本会自动 `codesign -s -` 做 ad-hoc 签名；要正式分发仍需开发者证书签名与公证。
 - 脚本会从 `node` 二进制里读出 `NODE_SEA_FUSE_…` 再注入，不写死版本相关常量。
-- 打包与一致性：`node conformance.mjs ./dist/sea/echo` 对产物同样适用（15/0）。
+- 打包与一致性：`node conformance.mjs ./dist/sea/echo` 对产物同样适用（22/0）。
 
 ### 验收示例（本机读数）
 
