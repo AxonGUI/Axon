@@ -57,7 +57,6 @@ public static class Controller
         WriteLine(new JsonObject
         {
             ["op"] = "hello",
-            ["type"] = "hello",
             ["protocol"] = 2,
             ["controllers"] = controllers,
         });

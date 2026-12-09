@@ -169,7 +169,6 @@ fn hello(registry: &[Registry]) -> Value {
     }
     serde_json::json!({
         "op": "hello",
-        "type": "hello",
         "protocol": 2,
         "controllers": Value::Object(controllers),
     })
