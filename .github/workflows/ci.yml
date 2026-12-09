@@ -67,9 +67,11 @@ jobs:
       - name: 进程外控制器换成 Go 进程再跑一遍验证台
         if: matrix.python-version == '3.14'
         working-directory: core-py
-        env:
-          AXON_REMOTE_ECHO: go
-        run: .venv/bin/python tests/run_web_tests.py
+        # 先 go build 再跑：冷 runner 上 `go run` 首次编译会超过控制器的 10s 启动超时，
+        # 而生产用法本来就是编译好的二进制。
+        run: |
+          go -C ../sdk/go build -o /tmp/axon-echo ./echo
+          AXON_REMOTE_ECHO=/tmp/axon-echo .venv/bin/python tests/run_web_tests.py
 
       - name: 包能被 import（需要 Qt 运行库，所以放在这个 job）
         working-directory: core-py
