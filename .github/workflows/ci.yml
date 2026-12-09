@@ -117,6 +117,22 @@ jobs:
             core-py/tests/last_resilience_report.json
             core-py/tests/last_media_report.json
 
+  dotnet-sdk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 构建 echo / multi
+        run: |
+          dotnet build -c Release sdk/dotnet/echo/echo.csproj
+          dotnet build -c Release sdk/dotnet/multi/multi.csproj
+      - name: 一致性套件（单控制器）
+        run: AXON_CONFORMANCE_PROFILE=csharp node sdk/node/conformance.mjs sdk/dotnet/echo/bin/Release/net8.0/echo
+      - name: 一致性套件（多控制器）
+        run: AXON_CONFORMANCE_PROFILE=csharp AXON_CONFORMANCE_MULTI="sdk/dotnet/multi/bin/Release/net8.0/multi" node sdk/node/conformance.mjs sdk/dotnet/echo/bin/Release/net8.0/echo
+
   go-sdk:
     name: Go SDK（协议一致性）
     runs-on: ubuntu-22.04

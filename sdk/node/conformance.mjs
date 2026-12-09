@@ -91,7 +91,7 @@ async function checkSingle() {
     const traceback = err?.traceback ?? "";
     record(
       "error/traceback",
-      profile === "go" ? traceback.length > 0 : traceback.includes("Echo.boom"),
+      profile === "node" ? traceback.includes("Echo.boom") : traceback.length > 0,
       traceback.slice(0, 60)
     );
 
