@@ -15,3 +15,4 @@ core-py/tests/last_multi_window_report.json
 core-py/tests/last_resilience_report.json
 core-py/tests/last_media_report.json
 core-py/benchmarks/last_bench.json
+sdk/rust/target/

@@ -117,6 +117,18 @@ jobs:
             core-py/tests/last_resilience_report.json
             core-py/tests/last_media_report.json
 
+  rust-sdk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: 构建 echo / multi
+        run: cargo build --release -p axon-echo -p axon-multi --manifest-path sdk/rust/Cargo.toml
+      - name: 一致性套件（单控制器）
+        run: AXON_CONFORMANCE_PROFILE=rust node sdk/node/conformance.mjs sdk/rust/target/release/axon-echo
+      - name: 一致性套件（多控制器）
+        run: AXON_CONFORMANCE_PROFILE=rust AXON_CONFORMANCE_MULTI="sdk/rust/target/release/axon-multi" node sdk/node/conformance.mjs sdk/rust/target/release/axon-echo
+
   dotnet-sdk:
     runs-on: ubuntu-24.04
     steps:

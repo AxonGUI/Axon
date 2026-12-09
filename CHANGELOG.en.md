@@ -13,6 +13,10 @@
 - Conformance's traceback assertion is per language (Node checks the method name, others require
   non-empty); Release builds inline small C# frames.
 
+## 5.8.15
+
+- **New Rust controller SDK** (`sdk/rust/`): the `#[axon::controller]` macro derives dispatch from an `impl` block — plain `#[axon]` methods, `#[axon(name = …)]` renames, `#[axon(get = …, set = …)]` properties; `axon_controller::serve(vec![Box::new(Echo::new())])` starts the protocol loop. 21 / 21 single-controller and 25 / 25 multi-controller, on par with Node / Go / C#.
+
 ## [5.8.13] - 2026-12-09
 
 ### Fixed
