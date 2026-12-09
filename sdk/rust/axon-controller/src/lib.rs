@@ -1,0 +1,251 @@
+//! Axon 控制器 SDK（Rust）。
+//!
+//! ```no_run
+//! use axon_controller as axon;
+//!
+//! struct Echo { total: i32 }
+//!
+//! #[axon::controller]
+//! impl Echo {
+//!     #[axon] fn add(&self, a: i32, b: i32) -> i32 { a + b }
+//! }
+//!
+//! fn main() {
+//!     axon::serve(vec![Box::new(Echo { total: 0 })]);
+//! }
+//! ```
+
+use std::io::{BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+pub use axon_controller_macros::controller;
+
+/// 调用失败：`type` 是给人看的错误类型名（协议错误固定 `AxonInvokeError`）。
+#[derive(Debug, Clone)]
+pub struct InvokeError {
+    pub type_name: String,
+    pub message: String,
+    pub traceback: String,
+}
+
+impl InvokeError {
+    pub fn new(kind: &str, message: impl Into<String>) -> Self {
+        Self {
+            type_name: kind.to_string(),
+            message: message.into(),
+            traceback: String::new(),
+        }
+    }
+
+    pub fn typed(kind: impl Into<String>, message: impl Into<String>) -> Self {
+        let mut error = Self::new("", "");
+        error.type_name = kind.into();
+        error.message = message.into();
+        error.traceback = std::backtrace::Backtrace::force_capture().to_string();
+        error
+    }
+}
+
+impl std::fmt::Display for InvokeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.type_name, self.message)
+    }
+}
+
+impl std::error::Error for InvokeError {}
+
+pub fn protocol_error(kind: &str, name: &str) -> InvokeError {
+    InvokeError::new("AxonInvokeError", format!("{kind}: {name}"))
+}
+
+/// 一个控制器要暴露给 JS 的入口。用 `#[axon::controller]` 自动生成，不建议手写。
+pub trait Server: Send {
+    fn name(&self) -> &'static str;
+    fn methods(&self) -> Vec<&'static str>;
+    fn props(&self) -> Vec<&'static str>;
+    fn call(
+        &mut self,
+        method: &str,
+        args: &[Value],
+        kwargs: &Map<String, Value>,
+    ) -> Result<Value, InvokeError>;
+    fn get(&self, name: &str) -> Result<Value, InvokeError>;
+    fn set(&mut self, name: &str, value: &Value) -> Result<Value, InvokeError>;
+}
+
+/// 取参数：关键字参数按名字优先，其余按位置。
+pub fn arg<T: serde::de::DeserializeOwned>(
+    args: &[Value],
+    kwargs: &Map<String, Value>,
+    index: usize,
+    name: &str,
+) -> Result<T, InvokeError> {
+    let raw = if let Some(value) = kwargs.get(name) {
+        value.clone()
+    } else {
+        args.get(index)
+            .cloned()
+            .ok_or_else(|| protocol_error("argument_missing", name))?
+    };
+    serde_json::from_value(raw)
+        .map_err(|error| protocol_error("bad_argument", &format!("{name}: {error}")))
+}
+
+pub fn to_value<T: Serialize>(value: T) -> Result<Value, InvokeError> {
+    serde_json::to_value(value)
+        .map_err(|error| protocol_error("encode_failed", &error.to_string()))
+}
+
+struct Registry {
+    name: &'static str,
+    methods: Vec<&'static str>,
+    props: Vec<&'static str>,
+    server: Mutex<Box<dyn Server>>,
+}
+
+/// 启动控制器进程：读 stdin 的 JSON 行，写 stdout。
+pub fn serve(controllers: Vec<Box<dyn Server>>) -> i32 {
+    let mut registry = Vec::new();
+    for controller in controllers {
+        let name = controller.name();
+        if registry.iter().any(|entry: &Registry| entry.name == name) {
+            eprintln!("控制器名重复: {name}");
+            return 2;
+        }
+        registry.push(Registry {
+            name,
+            methods: controller.methods(),
+            props: controller.props(),
+            server: Mutex::new(controller),
+        });
+    }
+    let registry = Arc::new(registry);
+    write_line(&hello(&registry));
+
+    let stdin = std::io::stdin();
+    let mut workers = Vec::new();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let registry = Arc::clone(&registry);
+        workers.push(std::thread::spawn(move || handle(&line, &registry)));
+    }
+    for worker in workers {
+        let _ = worker.join();
+    }
+    0
+}
+
+fn hello(registry: &[Registry]) -> Value {
+    let mut controllers = Map::new();
+    for entry in registry {
+        let mut info = Map::new();
+        info.insert(
+            "methods".into(),
+            Value::Array(entry.methods.iter().map(|m| Value::String((*m).into())).collect()),
+        );
+        info.insert(
+            "props".into(),
+            Value::Array(entry.props.iter().map(|p| Value::String((*p).into())).collect()),
+        );
+        controllers.insert(entry.name.to_string(), Value::Object(info));
+    }
+    serde_json::json!({
+        "op": "hello",
+        "type": "hello",
+        "protocol": 2,
+        "controllers": Value::Object(controllers),
+    })
+}
+
+fn handle(line: &str, registry: &[Registry]) {
+    let parsed: Value = match serde_json::from_str(line) {
+        Ok(value) => value,
+        Err(error) => {
+            write_line(&error_response(Value::Null, protocol_error("bad_request", &error.to_string())));
+            return;
+        }
+    };
+    let id = parsed.get("id").cloned().unwrap_or(Value::Null);
+    let controller_name = parsed.get("controller").and_then(Value::as_str).unwrap_or("");
+    let Some(entry) = registry.iter().find(|entry| entry.name == controller_name) else {
+        write_line(&error_response(id, protocol_error("unknown_controller", controller_name)));
+        return;
+    };
+    let op = parsed.get("op").and_then(Value::as_str).unwrap_or("");
+    let empty_args = Vec::new();
+    let empty_kwargs = Map::new();
+    let args = parsed
+        .get("args")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty_args);
+    let kwargs = parsed
+        .get("kwargs")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty_kwargs);
+    let target = parsed.get("name").and_then(Value::as_str).unwrap_or("");
+    if op == "set" && entry.methods.contains(&target) {
+        write_line(&error_response(id, protocol_error("property_is_method", target)));
+        return;
+    }
+    let mut server = match entry.server.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let result = match op {
+        "call" => server.call(target, args, kwargs),
+        "get" => server.get(target),
+        "set" => {
+            let value = parsed.get("value").cloned().unwrap_or(Value::Null);
+            server.set(target, &value)
+        }
+        other => Err(protocol_error("unknown_op", other)),
+    };
+    match result {
+        Ok(value) => write_line(&ok_response(id, value)),
+        Err(error) => write_line(&error_response(id, error)),
+    }
+}
+
+fn ok_response(id: Value, value: Value) -> Value {
+    let mut response = Map::new();
+    response.insert("id".into(), id);
+    response.insert("ok".into(), Value::Bool(true));
+    response.insert("value".into(), value);
+    Value::Object(response)
+}
+
+fn error_response(id: Value, error: InvokeError) -> Value {
+    let mut payload = Map::new();
+    payload.insert("type".into(), Value::String(error.type_name));
+    payload.insert("message".into(), Value::String(error.message));
+    if !error.traceback.is_empty() {
+        payload.insert("traceback".into(), Value::String(error.traceback));
+    }
+    let mut response = Map::new();
+    response.insert("id".into(), id);
+    response.insert("ok".into(), Value::Bool(false));
+    response.insert("error".into(), Value::Object(payload));
+    Value::Object(response)
+}
+
+static WRITE_LOCK: Mutex<()> = Mutex::new(());
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+fn write_line(message: &Value) {
+    if SHUTDOWN.load(Ordering::Relaxed) {
+        return;
+    }
+    let text = serde_json::to_string(message).unwrap_or_else(|_| "{}".into());
+    let _guard = WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let stdout = std::io::stdout();
+    let mut handle = stdout.lock();
+    let _ = writeln!(handle, "{text}");
+    let _ = handle.flush();
+}

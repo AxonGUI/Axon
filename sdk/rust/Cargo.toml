@@ -1,0 +1,3 @@
+[workspace]
+members = ["axon-controller", "axon-controller-macros", "echo", "multi"]
+resolver = "2"

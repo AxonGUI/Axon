@@ -12,6 +12,10 @@
 - 一致性套件的 traceback 断言按语言放宽（Node 断方法名，其它语言只要求非空），C# 栈帧在
   Release 下会被内联合并。
 
+## 5.8.15
+
+- **新增 Rust 控制器 SDK**（`sdk/rust/`）：`#[axon::controller]` 宏把 `impl` 块生成分发，`#[axon]` 方法、`#[axon(name = …)]` 改名、`#[axon(get = …, set = …)]` 属性读写；`axon_controller::serve(vec![Box::new(Echo::new())])` 起协议入口。单控制器 21 / 21、多控制器 25 / 25 与 Node / Go / C# 一致。
+
 ## [5.8.13] - 2026-12-09
 
 ### 修复
