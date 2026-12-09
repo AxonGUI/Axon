@@ -291,6 +291,15 @@ class AxonJSCallHandler(QObject):
             if isinstance(decoded_kwargs, dict):
                 data["kwargs"] = decoded_kwargs
 
+            # 进程外控制器（AxonRemote.RemoteController）：call/get/set 都走异步
+            # 通道 —— 读属性也必须异步，否则会在 Qt 主线程上等一次子进程往返。
+            controller = AxonController.get(data["web_name"], data["controller_id"])
+            if getattr(controller, "__axon_remote__", False):
+                asyncio.run_coroutine_threadsafe(
+                    self._remote_dispatch(controller, data), controller_loop
+                )
+                return
+
             if data["type"] == "set":
                 AxonController.set_prop(
                     data["web_name"],
@@ -328,6 +337,29 @@ class AxonJSCallHandler(QObject):
                 )
             else:
                 controller_sync_executor.submit(self.sync_call, prop, data)
+        except Exception as exc:
+            self.callback(call_id, "reject", _reject_payload(exc))
+
+    async def _remote_dispatch(self, controller: object, data: JSCallData) -> None:
+        """进程外控制器的执行路径：call / get / set 都在 controller_loop 上 await。"""
+        call_id = data["call_id"]
+        from .AxonRemote import RemoteController  # 局部导入：避免插件未用时加载
+
+        remote = cast(RemoteController, controller)
+        try:
+            if data["type"] == "call":
+                value = await remote.invoke(
+                    data["prop"], *data["args"], **(data.get("kwargs") or {})
+                )
+                self.callback(call_id, "resolve", self._outbound(data["web_name"], value))
+            elif data["type"] == "get":
+                value = await remote.get_attr_async(data["prop"])
+                self.callback(call_id, "resolve", self._outbound(data["web_name"], value))
+            else:
+                await remote.set_prop_async(
+                    data["prop"], data["args"][0] if data["args"] else None
+                )
+                self.callback(call_id, "resolve", None)
         except Exception as exc:
             self.callback(call_id, "reject", _reject_payload(exc))
 

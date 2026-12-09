@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import os
 import gzip
 import threading
 import time
@@ -38,6 +39,24 @@ def _tiny_png(width: int = 32, height: int = 16, color=(52, 81, 178)) -> bytes:
 
 # store 在窗口创建前就建好（此时 AxonCall 发不出去, 属预期, 会在失败 Future 里体现）
 store = AxonStore("teststore", TEST_WEB)
+
+# 进程外控制器（协议 v1）：验证台里用 Python 脚本充当「另一门语言」的进程，
+# 证明前端代码与进程内控制器完全同语义。Node/Go/C#/Rust SDK 要跑通同一组
+# ``remote/*`` 断言（见 tests/web/tests.js）。
+from pathlib import Path
+import sys
+
+from axon import RemoteController
+
+_SDK_NODE_ECHO = Path(__file__).parent.parent.parent / "core-js" / "sdk" / "node" / "echo.mjs"
+if os.environ.get("AXON_REMOTE_ECHO") == "node":
+    # 真·跨语言：同一个前端、同一组 remote/* 断言，控制器换成 Node 进程
+    remote_echo = RemoteController("Echo", "node", [str(_SDK_NODE_ECHO)])
+else:
+    remote_echo = RemoteController(
+        "Echo", sys.executable, [str(Path(__file__).with_name("remote_echo.py"))]
+    )
+AxonController.register(remote_echo, web_name=TEST_WEB, id="Echo")
 
 
 @AxonController(TEST_WEB)

@@ -173,6 +173,23 @@
     await sleep(120);
     eq("js2py/setVar", await Axon.TestController.get_counter(), 42);
 
+    /* 7c. 进程外控制器（协议 v1）：前端完全不知道它在另一个进程里 ——
+       调用、async、读属性、写属性、错误，一律与进程内控制器同语义。 */
+    eq("remote/call", await Axon.Echo.add(2, 3), 5);
+    eq("remote/async", await Axon.Echo.echo("hi"), "remote:hi");
+    eq("remote/getVar", await Axon.Echo.total, 0);
+    const remoteSlow = await Axon.Echo.slow(50);
+    record("remote/slow", remoteSlow === "done", remoteSlow);
+    Axon.Echo.total = 9;
+    await sleep(120);
+    eq("remote/setVar", await Axon.Echo.total, 9);
+    /* 写属性必须真的落到子进程：用方法读一次（本地影子属性骗不过这条） */
+    eq("remote/setVar_visible", await Axon.Echo.get_total(), 9);
+    await expectReject("remote/error", () => Axon.Echo.boom(), "remote-boom", {
+      type: "AxonRemoteError",
+      code: "REMOTE",
+    });
+
     /* 8. PY → JS 调用 */
     eq(
       "py2js/call",
