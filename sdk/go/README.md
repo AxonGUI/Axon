@@ -36,7 +36,7 @@ AxonController.register(
 验证线格式（不依赖 Qt）：
 
 ```bash
-node core-js/sdk/node/conformance.mjs go -C sdk/go run ./echo
+node sdk/node/conformance.mjs go -C sdk/go run ./echo
 ```
 
 模块路径 `github.com/AxonGUI/Axon/sdk/go`，按 `sdk/go/vX.Y.Z` 打标签。

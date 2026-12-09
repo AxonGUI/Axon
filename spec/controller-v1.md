@@ -5,7 +5,7 @@
 方法、属性读写、异常、事件、窗口绑定都不变。
 
 本文件是**唯一**的线格式定义。语言绑定只允许实现它，不允许各自加方言；
-兼容性由 `core-js/sdk/node/conformance.mjs`（各语言共用）与
+兼容性由 `sdk/node/conformance.mjs`（各语言共用）与
 `core-py/tests/run_web_tests.py` 的 `remote/*` 断言把关。
 
 > 文件名沿用 `controller-v1.md` 是为了不打断既有链接；内容以 v2 为准。

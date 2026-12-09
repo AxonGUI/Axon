@@ -493,6 +493,8 @@ def main() -> int:
     httpd = start_server(WEB_DIR)
     port = httpd.server_address[1]
     url = f"http://127.0.0.1:{port}/index.html"
+    if os.environ.get("AXON_REMOTE_MULTI"):
+        url += "?multi=1"
 
     app = QApplication(sys.argv)
     AxonMagicGUI()

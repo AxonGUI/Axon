@@ -69,7 +69,7 @@ from axon import RemoteControllers
 _MULTI_KIND = os.environ.get("AXON_REMOTE_MULTI", "")
 if _MULTI_KIND == "node":
     AxonController.register(
-        RemoteControllers("node", [str(_AXON_ROOT / "core-js" / "sdk" / "node" / "multi.mjs")]),
+        RemoteControllers("node", [str(_AXON_ROOT / "sdk" / "node" / "multi.mjs")]),
         web_name=TEST_WEB,
     )
 elif _MULTI_KIND == "go":

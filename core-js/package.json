@@ -6,8 +6,7 @@
     "dist",
     "tests/types/tsconfig.json",
     "vite-plugin.d.ts",
-    "vite-plugin.js",
-    "sdk"
+    "vite-plugin.js"
   ],
   "main": "./dist/axon.umd.cjs",
   "module": "./dist/axon.js",
@@ -23,8 +22,7 @@
     "./vite-plugin": {
       "types": "./vite-plugin.d.ts",
       "import": "./vite-plugin.js"
-    },
-    "./controller": "./sdk/node/index.mjs"
+    }
   },
   "scripts": {
     "dev": "vite",
