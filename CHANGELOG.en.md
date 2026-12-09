@@ -2,7 +2,7 @@
 
 ### Added
 
-- **Go SDK** at `github.com/AxonGUI/Axon/sdk/go`: `axon.Run(&Controller{})` exposes a Go
+- **Go SDK** at `github.com/AxonGUI/Axon/sdk/go`: `axon.Serve(&Controller{})` exposes a Go
   struct as an Axon controller. Exported methods/fields are registered automatically
   (first letter lowercased; `axon:"name"` renames a field), a method returning `error`
   surfaces as an exception, and `string`/number/`bool`/slice/map parameters are coerced

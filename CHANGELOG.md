@@ -2,7 +2,7 @@
 
 ### 新增
 
-- **Go SDK**：`github.com/AxonGUI/Axon/sdk/go` —— `axon.Run(&Controller{})` 即可把
+- **Go SDK**：`github.com/AxonGUI/Axon/sdk/go` —— `axon.Serve(&Controller{})` 即可把
   Go 结构体暴露成 Axon 控制器；导出方法/字段自动登记（首字母转小写、`axon:"名字"`
   可改名），返回 `error` 即前端异常，支持 `string`/数字/`bool`/切片/map 参数转换。
   配套 `sdk/go/echo` 与 CI：`go vet`、`go build`、协议一致性套件，另在 3.14 上把验证台的

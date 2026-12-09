@@ -36,7 +36,7 @@ func (e *Echo) Slow(ms float64) string {
 func (e *Echo) Get_total() float64 { return e.Total }
 
 func main() {
-	if err := axon.Run(&Echo{}); err != nil && !errors.Is(err, nil) {
+	if err := axon.Serve(&Echo{}); err != nil && !errors.Is(err, nil) {
 		panic(err)
 	}
 }
