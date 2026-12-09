@@ -1,13 +1,18 @@
 """进程外控制器：别的语言写一个子进程，前端就能像 Python 控制器一样调用它。
 
-线格式见 ``spec/controller-v1.md``。宿主（本模块）负责：
+线格式见 ``spec/controller-v2.md``（v1 仍被接受：老 SDK 的 hello 是字符串名）。
 
-* 第一次调用时拉起子进程、读 hello、登记方法/属性；
+宿主（本模块）负责：
+
+* 第一次调用时拉起子进程、读 hello、按控制器名登记方法/属性；
 * 把 ``Axon.<id>``（前端命名空间）上的调用/读属性/写属性转成一行 JSON 发给子进程；
 * 把子进程的 ``ok:false`` 转成前端可见的 ``AxonRemoteError``；
 * 进程退出时让在途请求失败，下一次调用时重新拉起（``auto_restart``）。
 
-前端不需要任何改动，也不需要知道控制器是不是本进程内的。
+一个进程可以声明多个控制器（hello 的 ``controllers`` 表）。它们共享生死：
+进程崩溃时全体掉线，``auto_restart`` 也是按进程算的。
+
+前端不需要任何改动，也不需要知道控制器是不是本进程内的、是不是同一个进程。
 """
 
 from __future__ import annotations
@@ -15,9 +20,18 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
 from typing import Any, Callable, Mapping, Optional, Sequence
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
+# 宿主接受 1（单控制器 hello）和 2（controllers 表）
+_SUPPORTED_PROTOCOLS = (1, 2)
+
+# 所有远端进程共用一个事件循环线程；视图在 controller_loop 上 await 时通过
+# asyncio.wrap_future 桥过来（两个循环之间不能直接 await）。
+_loop = asyncio.new_event_loop()
+_loop_thread = threading.Thread(target=_loop.run_forever, daemon=True)
+_loop_thread.start()
 
 
 class RemoteControllerError(RuntimeError):
@@ -30,22 +44,19 @@ class RemoteControllerError(RuntimeError):
         self.traceback_text = traceback_text
 
 
-class RemoteController:
-    """注册给 ``AxonController.register()`` 的进程外控制器。
+class _ControllerInfo:
+    """hello 里一个控制器的暴露面。"""
 
-    >>> AxonController.register(
-    ...     RemoteController("Echo", "node", ["sdk/node/echo.js"]),
-    ...     id="Echo",
-    ... )
-    """
+    def __init__(self, methods: Sequence[str], props: Sequence[str]) -> None:
+        self.methods = set(methods)
+        self.props = set(props)
 
-    # 供 ``AxonJSCallHandler._dispatch`` 识别：读写属性要走异步通道，
-    # 不能在 Qt 主线程上等一个子进程往返。
-    __axon_remote__ = True
+
+class RemoteProcess:
+    """一个控制器子进程：spawn、hello 握手、按 ``controller`` 字段路由请求。"""
 
     def __init__(
         self,
-        name: str,
         command: str,
         args: Sequence[str] = (),
         *,
@@ -53,50 +64,41 @@ class RemoteController:
         env: Optional[Mapping[str, str]] = None,
         timeout: float = 10.0,
         auto_restart: bool = True,
+        expected: Optional[set[str]] = None,
     ) -> None:
-        self.name = name
-        # 供 AxonController.register 在省略 id 时取用；进程内的名字就是它
-        self.__axon_controller_id__ = name
         self._command = command
         self._args = list(args)
         self._cwd = cwd
         self._env = dict(env or {})
         self._timeout = timeout
         self._auto_restart = auto_restart
+        self._expected = expected
         self._proc: Optional[asyncio.subprocess.Process] = None
         self._reader: Optional[asyncio.Task[None]] = None
-        self._lock: Optional[asyncio.Lock] = None
         self._write_lock: Optional[asyncio.Lock] = None
         self._pending: dict[str, asyncio.Future[Any]] = {}
         self._seq = 0
-        self._methods: set[str] = set()
-        self._props: set[str] = set()
-        self._hello: dict[str, Any] = {}
         self._closed = False
+        self._hello: dict[str, Any] = {}
+        self.controllers: dict[str, _ControllerInfo] = {}
+        # 让错误信息能带上"哪个控制器"
+        self.display_name = command
 
     # ------------------------------------------------------------------ #
-    # 进程生命周期
+    # 启动与握手
     # ------------------------------------------------------------------ #
-    async def _ensure_running(self) -> None:
+    async def ensure(self) -> asyncio.subprocess.Process:
         if self._closed:
-            raise RuntimeError(f"控制器 {self.name} 已关闭")
-        loop = asyncio.get_running_loop()
-        if self._lock is None:
-            self._lock = asyncio.Lock()
-            self._write_lock = asyncio.Lock()
-        async with self._lock:
-            proc = self._proc
-            if proc is not None and proc.returncode is None:
-                return
-            if proc is not None and not self._auto_restart:
-                raise RuntimeError(f"控制器 {self.name} 已退出（returncode={proc.returncode}）")
-            self._proc = await self._spawn(loop)
-            self._reader = loop.create_task(self._read_loop(self._proc))
+            raise RuntimeError("控制器已关闭")
+        if self._proc is not None and self._proc.returncode is None:
+            return self._proc
+        if self._proc is not None and not self._auto_restart:
+            raise RuntimeError(
+                f"控制器 {self.display_name} 已退出（returncode={self._proc.returncode}）"
+            )
 
-    async def _spawn(self, loop: asyncio.AbstractEventLoop) -> asyncio.subprocess.Process:
         env = dict(os.environ)
         env.update(self._env)
-        env.setdefault("PYTHONUNBUFFERED", "1")
         proc = await asyncio.create_subprocess_exec(
             self._command,
             *self._args,
@@ -112,23 +114,54 @@ class RemoteController:
         except asyncio.TimeoutError:
             proc.kill()
             raise TimeoutError(
-                f"控制器 {self.name} 启动后 {self._timeout}s 内没有发 hello"
+                f"控制器 {self.display_name} 启动后 {self._timeout}s 内没有发 hello"
             ) from None
         if not line:
-            raise RuntimeError(f"控制器 {self.name} 启动即退出，没有发 hello")
+            proc.kill()
+            raise RuntimeError(f"控制器 {self.display_name} 启动即退出，没有发 hello")
         hello = json.loads(line)
         if hello.get("op") != "hello":
             proc.kill()
-            raise RuntimeError(f"控制器 {self.name} 的第一行不是 hello: {line[:200]!r}")
+            raise RuntimeError(
+                f"控制器 {self.display_name} 的第一行不是 hello: {line[:200]!r}"
+            )
         version = hello.get("protocol")
-        if version != PROTOCOL_VERSION:
+        if version not in _SUPPORTED_PROTOCOLS:
             proc.kill()
             raise RuntimeError(
-                f"控制器 {self.name} 的协议版本是 {version!r}，宿主只支持 {PROTOCOL_VERSION}"
+                f"控制器 {self.display_name} 的协议版本是 {version!r}，"
+                f"宿主支持 {list(_SUPPORTED_PROTOCOLS)}"
             )
         self._hello = hello
-        self._methods = set(hello.get("methods") or [])
-        self._props = set(hello.get("props") or [])
+        if version == 1:
+            name = str(hello.get("name") or "Controller")
+            self.controllers = {
+                name: _ControllerInfo(hello.get("methods") or [], hello.get("props") or [])
+            }
+        else:
+            declared = hello.get("controllers") or {}
+            if not isinstance(declared, dict) or not declared:
+                proc.kill()
+                raise RuntimeError(
+                    f"控制器 {self.display_name} 的 hello 没有 controllers 表"
+                )
+            self.controllers = {
+                str(name): _ControllerInfo(
+                    (info or {}).get("methods") or [], (info or {}).get("props") or []
+                )
+                for name, info in declared.items()
+            }
+        if self._expected is not None:
+            missing = self._expected - set(self.controllers)
+            if missing:
+                proc.kill()
+                raise RuntimeError(
+                    f"控制器 {self.display_name} 没有声明 {sorted(missing)}，"
+                    f"只声明了 {sorted(self.controllers)}"
+                )
+        self._proc = proc
+        self._write_lock = asyncio.Lock()
+        self._reader = asyncio.create_task(self._read_loop(proc))
         return proc
 
     async def _read_loop(self, proc: asyncio.subprocess.Process) -> None:
@@ -161,22 +194,40 @@ class RemoteController:
     def _fail_pending(self, why: str) -> None:
         for future in list(self._pending.values()):
             if not future.done():
-                future.set_exception(RuntimeError(f"{self.name}: {why}"))
+                future.set_exception(RuntimeError(f"{self.display_name}: {why}"))
         self._pending.clear()
 
     # ------------------------------------------------------------------ #
     # RPC
     # ------------------------------------------------------------------ #
-    async def _request(self, payload: dict[str, Any]) -> Any:
-        await self._ensure_running()
-        proc = self._proc
-        assert proc is not None and proc.stdin is not None
+    async def request(
+        self,
+        controller: str,
+        op: str,
+        name: str,
+        *,
+        args: Sequence[Any] = (),
+        kwargs: Optional[Mapping[str, Any]] = None,
+        value: Any = None,
+    ) -> Any:
+        proc = await self.ensure()
+        assert proc.stdin is not None
         assert self._write_lock is not None
         self._seq += 1
         request_id = str(self._seq)
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
         self._pending[request_id] = future
-        body = {"id": request_id, **payload}
+        body: dict[str, Any] = {
+            "id": request_id,
+            "controller": controller,
+            "op": op,
+            "name": name,
+            "args": list(args),
+        }
+        if kwargs:
+            body["kwargs"] = dict(kwargs)
+        if op == "set":
+            body["value"] = value
         line = json.dumps(body, ensure_ascii=False, separators=(",", ":")) + "\n"
         async with self._write_lock:
             proc.stdin.write(line.encode("utf-8"))
@@ -186,29 +237,54 @@ class RemoteController:
         except asyncio.TimeoutError:
             self._pending.pop(request_id, None)
             raise TimeoutError(
-                f"控制器 {self.name} 没有在 {self._timeout}s 内响应 {payload.get('name')!r}"
+                f"控制器 {controller} 没有在 {self._timeout}s 内响应 {name!r}"
             ) from None
+
+    def close(self) -> None:
+        """关掉进程（测试收尾用）。进程退出后不能再用。"""
+        self._closed = True
+        proc = self._proc
+        if proc is not None and proc.returncode is None:
+            proc.kill()
+        self._fail_pending("控制器已关闭")
+
+
+class RemoteView:
+    """指向某个进程里一个控制器的薄视图：注册给 ``AxonController.register()``。"""
+
+    __axon_remote__ = True  # AxonJSCallHandler._dispatch 据此走异步通道
+
+    def __init__(self, process: RemoteProcess, name: str) -> None:
+        self.name = name
+        self.__axon_controller_id__ = name
+        self._process = process
+
+    async def _bridge(self, coro: Any) -> Any:
+        # 请求跑在模块的 _loop 上，这里可能跑在 AxonJSCallHandler 的 controller_loop
+        # 上；两个循环之间只能通过 threadsafe future 桥接。
+        fut = asyncio.run_coroutine_threadsafe(coro, _loop)
+        return await asyncio.wrap_future(fut)
 
     async def invoke(self, method: str, *args: Any, **kwargs: Any) -> Any:
         """调用远端方法（``call``）。"""
-        return await self._request(
-            {"op": "call", "name": method, "args": list(args), "kwargs": kwargs}
+        return await self._bridge(
+            self._process.request(self.name, "call", method, args=args, kwargs=kwargs)
         )
 
     async def get_attr_async(self, prop: str) -> Any:
         """读远端属性（``get``）。"""
-        return await self._request({"op": "get", "name": prop})
+        return await self._bridge(self._process.request(self.name, "get", prop))
 
     async def set_prop_async(self, prop: str, value: Any) -> None:
         """写远端属性（``set``）。"""
-        await self._request({"op": "set", "name": prop, "value": value})
+        await self._bridge(self._process.request(self.name, "set", prop, value=value))
 
-    # ------------------------------------------------------------------ #
-    # 给 AxonJSCallHandler 用的鸭子接口
-    # ------------------------------------------------------------------ #
+    def close(self) -> None:
+        self._process.close()
+
+    # 属性访问：``AxonController.get_prop`` 在非 remote 路径才会走这里；
+    # 这里保持"不认识的私有名不吞"的约定，方便 _dispatch 探测。
     def __getattr__(self, item: str) -> Callable[..., Any]:
-        # 内部属性（_proc / _lock …）必须走真实属性，不能被吞成远程方法；
-        # 否则 ``getattr(obj, "__axon_remote__")`` 之类的探测会凭空成功。
         if item.startswith("_"):
             raise AttributeError(item)
 
@@ -218,10 +294,79 @@ class RemoteController:
         method.__name__ = item
         return method
 
+
+class RemoteController(RemoteView):
+    """单控制器进程的便捷写法（向后兼容）。
+
+    >>> AxonController.register(
+    ...     RemoteController("Echo", "node", ["sdk/node/echo.mjs"]),
+    ... )
+    """
+
+    def __init__(
+        self,
+        name: str,
+        command: str,
+        args: Sequence[str] = (),
+        *,
+        cwd: Optional[str] = None,
+        env: Optional[Mapping[str, str]] = None,
+        timeout: float = 10.0,
+        auto_restart: bool = True,
+    ) -> None:
+        process = RemoteProcess(
+            command,
+            args,
+            cwd=cwd,
+            env=env,
+            timeout=timeout,
+            auto_restart=auto_restart,
+            expected={name},
+        )
+        super().__init__(process, name)
+
+
+class RemoteControllers:
+    """一个进程里挂多个控制器：``start()`` 时握手，按 hello 里的名字建视图。
+
+    >>> group = RemoteControllers("node", ["sdk/node/multi.mjs"])
+    ... AxonController.register(group)   # 注册 Echo / Math 两个控制器
+    """
+
+    def __init__(
+        self,
+        command: str,
+        args: Sequence[str] = (),
+        *,
+        cwd: Optional[str] = None,
+        env: Optional[Mapping[str, str]] = None,
+        timeout: float = 10.0,
+        auto_restart: bool = True,
+    ) -> None:
+        self._process = RemoteProcess(
+            command,
+            args,
+            cwd=cwd,
+            env=env,
+            timeout=timeout,
+            auto_restart=auto_restart,
+        )
+        self.views: dict[str, RemoteView] = {}
+
+    def start(self, timeout: Optional[float] = None) -> "RemoteControllers":
+        """同步启动并握手（``AxonController.register`` 需要在 JS 调用前拿到名字）。"""
+        fut = asyncio.run_coroutine_threadsafe(self._process.ensure(), _loop)
+        fut.result(timeout if timeout is not None else self._process._timeout + 5)
+        self.views = {
+            name: RemoteView(self._process, name) for name in self._process.controllers
+        }
+        return self
+
+    @property
+    def __axon_controller_ids__(self) -> dict[str, RemoteView]:
+        if not self.views:
+            self.start()
+        return self.views
+
     def close(self) -> None:
-        """关掉控制器（测试收尾用）。进程退出后不能再用。"""
-        self._closed = True
-        proc = self._proc
-        if proc is not None and proc.returncode is None:
-            proc.kill()
-        self._fail_pending("控制器已关闭")
+        self._process.close()

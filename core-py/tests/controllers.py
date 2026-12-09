@@ -63,6 +63,23 @@ else:
     )
 AxonController.register(remote_echo, web_name=TEST_WEB, id="Echo")
 
+# 多控制器：一个进程挂 Echo + Math（协议 v2）。设 AXON_REMOTE_MULTI=node|go 启用。
+from axon import RemoteControllers
+
+_MULTI_KIND = os.environ.get("AXON_REMOTE_MULTI", "")
+if _MULTI_KIND == "node":
+    AxonController.register(
+        RemoteControllers("node", [str(_AXON_ROOT / "core-js" / "sdk" / "node" / "multi.mjs")]),
+        web_name=TEST_WEB,
+    )
+elif _MULTI_KIND == "go":
+    AxonController.register(
+        RemoteControllers(
+            "go", ["-C", str(_AXON_ROOT / "sdk" / "go"), "run", "./multi"]
+        ),
+        web_name=TEST_WEB,
+    )
+
 
 @AxonController(TEST_WEB)
 class TestController:

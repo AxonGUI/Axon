@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /**
- * 协议 v1 一致性套件（不依赖 Qt）：拉起一个控制器子进程，按 spec 逐条断言。
+ * 协议 v2 一致性套件（不依赖 Qt）：拉起一个控制器子进程，按 spec 逐条断言。
  *
  * 任何语言的 SDK 只要让 `node conformance.mjs <命令> [参数...]` 全绿，
  * 就算接上了 —— Python 侧的 `remote/*` 断言验的是同一套语义。
+ *
+ * 多控制器：设 `AXON_CONFORMANCE_MULTI="<命令> [参数...]"`，会再拉一个进程，
+ * 断言同一个进程里 Echo 与 Math 两个控制器都能调用。
  */
 import { spawn } from "node:child_process";
 import readline from "node:readline";
@@ -19,79 +22,120 @@ if (!command) {
   process.exit(2);
 }
 
-const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] });
-const lines = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
-
 const results = [];
 const record = (name, ok, detail = "") => {
   results.push({ name, ok, detail });
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? "  " + detail : ""}`);
 };
 
-let seq = 0;
-const pending = new Map();
-lines.on("line", (line) => {
-  const message = JSON.parse(line);
-  const waiting = pending.get(String(message.id));
-  if (waiting) {
-    pending.delete(String(message.id));
-    message.ok ? waiting.resolve(message.value) : waiting.reject(message.error ?? {});
-  } else if (message.op === "hello") {
-    hello = message;
-  }
-});
-
-let hello = null;
-const call = (payload) =>
-  new Promise((resolve, reject) => {
-    const id = String(++seq);
-    pending.set(id, { resolve, reject });
-    child.stdin.write(JSON.stringify({ id, ...payload }) + "\n");
+/** 拉起一个子进程并返回 { call, hello, kill }。 */
+function connect(cmd, cmdArgs) {
+  const child = spawn(cmd, cmdArgs, { stdio: ["pipe", "pipe", "inherit"] });
+  const lines = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+  let hello = null;
+  let seq = 0;
+  const pending = new Map();
+  lines.on("line", (line) => {
+    const message = JSON.parse(line);
+    const waiting = pending.get(String(message.id));
+    if (waiting) {
+      pending.delete(String(message.id));
+      message.ok ? waiting.resolve(message.value) : waiting.reject(message.error ?? {});
+    } else if (message.op === "hello") {
+      hello = message;
+    }
   });
+  const call = (payload) =>
+    new Promise((resolve, reject) => {
+      const id = String(++seq);
+      pending.set(id, { resolve, reject });
+      child.stdin.write(JSON.stringify({ id, ...payload }) + "\n");
+    });
+  return { call, child, get hello() { return hello; } };
+}
 
-const waitHello = async () => {
-  for (let i = 0; i < 100 && !hello; i += 1) await new Promise((r) => setTimeout(r, 20));
-  return hello;
+const waitHello = async (conn) => {
+  for (let i = 0; i < 100 && !conn.hello; i += 1) await new Promise((r) => setTimeout(r, 20));
+  return conn.hello;
 };
 
-try {
-  const h = await waitHello();
-  record("hello/arrives", !!h, JSON.stringify(h));
-  record("hello/protocol", h?.protocol === 1, `protocol=${h?.protocol}`);
-  record("hello/methods", (h?.methods ?? []).includes("add"), JSON.stringify(h?.methods ?? []));
-  record("hello/props", (h?.props ?? []).includes("total"), JSON.stringify(h?.props ?? []));
+/** 单控制器进程的 13 条断言（Echo）。 */
+async function checkSingle() {
+  const conn = connect(command, args);
+  try {
+    const h = await waitHello(conn);
+    const names = Object.keys(h?.controllers ?? {});
+    record("hello/arrives", !!h, JSON.stringify(h));
+    record("hello/protocol", h?.protocol === 2, `protocol=${h?.protocol}`);
+    record("hello/controllers", names.includes("Echo"), JSON.stringify(names));
+    const info = h?.controllers?.Echo ?? {};
+    record("hello/methods", (info.methods ?? []).includes("add"), JSON.stringify(info.methods ?? []));
+    record("hello/props", (info.props ?? []).includes("total"), JSON.stringify(info.props ?? []));
 
-  record("call/add", (await call({ op: "call", name: "add", args: [2, 3], kwargs: {} })) === 5);
-  record("call/echo", (await call({ op: "call", name: "echo", args: ["hi"] })) === "remote:hi");
-  record("get/prop", (await call({ op: "get", name: "total" })) === 0);
-  await call({ op: "set", name: "total", value: 9 });
-  record("set/then-get", (await call({ op: "get", name: "total" })) === 9);
-  record("set/visible-to-method", (await call({ op: "call", name: "get_total", args: [] })) === 9);
-  record("call/slow", (await call({ op: "call", name: "slow", args: [30] })) === "done");
+    const controller = "Echo";
+    const call = (payload) => conn.call({ controller, ...payload });
+    record("call/add", (await call({ op: "call", name: "add", args: [2, 3], kwargs: {} })) === 5);
+    record("call/echo", (await call({ op: "call", name: "echo", args: ["hi"] })) === "remote:hi");
+    record("get/prop", (await call({ op: "get", name: "total" })) === 0);
+    await call({ op: "set", name: "total", value: 9 });
+    record("set/then-get", (await call({ op: "get", name: "total" })) === 9);
+    record("set/visible-to-method", (await call({ op: "call", name: "get_total", args: [] })) === 9);
+    record("call/slow", (await call({ op: "call", name: "slow", args: [30] })) === "done");
 
-  const err = await call({ op: "call", name: "boom", args: [] }).then(
-    () => null,
-    (e) => e
-  );
-  record("error/type", err?.type === "RangeError", JSON.stringify(err?.type));
-  record("error/message", err?.message === "remote-boom", JSON.stringify(err?.message));
-  const traceback = err?.traceback ?? "";
-  record(
-    "error/traceback",
-    profile === "go" ? traceback.length > 0 : traceback.includes("Echo.boom"),
-    traceback.slice(0, 60)
-  );
+    const err = await call({ op: "call", name: "boom", args: [] }).then(
+      () => null,
+      (e) => e
+    );
+    record("error/type", err?.type === "RangeError", JSON.stringify(err?.type));
+    record("error/message", err?.message === "remote-boom", JSON.stringify(err?.message));
+    const traceback = err?.traceback ?? "";
+    record(
+      "error/traceback",
+      profile === "go" ? traceback.length > 0 : traceback.includes("Echo.boom"),
+      traceback.slice(0, 60)
+    );
 
-  const missing = await call({ op: "call", name: "nope", args: [] }).then(
-    () => null,
-    (e) => e
-  );
-  record("error/unknown_method", String(missing?.message ?? "").includes("method_not_found"));
-} catch (e) {
-  record("harness/crash", false, String(e?.stack ?? e));
-} finally {
-  child.kill();
+    const missing = await call({ op: "call", name: "nope", args: [] }).then(
+      () => null,
+      (e) => e
+    );
+    record("error/unknown_method", String(missing?.message ?? "").includes("method_not_found"));
+  } catch (e) {
+    record("harness/crash", false, String(e?.stack ?? e));
+  } finally {
+    conn.child.kill();
+  }
 }
+
+/** 多控制器进程：Echo + Math 各调一次，并确认串错控制器会报错。 */
+async function checkMulti(raw) {
+  const parts = raw.split(/\s+/);
+  const conn = connect(parts[0], parts.slice(1));
+  try {
+    const h = await waitHello(conn);
+    const names = Object.keys(h?.controllers ?? {}).sort();
+    record("multi/controllers", names.join(",") === "Echo,Math", JSON.stringify(names));
+    record(
+      "multi/echo",
+      (await conn.call({ controller: "Echo", op: "call", name: "add", args: [2, 3] })) === 5
+    );
+    record(
+      "multi/math",
+      (await conn.call({ controller: "Math", op: "call", name: "mul", args: [4, 5] })) === 20
+    );
+    const wrong = await conn
+      .call({ controller: "Nope", op: "call", name: "add", args: [1, 1] })
+      .then(() => null, (e) => e);
+    record("multi/unknown_controller", String(wrong?.message ?? "").includes("unknown_controller"));
+  } catch (e) {
+    record("harness/multi_crash", false, String(e?.stack ?? e));
+  } finally {
+    conn.child.kill();
+  }
+}
+
+await checkSingle();
+if (process.env.AXON_CONFORMANCE_MULTI) await checkMulti(process.env.AXON_CONFORMANCE_MULTI);
 
 const failed = results.filter((r) => !r.ok).length;
 console.log(`\n共 ${results.length} 条, 失败 ${failed} 条`);
