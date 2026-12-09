@@ -1,3 +1,18 @@
+## [5.8.14] - 2026-12-09
+
+### Added
+
+- **C# / .NET controller SDK** (`sdk/dotnet/`, .NET 8): `Controller.Serve(params object[])`
+  hosts several controllers in one process; members are lower-cased (override with `[AxonName]`),
+  arguments are converted explicitly, keyword arguments bind by parameter name, protocol errors
+  use `AxonInvokeError`. Conformance: 21 / 21 single and 25 / 25 multi
+  (`AXON_CONFORMANCE_PROFILE=csharp`). New `dotnet-sdk` CI job.
+
+### Changed
+
+- Conformance's traceback assertion is per language (Node checks the method name, others require
+  non-empty); Release builds inline small C# frames.
+
 ## [5.8.13] - 2026-12-09
 
 ### Fixed

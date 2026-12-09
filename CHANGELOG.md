@@ -1,3 +1,17 @@
+## [5.8.14] - 2026-12-09
+
+### 新增
+
+- **C# / .NET 控制器 SDK**（`sdk/dotnet/`，.NET 8）：`Controller.Serve(params object[])`
+  一个进程挂多个控制器，方法/属性首字母小写、`[AxonName]` 可覆盖，参数类型显式转换，
+  关键字参数按参数名绑定，协议级错误统一 `AxonInvokeError`。一致性套件单控制器 21 / 21、
+  多控制器 25 / 25（`AXON_CONFORMANCE_PROFILE=csharp`）。CI 新增 `dotnet-sdk` job。
+
+### 变更
+
+- 一致性套件的 traceback 断言按语言放宽（Node 断方法名，其它语言只要求非空），C# 栈帧在
+  Release 下会被内联合并。
+
 ## [5.8.13] - 2026-12-09
 
 ### 修复
