@@ -1,3 +1,31 @@
+## [5.8.12] - 2026-12-09
+
+### 修复
+
+- **控制器 SDK 设计审查后的语义修正**（Node / Go 各一套，均为「明确报错代替静默行为」）：
+  - Node：读不存在的属性报 `property_not_found`（原来静默返回 `null`）；给方法名赋值报
+    `property_is_method`（原来把方法覆盖掉）；属性分类改按描述符，不再为了分类执行 getter
+    （启动期副作用、getter 抛错都不会再炸掉 hello）；返回值无法序列化为 JSON（BigInt、
+    循环引用）报 `AxonEncodeError`（原来进程直接崩）。
+  - Go：控制器必须传指针（`&Echo{}`，传值原来会静默改副本）；带 `kwargs` 的调用明确报
+    「不支持关键字参数」（原来静默丢弃）；字段与同名方法冲突时 `Serve` 报错（原来方法静默
+    覆盖字段）；整数参数收到小数报错（原来静默截断）；`axon:"-"` 可隐藏字段。
+  - 两个 SDK 都把 `get`/`set` 的「名字不存在」与「名字是方法」分开报错（原来 Go 一律报
+    `method_not_found`）。
+
+### 破坏性变更
+
+- Go `Serve(Shop{})`（值）不再接受，要写 `Serve(&Shop{})`；Go 控制器收到 `kwargs` 会报错。
+- Node `await Axon.Ctrl.noSuchProp` 现在抛 `property_not_found`（原来返回 `null`）；
+  `Axon.Ctrl.method = x` 抛 `property_is_method`（原来覆盖方法）。SDK 12-08 起才被安装，
+  无已知使用方。
+
+### 测试
+
+- 一致性套件加到 19 条（单控制器）/ 23 条（多控制器），Node 与 Go 各跑一遍；
+  新增 `error/property_not_found`、`error/set_method`、`call/big_payload`（1 MiB 双向）、
+  `call/kwargs`（Node 可用 / Go 明确拒绝）。三条断言都做过牙（去掉对应检查即红）。
+
 ## [5.8.11] - 2026-12-09
 
 ### 新增

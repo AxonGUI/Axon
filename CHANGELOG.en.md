@@ -1,3 +1,30 @@
+## [5.8.12] - 2026-12-09
+
+### Fixed
+
+- **Controller SDK semantics after a design review** (Node and Go, all "fail loudly instead of
+  silently"): Node now rejects a read of a missing property with `property_not_found` (was a silent
+  `null`) and an assignment to a method name with `property_is_method` (was overwriting the method);
+  properties are classified from descriptors, so getters are no longer invoked at startup
+  (side effects or a throwing getter can no longer kill `hello`); a return value that cannot be
+  JSON-encoded becomes `AxonEncodeError` instead of crashing the process. Go requires a pointer
+  controller (`&Echo{}`; a value silently mutated a copy), rejects `kwargs` explicitly (was silenced),
+  fails `Serve` on a field/method name collision (the method silently won) and rejects fractional
+  numbers for integer parameters (was truncating); `axon:"-"` hides a field. Both SDKs now separate
+  `property_not_found` from `property_is_method` (Go used to answer `method_not_found` for both).
+
+### Breaking
+
+- Go `Serve(Shop{})` (value) is rejected; use `Serve(&Shop{})`. Go controllers reject `kwargs`.
+- Node `await Axon.Ctrl.noSuchProp` now throws `property_not_found` (was `null`); assigning to a
+  method name throws `property_is_method` (was overwriting). The SDKs shipped only on 12-08.
+
+### Tests
+
+- Conformance suite grew to 19 checks (single) / 23 (multi), run for both Node and Go: new
+  `error/property_not_found`, `error/set_method`, `call/big_payload` (1 MiB round trip) and
+  `call/kwargs` (Node accepts, Go rejects loudly). Each new assertion was mutation-tested.
+
 ## [5.8.11] - 2026-12-09
 
 ### Added
