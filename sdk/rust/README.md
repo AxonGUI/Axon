@@ -1,5 +1,17 @@
 # Axon Rust 控制器 SDK
 
+## 作为依赖引入
+
+Rust SDK 还没发到 crates.io，用 git 依赖：
+
+```toml
+[dependencies]
+axon-controller = { git = "https://github.com/AxonGUI/Axon", branch = "main" }
+serde_json = "1"
+```
+
+（`branch = "main"` 会跟随最新；需要固定就换成 `rev = "<commit>"`。）
+
 ```rust
 use axon_controller as axon;
 
