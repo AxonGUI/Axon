@@ -1,3 +1,17 @@
+## [5.8.10] - 2026-12-09
+
+### Fixed
+
+- **Conformance suite accepts compiled controllers**: `conformance.mjs` used to require at least
+  one argument after the command, so a zero-arg binary such as `node conformance.mjs ./axon-echo`
+  exited with the usage error (rc=2). It now only checks that a command was given; args are
+  optional, so Go/Rust-style compiled SDKs can be verified as-is.
+
+### Docs
+
+- The Go page now shows registering a compiled binary (`RemoteController("Echo", "./echo", [])`)
+  and running the conformance suite against a zero-arg binary.
+
 ## [5.8.9] - 2026-12-09
 
 ### Added
