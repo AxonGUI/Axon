@@ -36,7 +36,7 @@ node conformance.mjs node echo.mjs                       # 15 条
 AXON_CONFORMANCE_MULTI="node multi.mjs" node conformance.mjs node multi.mjs   # 19 条
 ```
 
-协议规范见仓库 `spec/controller-v1.md`。
+协议规范见仓库 `spec/controller.md`。
 
 ## 打包成单文件可执行（Node SEA，等价于 `go build`）
 

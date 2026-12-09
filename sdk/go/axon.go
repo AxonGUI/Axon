@@ -9,7 +9,7 @@
 //	func main() { axon.Serve(&Shop{}) } // stdin/stdout 上跑协议
 //
 // 前端侧不需要任何改动：`await Axon.Shop.add(1, 2)` 与 Python 控制器同语义。
-// 线格式见仓库根 spec/controller-v1.md。
+// 线格式见仓库根 spec/controller.md。
 package axon
 
 import (
