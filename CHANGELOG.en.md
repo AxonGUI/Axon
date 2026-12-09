@@ -1,4 +1,22 @@
-## [5.8.12] - 2026-12-09
+## [5.8.13] - 2026-12-09
+
+### Fixed
+
+- **Protocol-level errors now use `AxonInvokeError` in both SDKs.** Node used to report
+  `method_not_found` / `property_not_found` / `property_is_method` as `Error`, while Go reported
+  `AxonInvokeError` with the type name repeated in the message. Both now send
+  `type: "AxonInvokeError"` with a `kind: name` message (`kwargs_unsupported` /
+  `variadic_unsupported` follow the same rule), so the frontend's `type` no longer depends on the
+  controller language.
+- **`set` responses always carry `"value": null`.** Go used `omitempty` and dropped it entirely, so
+  the frontend saw `undefined`; Node already sent an explicit `null`.
+
+### Tests
+
+- Conformance suite grew to 21 checks (single) / 25 (multi): new `error/protocol_type` and
+  `set/returns_null`, green for Node and Go; both mutation-tested.
+
+
 
 ### Fixed
 

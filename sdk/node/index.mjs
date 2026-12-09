@@ -24,6 +24,15 @@ import readline from "node:readline";
 
 const PROTOCOL_VERSION = 2;
 
+/** 协议级错误（调用不存在的名字、写方法名……）：类型固定为 AxonInvokeError，
+ *  与 Go SDK 同形，前端拿到的 type 不随语言变。 */
+class ProtocolError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "AxonInvokeError";
+  }
+}
+
 /** 沿原型链收集公开名字（类方法在 prototype 上，Object.keys 看不到）。 */
 function publicNames(obj) {
   const names = new Set();
@@ -139,20 +148,20 @@ export function serve(...args) {
     const entry = controllerName == null ? undefined : byName.get(controllerName);
     try {
       if (!entry) {
-        throw new Error(`unknown_controller: ${String(controllerName)}`);
+        throw new ProtocolError(`unknown_controller: ${String(controllerName)}`);
       }
       const controller = entry.instance;
       const desc = findDescriptor(controller, target);
       let value;
       if (op === "call") {
         if (desc && !("value" in desc) ) {
-          throw new Error(`property_is_not_callable: ${String(target)}`);
+          throw new ProtocolError(`property_is_not_callable: ${String(target)}`);
         }
         if (desc && typeof desc.value !== "function") {
-          throw new Error(`property_is_not_callable: ${String(target)}`);
+          throw new ProtocolError(`property_is_not_callable: ${String(target)}`);
         }
         if (!desc) {
-          throw new Error(`method_not_found: ${String(target)}`);
+          throw new ProtocolError(`method_not_found: ${String(target)}`);
         }
         const fn = controller[target];
         const callArgs = Array.isArray(message.args) ? message.args : [];
@@ -166,20 +175,20 @@ export function serve(...args) {
           : await fn.apply(controller, callArgs);
       } else if (op === "get") {
         if (!desc) {
-          throw new Error(`property_not_found: ${String(target)}`);
+          throw new ProtocolError(`property_not_found: ${String(target)}`);
         }
         if ("value" in desc && typeof desc.value === "function") {
-          throw new Error(`property_is_method: ${String(target)}`);
+          throw new ProtocolError(`property_is_method: ${String(target)}`);
         }
         value = controller[target];
       } else if (op === "set") {
         if (desc && "value" in desc && typeof desc.value === "function") {
-          throw new Error(`property_is_method: ${String(target)}`);
+          throw new ProtocolError(`property_is_method: ${String(target)}`);
         }
         controller[target] = message.value;
         value = null;
       } else {
-        throw new Error(`unknown_op: ${String(op)}`);
+        throw new ProtocolError(`unknown_op: ${String(op)}`);
       }
       send({ id, ok: true, value: value === undefined ? null : value });
     } catch (err) {

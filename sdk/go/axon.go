@@ -61,7 +61,7 @@ type errorPayload struct {
 type response struct {
 	ID    string        `json:"id"`
 	OK    bool          `json:"ok"`
-	Value any           `json:"value,omitempty"`
+	Value any           `json:"value"`
 	Error *errorPayload `json:"error,omitempty"`
 }
 
@@ -70,6 +70,16 @@ type TypedError interface {
 	error
 	AxonType() string
 }
+
+// protocolError 是协议级错误的统一类型：AxonType 固定 "AxonInvokeError"，
+// message 只放 "kind: name"，与 Node SDK 同形。
+type protocolError struct {
+	kind string
+	name string
+}
+
+func (e *protocolError) Error() string    { return e.kind + ": " + e.name }
+func (e *protocolError) AxonType() string { return "AxonInvokeError" }
 
 type target struct {
 	name  string
@@ -210,7 +220,7 @@ func Serve(args ...any) error {
 			targets := byName[controllerName]
 			if targets == nil {
 				send(response{ID: m.ID, OK: false, Error: &errorPayload{
-					Type: "AxonInvokeError", Message: "unknown_controller: " + controllerName,
+					Type: "AxonInvokeError", Message: (&protocolError{"unknown_controller", controllerName}).Error(),
 				}})
 				return
 			}
@@ -221,13 +231,13 @@ func Serve(args ...any) error {
 					kind = "method_not_found"
 				}
 				send(response{ID: m.ID, OK: false, Error: &errorPayload{
-					Type: "AxonInvokeError", Message: kind + ": " + m.Name,
+					Type: "AxonInvokeError", Message: (&protocolError{kind, m.Name}).Error(),
 				}})
 				return
 			}
 			if t.kind == 0 && m.Op != "call" {
 				send(response{ID: m.ID, OK: false, Error: &errorPayload{
-					Type: "AxonInvokeError", Message: "property_is_method: " + m.Name,
+					Type: "AxonInvokeError", Message: (&protocolError{"property_is_method", m.Name}).Error(),
 				}})
 				return
 			}
@@ -255,7 +265,7 @@ func (t *target) invoke(msg request) (any, error) {
 	switch t.kind {
 	case 1:
 		if msg.Op != "get" && msg.Op != "set" {
-			return nil, fmt.Errorf("AxonInvokeError: 属性 %s 只支持 get/set", t.name)
+			return nil, fmt.Errorf("%s: 属性只支持 get/set", t.name)
 		}
 		if msg.Op == "get" {
 			return t.field.Interface(), nil
@@ -275,14 +285,14 @@ func (t *target) invoke(msg request) (any, error) {
 	}
 
 	if msg.Op != "call" {
-		return nil, fmt.Errorf("AxonInvokeError: 方法 %s 只支持 call", t.name)
+		return nil, fmt.Errorf("%s: 方法只支持 call", t.name)
 	}
 	fnType := t.fn.Type()
 	if fnType.IsVariadic() {
-		return nil, fmt.Errorf("AxonInvokeError: %s 使用了可变参数，暂不支持", t.name)
+		return nil, &protocolError{"variadic_unsupported", t.name}
 	}
 	if len(msg.Kwargs) > 0 {
-		return nil, fmt.Errorf("AxonInvokeError: Go 控制器不支持关键字参数，请用位置参数调用 %s", t.name)
+		return nil, &protocolError{"kwargs_unsupported", t.name}
 	}
 	args := make([]reflect.Value, fnType.NumIn())
 	for i := 0; i < fnType.NumIn(); i++ {

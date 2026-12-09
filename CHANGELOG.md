@@ -1,4 +1,21 @@
-## [5.8.12] - 2026-12-09
+## [5.8.13] - 2026-12-09
+
+### 修复
+
+- **两个 SDK 的协议级错误统一成 `AxonInvokeError`**：Node 以前把
+  `method_not_found` / `property_not_found` / `property_is_method` 这类错误报成 `Error`，
+  Go 报 `AxonInvokeError` 但 message 里又重复带一遍类型名。现在两边都是
+  `type: "AxonInvokeError"`、message 为 `kind: name`（`kwargs_unsupported` /
+  `variadic_unsupported` 也归这一类），前端拿到的 `type` 不再随控制器语言变。
+- **`set` 的响应统一回 `"value": null`**：Go 以前用 `omitempty` 把 null 整个省略，
+  前端读到 `undefined`；Node 是显式 `null`。
+
+### 测试
+
+- 一致性套件加到 21 条（单控制器）/ 25 条（多控制器）：新增 `error/protocol_type`、
+  `set/returns_null`，Node 与 Go 各跑一遍全绿；两条断言都做过牙。
+
+
 
 ### 修复
 
