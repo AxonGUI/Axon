@@ -10,7 +10,7 @@
       → window.__axonSignal("reply", json)（evaluate_js 推回）
       → transport 的 reply 回调
 
-断言两条：Echo.add(2, 3) 回 7；未知控制器回 reject 且带 "not found"。
+断言两条：Echo.add(2, 3) 回 5；未知控制器回 reject 且带 "not found"。
 退出码 0/1，最后一行打印 `PASS n/n` / `FAIL n/n`。
 """
 
@@ -127,7 +127,7 @@ def main() -> int:
     failed = 0
 
     add = by_id.get("c1")
-    if add and add[1] == "resolve" and add[2] == 7:
+    if add and add[1] == "resolve" and add[2] == 5:
         passed += 1
     else:
         failed += 1
