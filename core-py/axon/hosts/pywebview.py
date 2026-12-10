@@ -104,7 +104,7 @@ class AxonBridge:
             try:
                 probe = str(
                     self._window.evaluate_js(
-                        "JSON.stringify([typeof window.__axonInbound, window.__axonInboundError || null, window.__axonInboundCalls || 0, window.__axonSmokeResult || null])"
+                        "JSON.stringify([typeof window.__axonInbound, window.__axonInboundError || null, window.__axonInboundCalls || 0, window.__axonSmokeResult || null, typeof (window.pywebview && window.pywebview.api && window.pywebview.api.axon_return)])"
                     )
                 )
             except Exception:  # noqa: BLE001
