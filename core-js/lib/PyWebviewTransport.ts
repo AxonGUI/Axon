@@ -114,7 +114,13 @@ export class PyWebviewTransport implements IAxonTransport {
       } catch {
         return;
       }
-      for (const cb of this.inbound) cb(data);
+      (window as any).__axonInboundCalls =
+        ((window as any).__axonInboundCalls || 0) + 1;
+      try {
+        for (const cb of this.inbound) cb(data);
+      } catch (error) {
+        (window as any).__axonInboundError = String(error);
+      }
     };
     (window as any).__axonSignal = (kind: string, json: string): void => {
       let data: any;

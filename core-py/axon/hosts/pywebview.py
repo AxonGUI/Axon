@@ -91,11 +91,25 @@ class AxonBridge:
             "type": kind,
         }
         script = "window.__axonInbound(" + json.dumps(json.dumps(payload)) + ")"
-        self._window.evaluate_js(script)
+        try:
+            self._window.evaluate_js(script)
+        except Exception as exc:  # noqa: BLE001 - 把 JS 侧错误带出来
+            with self._lock:
+                self._pending.pop(call_id, None)
+            raise RuntimeError(f"evaluate_js 失败: {exc}") from exc
         if not entry["event"].wait(timeout):
             with self._lock:
                 self._pending.pop(call_id, None)
-            raise TimeoutError(f"JS 没有在 {timeout}s 内回包")
+            probe = ""
+            try:
+                probe = str(
+                    self._window.evaluate_js(
+                        "JSON.stringify([typeof window.__axonInbound, window.__axonInboundError || null, window.__axonInboundCalls || 0])"
+                    )
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            raise TimeoutError(f"JS 没有在 {timeout}s 内回包; probe={probe}")
         if entry["state"] == "reject":
             raise RuntimeError(str(entry["data"]))
         return entry["data"]
