@@ -1,6 +1,6 @@
 import promiseRetry from "promise-retry";
 import { QWebChannel } from "qwebchannel/qwebchannel.js";
-import type { IAxonTransport } from "./AxonTransport.ts";
+import type { IAxonTransport, SignalKind } from "./AxonTransport.ts";
 
 /**
  * QWebChannel 传输：PySide6 / Qt C++ 宿主。
@@ -16,6 +16,7 @@ export class QWebChannelTransport implements IAxonTransport {
   }
 
   connect(target: Record<string, any>): Promise<void> {
+    const self = this;
     return promiseRetry(
       () =>
         new Promise<void>((resolve) => {
@@ -23,6 +24,7 @@ export class QWebChannelTransport implements IAxonTransport {
             channel: any,
           ) {
             Object.assign(target, channel.objects);
+            self.target = target;
             resolve();
           });
         }),
@@ -33,4 +35,31 @@ export class QWebChannelTransport implements IAxonTransport {
   disconnect(): void {
     // QWebChannel 没有显式关闭方法；页面卸载即断开。
   }
+
+  /** QWebChannel 的调用入口是 Python 对象的 Slot（同步返回布尔，结果走信号）。 */
+  send(payload: unknown): void {
+    const handler = this.target?.AxonJSCallHandler;
+    handler?.onCall(payload as never);
+  }
+
+  onSignal(kind: SignalKind, cb: (data: any) => void): () => void {
+    const handler = this.target?.AxonJSCallHandler;
+    const signal =
+      kind === "reply"
+        ? handler?.returnReceiverSignal
+        : kind === "replyBatch"
+          ? handler?.returnReceiverBatchSignal
+          : undefined;
+    if (!signal?.connect) return () => {};
+    signal.connect(cb);
+    return () => {
+      try {
+        signal.disconnect(cb);
+      } catch {
+        // 已断开/不支持断开，忽略
+      }
+    };
+  }
+
+  private target?: Record<string, any>;
 }

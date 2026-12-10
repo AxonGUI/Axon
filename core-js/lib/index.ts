@@ -16,9 +16,11 @@ export type {
 export {
   AxonChannels,
   AxonChannelStatus,
+  getTransport,
   initChannels,
   isAxonConnected,
   markChannelDisconnected,
+  setTransport,
 } from "./AxonChannel.ts";
 export type { IAxonChannelStatus } from "./AxonChannel.ts";
 export type * from "./AxonEvent.ts";

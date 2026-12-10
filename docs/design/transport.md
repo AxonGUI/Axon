@@ -28,6 +28,27 @@ export interface IAxonTransport {
 
 第一版只落三项：`available()`（页面里有没有宿主传输对象）、`connect(target)`（把宿主对象写进 `AxonChannels`）、`disconnect()`。`call` / `onSignal` 要等第二个实现（pywebview）真正出现再收进接口——没有第二个实现之前先发明抽象，多半会在接入时推翻重写。
 
+### 1.2 已落地形态（S4b，2026-12-10）
+
+实际接口把「发」和「收」分开，比 §1 的 `call()` 更贴近现状（后端本来就是
+「发出去、结果从信号回来」）：
+
+```ts
+send(payload: unknown): void;                       // 上行：一条调用 / 一批调用
+onSignal(kind: SignalKind, cb: (data: any) => void): () => void;  // 下行订阅
+type SignalKind = "reply" | "replyBatch" | "event" | "pycall";
+```
+
+为什么不是 `call(): unknown | Promise<unknown>`：QWebChannel 的 Slot 返回值是
+布尔（「收到了吗」），不是调用结果；结果一直走 `returnReceiverSignal`。把
+`call` 写成返回结果会逼着每个宿主再实现一遍请求-响应配对，而 `AxonCall`
+已经有这张表了。`send` 的返回值因此是 `void`——pywebview 的 Promise 实现自己
+吞掉，不许变成 unhandled rejection。
+
+QWebChannel 的 `send` 直接调 `AxonJSCallHandler.onCall`，`onSignal("reply")`
+连 `returnReceiverSignal`；形状与 S4b 之前完全一致，所以验证台读数不变
+（74 / 74，新增 `transport/seam` 一条：调用必须经过传输层）。
+
 ## 2. 信号通道
 
 宿主 → 前端的信号只有两种形态：

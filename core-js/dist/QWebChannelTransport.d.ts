@@ -1,4 +1,4 @@
-import { IAxonTransport } from './AxonTransport.js';
+import { IAxonTransport, SignalKind } from './AxonTransport.js';
 /**
  * QWebChannel 传输：PySide6 / Qt C++ 宿主。
  *
@@ -10,4 +10,8 @@ export declare class QWebChannelTransport implements IAxonTransport {
     available(): boolean;
     connect(target: Record<string, any>): Promise<void>;
     disconnect(): void;
+    /** QWebChannel 的调用入口是 Python 对象的 Slot（同步返回布尔，结果走信号）。 */
+    send(payload: unknown): void;
+    onSignal(kind: SignalKind, cb: (data: any) => void): () => void;
+    private target?;
 }
