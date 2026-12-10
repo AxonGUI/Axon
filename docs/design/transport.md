@@ -60,13 +60,21 @@ QWebChannel 的 `send` 直接调 `AxonJSCallHandler.onCall`，`onSignal("reply")
 - **MVP 显式 `supports_codec: false`**：宿主侧还没实现压缩，声明 true 会让前端发
   压缩块、宿主当 JSON 解析直接炸。
 
-验证（不需要 GTK）：验证台 `transport/pywebview_roundtrip` 用假 api 走完整往返
-（send → 假宿主回 `["c1","resolve",7]` → onSignal 收到），75 / 75。
+验证分两层：
 
-Python 侧 `axon/hosts/pywebview.py` 的 `AxonBridge` 已就位：`axon_handle` 立刻
-返回 `"{}"`，结果用 `window.__axonSignal("reply", …)` 推回；分派逻辑由
+- **假 api（不需要 GTK）**：验证台 `transport/pywebview_roundtrip` 用假 api 走完整往返
+  （send → 假宿主回 `["c1","resolve",7]` → onSignal 收到），75 / 75；
+- **真实 WebKitGTK（S4c-3）**：CI 作业 `pywebview`（`ubuntu-24.04` + `python3-gi` +
+  `gir1.2-webkit2-4.1` + xvfb）跑 `tests/run_pywebview_smoke.py`：真窗口里
+  `PyWebviewTransport` → `window.pywebview.api.axon_handle` → `AxonBridge` →
+  `evaluate_js("__axonSignal('reply', …)")` → 前端回调，断言 `Echo.add(2,3)=5`
+  与未知控制器 reject（含 `not found`）。读数 `PASS 2/2`（2026-12-10，run 48505485000 之后那次）。
+
+Python 侧 `axon/hosts/pywebview.py` 的 `AxonBridge` 分派逻辑由
 `tests/run_pywebview_host_tests.py`（5 条、无 GTK）覆盖，CI 的 mypy 作业里跑。
-真正开窗（WebKitGTK）仍等 CI 的 `ubuntu-24.04` + xvfb 作业。
+
+**还没接的**：完整 JS 引导（`AxonInit` 的控制器字典、`Axon.Ctl.*` 代理）仍走 Qt 宿主
+注入；pywebview 版要补一个 `js_api` 上的 env 端点，把 hello 的控制器表交给前端。
 
 ## 2. 信号通道
 
