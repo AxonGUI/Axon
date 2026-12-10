@@ -7,14 +7,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 from typing import TYPE_CHECKING, Any
 
-try:  # 仅探测：真正的导入在下面的条件块里
-    import PySide6  # noqa: F401
-except ImportError:  # pragma: no cover - 只在不装 Qt 的环境走到
-    _HAS_QT = False
-else:
-    _HAS_QT = True
+# 只探测、不导入：避免把 PySide6 拉进无 Qt 环境（也避免未使用导入告警）。
+_HAS_QT = importlib.util.find_spec("PySide6") is not None
 
 if TYPE_CHECKING or _HAS_QT:
     from .Axon import Axon
