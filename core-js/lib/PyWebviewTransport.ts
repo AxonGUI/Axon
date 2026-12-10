@@ -79,6 +79,7 @@ export class PyWebviewTransport implements IAxonTransport {
 
   /** Python → JS 调用入口：宿主 `evaluate_js` 调 `window.__axonInbound(json)`。 */
   onInbound(cb: (data: any) => void): () => void {
+    this.install();
     this.inbound.push(cb);
     return () => {
       this.inbound = this.inbound.filter((fn) => fn !== cb);
