@@ -1,4 +1,5 @@
 import { AxonCall } from "./AxonJSCall";
+import { hostCaps } from "./AxonCaps.ts";
 
 /** 调用 Python 方法时可以用的两种写法。 */
 export type AxonCallArgs = {
@@ -104,6 +105,11 @@ export const Axon = new Proxy(
       // 去解引用一个名叫 then 的控制器。Symbol 同理 (inspect/toStringTag)。
       if (controller_id === "then" || typeof controller_id === "symbol") {
         return undefined;
+      }
+      // `Axon.caps`：宿主能力表（同步、只读）。不特判的话会被当成一个
+      // 名叫 caps 的控制器，返回代理，`Axon.caps.includes("sync")` 直接炸。
+      if (controller_id === "caps") {
+        return hostCaps();
       }
       return new Proxy(
         {},

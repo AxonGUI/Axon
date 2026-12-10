@@ -1,3 +1,15 @@
+## [Unreleased]
+
+### Added
+
+- **`Axon.caps`: read the host capability list synchronously from the frontend**. The backend
+  exposes it as `AxonEnv.caps` (the active host's `caps()`, falling back to the Qt set); the
+  frontend caches it once the channel connects and `Axon.caps` returns a read-only array. An
+  older backend yields an empty array. In plain-web mode nothing throws — "nothing is possible"
+  is the correct answer. This is the groundwork for Step 2a in
+  `docs/design/language-matrix.md` §4 (a second host needs it to know whether sync semantics
+  exist).
+
 ## [5.8.16] - 2026-12-10
 
 ### Fixed
