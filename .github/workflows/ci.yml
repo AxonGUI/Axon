@@ -375,6 +375,33 @@ jobs:
         working-directory: core-py
         run: npx -y pyright@1.1.414
 
+  pywebview:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: pywebview 宿主（真实 WebKitGTK 端到端）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: 系统依赖（WebKitGTK + 虚拟显示）
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-gi gir1.2-webkit2-4.1 libegl1 libgl1 xvfb
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: 验证台打包用的 esbuild
+        working-directory: core-js
+        run: npm ci
+      - name: 建 venv（system-site-packages 才能看到 apt 装的 python3-gi）
+        run: python3 -m venv --system-site-packages .venv-pw
+      - name: 装本体与 pywebview
+        run: |
+          .venv-pw/bin/pip install -q -e core-py
+          .venv-pw/bin/pip install -q pywebview
+      - name: 真实窗口冒烟（xvfb）
+        working-directory: core-py
+        run: xvfb-run -a -s "-screen 0 1280x800x24" ../.venv-pw/bin/python tests/run_pywebview_smoke.py
+
   python-syntax:
     needs: changes
     if: needs.changes.outputs.code == 'true'
