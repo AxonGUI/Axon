@@ -4,7 +4,7 @@ export type { AxonControllers, AxonFacade } from './Axon.js';
 export { Axon } from './Axon.js';
 export { AxonCross } from './AxonCross.js';
 export type { AxonCrossBroadcastOptions, AxonCrossCallOptions, AxonCrossResult, } from './AxonCross.js';
-export { AxonChannels, AxonChannelStatus, initChannels, isAxonConnected, markChannelDisconnected, } from './AxonChannel.js';
+export { AxonChannels, AxonChannelStatus, getTransport, initChannels, isAxonConnected, markChannelDisconnected, setTransport, } from './AxonChannel.js';
 export type { IAxonChannelStatus } from './AxonChannel.js';
 export type * from './AxonEvent.js';
 export { AxonEvent } from './AxonEvent.js';

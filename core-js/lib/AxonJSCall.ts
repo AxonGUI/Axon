@@ -1,5 +1,10 @@
 import { v4 as uuid_v4 } from "uuid";
-import { AxonChannels, markChannelDisconnected } from "./AxonChannel.ts";
+import {
+  AxonChannelStatus,
+  AxonChannels,
+  getTransport,
+  markChannelDisconnected,
+} from "./AxonChannel.ts";
 import {
   AxonChannelLostError,
   AxonError,
@@ -102,8 +107,9 @@ function scheduleOutboxFlush() {
   const flush = () => {
     _outboxFlushScheduled = false;
     if (_outbox.length === 0) return;
-    const handler: any = (AxonChannels as any).AxonJSCallHandler;
-    if (!handler) {
+    // 发件箱只要求「通道已连上」；具体怎么发由宿主传输决定
+    // （QWebChannel 同步 Slot，pywebview 是 Promise 型 API）。
+    if (!AxonChannelStatus.connected) {
       _outbox.length = 0;
       return;
     }
@@ -118,8 +124,9 @@ function scheduleOutboxFlush() {
       })
     ).then((batch: any[]) => {
       if (batch.length === 0) return;
-      if (batch.length === 1) handler.onCall(batch[0]);
-      else handler.onCall({ batch });
+      const transport = getTransport();
+      if (batch.length === 1) transport.send(batch[0]);
+      else transport.send({ batch });
     });
   };
   if (typeof queueMicrotask === "function") queueMicrotask(flush);
@@ -144,10 +151,11 @@ export const AxonCall = {
   async init() {
     installDisconnectHandling();
     const channel = AxonChannels.AxonJSCallHandler;
+    const transport = getTransport();
     try {
       channel.returnReceiverSignal.disconnect(AxonCall.returnReceiver);
     } catch {}
-    channel.returnReceiverSignal.connect(AxonCall.returnReceiverDecoded);
+    transport.onSignal("reply", AxonCall.returnReceiverDecoded);
     try {
       const env: any = (AxonChannels as any).AxonEnv;
       const version = Number(env && env.supports_protocol_version) || 0;
@@ -168,10 +176,7 @@ export const AxonCall = {
       setProtocolVersion(0);
       setCodecEnabled(false);
     }
-    try {
-      const batchSignal = (channel as any).returnReceiverBatchSignal;
-      if (batchSignal) batchSignal.connect(AxonCall.returnReceiverBatch);
-    } catch {}
+    transport.onSignal("replyBatch", AxonCall.returnReceiverBatch);
   },
   __call__<
     K extends SmartPYControllerName,

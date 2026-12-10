@@ -104,6 +104,28 @@
 
     /* 1. JS → PY 普通调用（打包写法） */
     eq("js2py/call", await Axon.TestController.add(1, 2), 3);
+
+    // transport/seam：调用必须经过宿主传输。pywebview 的接入只要实现
+    // send/onSignal，不必再改 AxonJSCall（见 docs/design/transport.md §5）。
+    {
+      const transport = AxonLib.getTransport();
+      const originalSend = transport.send.bind(transport);
+      let sent = 0;
+      transport.send = (payload) => {
+        sent += 1;
+        return originalSend(payload);
+      };
+      try {
+        const value = await Axon.TestController.add(4, 5);
+        record(
+          "transport/seam",
+          sent > 0 && value === 9,
+          `send 次数=${sent}, 结果=${value}`,
+        );
+      } finally {
+        transport.send = originalSend;
+      }
+    }
     /* 1b. 摊开写法: fn(a, b) 等价于 fn([a, b]) */
     eq("js2py/call_spread", await Axon.TestController.add(1, 2), 3);
     /* 1c. 摊开写法 + 超时: 末位数组仍是 args, kwargs/timeout 用打包写法 */
