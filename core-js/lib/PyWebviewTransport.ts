@@ -43,6 +43,15 @@ export class PyWebviewTransport implements IAxonTransport {
         return Promise.resolve();
       },
     };
+    // AxonPYCall 是 Qt 通道对象（Python → JS 调用）。pywebview 暂时只做
+    // JS → Python 方向，这里放一个空壳，让 AxonPYCallHandler.init() 能过；
+    // 之后补 Python → JS 调用时，再把它接到 axon_handle 上的反向方法。
+    const noop = { connect(): void {}, disconnect(): void {} };
+    target.AxonPYCall = {
+      onCallSignal: noop,
+      hasControllerSignal: noop,
+      returnReceiver(_data: unknown): void {},
+    };
   }
 
   send(payload: unknown): void {

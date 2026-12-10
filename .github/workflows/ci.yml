@@ -198,7 +198,7 @@ jobs:
         run: python core-py/tests/run_pywebview_smoke.py --build-only
       - name: PyInstaller 单文件
         run: >
-          pyinstaller --onefile --name axon-pw-smoke
+          pyinstaller --onefile --name axon-pw-smoke --paths core-py
           --add-data "core-py/tests/web;web"
           --hidden-import webview.platforms.edgechromium
           --hidden-import webview.platforms.winforms
