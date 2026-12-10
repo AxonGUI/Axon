@@ -1,3 +1,26 @@
+## [5.8.16] - 2026-12-10
+
+### 修复
+
+- **文档里的控制器注册 API 不存在**：C#/Rust 页与两份 SDK README 曾写
+  `AxonGUI.remoteControllers(...)`，框架从未提供该方法。统一改为
+  `AxonController.register(RemoteController("Echo", …))`。
+- **Go 控制器在 stdin 关闭时会吞掉最后一条响应**：`Serve` 直接返回，在途请求的 goroutine
+  还没写完 stdio 就退出了。现在等待在途请求结束再返回。
+- **单控制器默认路由不一致**：Rust/C# 在请求未带 `controller` 字段时报告空名错误，而
+  Node/Go 会落到进程内唯一的控制器。四门语言现在行为一致；多控制器时错误信息改为
+  「未指定 controller（进程内 N 个）」。
+- **hello 消息去噪声**：Rust/C# 的 hello 曾多带 `"type": "hello"`，与 Node/Go 不一致，已去掉。
+
+### 变更
+
+- 一致性套件新增两条路由断言（`routing/default_controller`、`multi/requires_controller`），
+  读数变为单控制器 22 / 22、多控制器 27 / 27，四门语言全部通过。
+- 套件自身：`--help` 说明环境变量；启动失败给出可读错误；控制器 stdout 混入非协议输出时
+  告警一次后跳过。
+- CI：Rust job 增加 `cargo fmt --check`、`cargo clippy -D warnings`；.NET job 用
+  `-warnaserror`；Rust 的 `target/`、.NET 的 `bin/`/`obj/` 不再入库。
+
 ## [5.8.14] - 2026-12-09
 
 ### 新增
