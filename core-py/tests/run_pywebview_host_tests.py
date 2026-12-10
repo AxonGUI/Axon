@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import traceback
 
@@ -121,12 +122,36 @@ def axon_handle_pushes_reply() -> None:
     assert json.loads(payload) == ["p", "resolve", 3], payload
 
 
+class FakeWindow:
+    """假窗口：把 `__axonInbound(json)` 当成 JS 侧执行，立刻回 `axon_return`。"""
+
+    def __init__(self, bridge: AxonBridge) -> None:
+        self._bridge = bridge
+
+    def evaluate_js(self, script: str) -> None:
+        match = re.search(r"__axonInbound\((.*)\)$", script)
+        assert match, script
+        payload = json.loads(json.loads(match.group(1)))
+        assert payload["controller_id"] == "JsEcho"
+        assert payload["prop"] == "add"
+        self._bridge.axon_return(
+            json.dumps([payload["call_id"], "resolve", sum(payload["args"])])
+        )
+
+
+def py2js_roundtrip() -> None:
+    bridge, _ = make()
+    bridge.attach_window(FakeWindow(bridge))
+    assert bridge.call_js("JsEcho", "add", [40, 2]) == 42
+
+
 CHECKS = [
     ("call_roundtrip", call_roundtrip),
     ("get_and_set", get_and_set),
     ("reject_unknown_controller", reject_unknown_controller),
     ("error_travels_as_reject", error_travels_as_reject),
     ("axon_handle_pushes_reply", axon_handle_pushes_reply),
+    ("py2js_roundtrip", py2js_roundtrip),
 ]
 
 

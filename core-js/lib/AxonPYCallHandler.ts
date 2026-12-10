@@ -1,4 +1,4 @@
-import { AxonChannels } from "./AxonChannel";
+import { AxonChannels, getTransport } from "./AxonChannel";
 import {
   decode as codecDecode,
   encode as codecEncode,
@@ -75,6 +75,12 @@ export const AxonPYCallHandler = {
       channel.hasControllerSignal.disconnect(AxonPYCallHandler.hasController);
     } catch {}
     channel.hasControllerSignal.connect(AxonPYCallHandler.hasController);
+    const transport: any = getTransport();
+    if (typeof transport.onInbound === "function") {
+      transport.onInbound((data: PYControllerData) => {
+        void AxonPYCallHandler.onCall(data);
+      });
+    }
     try {
       const env: any = (AxonChannels as any).AxonEnv;
       _retCodec = !!(env && env.supports_codec_ret && isProtocolVersionAtLeast(1));
