@@ -7,11 +7,13 @@
 
 from __future__ import annotations
 
+from concurrent.futures import Future
+
 from ..AxonError import AxonNotConnectedError
 from ..AxonEvent import AxonEvent
 from ..AxonGUI import AxonGUI, AxonGUIOptions
 from ..AxonJSCallHandler import AxonController
-from ..host import EventCallback
+from ..host import EventCallback, set_active_host
 
 # 与设计文档 caps 矩阵的 qt 列一致。
 _QT_CAPS = frozenset(
@@ -29,6 +31,10 @@ _QT_CAPS = frozenset(
 
 class QtHost:
     name = "qt"
+
+    def __init__(self) -> None:
+        # ui_call 通过活跃宿主投递；Qt 宿主一建就登记
+        set_active_host(self)
 
     def caps(self) -> frozenset[str]:
         return _QT_CAPS
@@ -57,6 +63,27 @@ class QtHost:
 
     def register_controller(self, controller: object) -> None:
         AxonController.register(controller)
+
+    def run_on_ui(
+        self, func: EventCallback, *args: object, **kwargs: object
+    ) -> Future[object]:
+        from PySide6.QtCore import QCoreApplication, QThread
+
+        from .qt_magicgui import AxonMagicGUI
+
+        app = QCoreApplication.instance()
+        future: Future[object] = Future()
+        if app is not None and QThread.currentThread() is app.thread():
+            try:
+                future.set_result(func(*args, **kwargs))
+            except Exception as exc:  # noqa: BLE001 - 语义：异常进 Future
+                future.set_exception(exc)
+            return future
+        if AxonMagicGUI.instance is None:
+            raise AxonNotConnectedError(
+                "Qt 主线程还没有投递器：请先在主线程创建 AxonGUI / AxonMagicGUI"
+            )
+        return AxonMagicGUI.run(func, *args, **kwargs)
 
     def _window(self, name: str) -> AxonGUI:
         window = AxonGUI.get_web(name)

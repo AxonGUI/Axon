@@ -22,6 +22,7 @@
 | [host-protocol.md](host-protocol.md) | 宿主契约：窗口、scheme、session、崩溃、load、caps |
 | [transport.md](transport.md) | 前端传输契约 `IAxonTransport`、同步语义、三实现差异 |
 | [language-matrix.md](language-matrix.md) | 语言×端矩阵、SDK 与部署解耦、三内核、实施顺序、风险 |
+| [ui-thread-and-shell.md](ui-thread-and-shell.md) | UI 线程投递（替代 AxonMagicGUI）与窗口壳（AxonShell 多宿主） |
 
 ## 硬约束（不可协商）
 
