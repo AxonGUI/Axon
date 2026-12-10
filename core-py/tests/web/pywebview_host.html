@@ -1,0 +1,65 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>axon pywebview smoke</title>
+  </head>
+  <body>
+    <script src="axon.bundle.js"></script>
+    <script>
+      window.__axonReady = false;
+      window.__axonSmokeResult = null;
+
+      function fail(error) {
+        window.__axonSmokeResult = { error: String(error) };
+      }
+
+      function init() {
+        if (window.__axonReady) return true;
+        const api = window.pywebview && window.pywebview.api;
+        if (!api || typeof api.axon_handle !== "function") return false;
+        try {
+          const tr = new AxonLib.PyWebviewTransport();
+          tr.connect({}).then(() => {
+            const replies = [];
+            tr.onSignal("reply", (data) => {
+              replies.push(data);
+              if (replies.length >= 2) {
+                window.__axonSmokeResult = { replies };
+              }
+            });
+            // 未知控制器 → reject；Echo.add(2, 3) → resolve 7
+            tr.send({
+              cookie: "s2",
+              type: "call",
+              controller_id: "Missing",
+              prop: "x",
+              args: [],
+              kwargs: {},
+              call_id: "c2",
+            });
+            tr.send({
+              cookie: "s1",
+              type: "call",
+              controller_id: "Echo",
+              prop: "add",
+              args: [2, 3],
+              kwargs: {},
+              call_id: "c1",
+            });
+            window.__axonReady = true;
+          }).catch(fail);
+        } catch (error) {
+          fail(error);
+        }
+        return true;
+      }
+
+      window.addEventListener("pywebviewready", init);
+      const timer = setInterval(() => {
+        if (init() || window.__axonSmokeResult) clearInterval(timer);
+      }, 50);
+      setTimeout(() => clearInterval(timer), 15000);
+    </script>
+  </body>
+</html>
