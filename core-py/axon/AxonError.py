@@ -44,3 +44,7 @@ class JSRuntimeError(AxonError):
     """JS 侧抛出、被转成 Python 异常。"""
 
     code = "JS_RUNTIME"
+
+
+class AxonCapabilityError(AxonError):
+    """宿主不支持某个能力（见 caps）；调用方按 caps 降级，不要 catch 后静默。"""

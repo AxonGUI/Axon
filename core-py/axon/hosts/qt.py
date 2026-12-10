@@ -15,6 +15,8 @@ from ..AxonGUI import AxonGUI, AxonGUIOptions
 from ..AxonJSCallHandler import AxonController
 from ..host import EventCallback, set_active_host
 
+from typing import Any
+
 # 与设计文档 caps 矩阵的 qt 列一致。
 _QT_CAPS = frozenset(
     {
@@ -22,6 +24,9 @@ _QT_CAPS = frozenset(
         "window.multi",
         "window.frameless",
         "window.tray",
+        "window.control",
+        "window.drag",
+        "window.screens",
         "scheme.range",
         "renderCrash",
         "devtools",
@@ -63,6 +68,78 @@ class QtHost:
 
     def register_controller(self, controller: object) -> None:
         AxonController.register(controller)
+
+    def window_control(self, name: str, op: str, **kwargs: Any) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        window = self._window(name)
+        if op == "minimize":
+            window.showMinimized()
+        elif op == "maximize":
+            window.showMaximized()
+        elif op == "restore":
+            window.showNormal()
+        elif op == "close":
+            window.close()
+        elif op == "fullscreen":
+            if bool(kwargs.get("on", True)):
+                window.showFullScreen()
+            else:
+                window.showNormal()
+        elif op == "flash":
+            QApplication.alert(window, int(kwargs.get("msec", 0)))
+        elif op == "set_opacity":
+            window.setWindowOpacity(float(kwargs.get("value", 1.0)))
+        elif op == "always_on_top":
+            window.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, bool(kwargs.get("on", True)))
+            window.show()
+        elif op == "skip_taskbar":
+            flag = Qt.WindowType.Tool
+            on = bool(kwargs.get("on", True))
+            window.setWindowFlag(flag, on)
+            window.show()
+        else:
+            from ..AxonError import AxonCapabilityError
+
+            raise AxonCapabilityError(f"Qt 宿主不支持窗口操作: {op}")
+
+    def window_state(self, name: str) -> dict[str, object]:
+        window = self._window(name)
+        geometry = window.geometry()
+        return {
+            "visible": window.isVisible(),
+            "minimized": window.isMinimized(),
+            "maximized": window.isMaximized(),
+            "fullscreen": window.isFullScreen(),
+            "focused": window.isActiveWindow(),
+            "x": geometry.x(),
+            "y": geometry.y(),
+            "width": geometry.width(),
+            "height": geometry.height(),
+        }
+
+    def set_drag_regions(self, name: str, regions: list[dict[str, object]]) -> None:
+        setattr(self._window(name), "_axon_drag_regions", [dict(r) for r in regions])
+
+    def screens(self) -> list[dict[str, object]]:
+        from PySide6.QtGui import QGuiApplication
+
+        primary = QGuiApplication.primaryScreen()
+        info: list[dict[str, object]] = []
+        for screen in QGuiApplication.screens():
+            geometry = screen.geometry()
+            info.append(
+                {
+                    "x": geometry.x(),
+                    "y": geometry.y(),
+                    "width": geometry.width(),
+                    "height": geometry.height(),
+                    "scale": screen.devicePixelRatio(),
+                    "primary": screen is primary,
+                }
+            )
+        return info
 
     def run_on_ui(
         self, func: EventCallback, *args: object, **kwargs: object
