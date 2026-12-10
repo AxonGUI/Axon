@@ -163,3 +163,11 @@ codec 仍关（`supports_codec: false`），大载荷不压缩；多窗口/窗�
 2. `sync` 断言只在 qt/qt-cpp 上跑；其余宿主跑「Promise 形状」断言；
 3. 三个传输实现各有一条「通道断开 → 未完成调用 reject」断言；
 4. 前端源码中 QWebChannel 的 import 只出现在 `QWebChannelTransport` 一个文件。
+
+## 9. pywebview 落地现状（2026-12-10）
+
+- `PyWebviewTransport`（`core-js/lib/PyWebviewTransport.ts`）合成 `AxonEnv`（`supports_codec=false`、`supports_sync=false`），并在 `connect()` 里补 `AxonPYCall` / `AxonJSCallHandler` 两个 Qt 空壳——否则 `AxonInit` 会在缺通道时抛错；
+- 下行（JS→Python）：`window.pywebview.api.axon_handle(json)`；上行（Python→JS）：`window.__axonInbound(json)`，回程走 `window.pywebview.api.axon_return({call_id, state, data})`，按 `call_id` 配对；
+- 端到端验证：`core-py/tests/run_pywebview_smoke.py` 在真窗口里走 `AxonInit()` → `Axon.Ctl.add(2,3)` / 属性读 / 未知控制器 rejection，CI 作业 `pywebview`（ubuntu-24.04 + WebKitGTK + xvfb）`PASS 5/5`；
+- Windows：同一脚本经 PyInstaller 打包后跑 `edgechromium`，CI 作业 `windows-pywebview` `PASS 5/5`（含 Python→JS 回程）；
+- 尚未做：`codec` 开关、events/store 的跨窗口信号、多窗口、demo 应用打包；这些不影响「可换宿主」这条证明。
