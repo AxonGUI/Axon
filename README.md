@@ -71,6 +71,7 @@ await Axon.Users.add(["Ada", 36])                 # 打包写法（要带 kwargs
 | `assets/` | 图标：母版 `axon-mark.svg`（A 字 + 中间那条通道）、无底板字形 `axon-mark-glyph.svg`、旧图标矢量化 `axon-mark-legacy.svg`；`tools/make_icons.py` 由母版生成 PNG / `axon.ico` / 组织头像，文档站 favicon、exe 图标、窗口图标、模板页 logo 全部同源 |
 | `tools/make_icons.py` | 改图标只改母版，然后跑一次它，所有副本重生成 |
 | `core-py/axon/cli.py` | `axon-gui init`：从 templates 仓取模板，把运行时 vendor 进项目 |
+| `docs/design/` | 多宿主设计：宿主契约、传输契约、语言×端矩阵（与 `spec/controller.md` 配套） |
 
 ## 快速开始
 
