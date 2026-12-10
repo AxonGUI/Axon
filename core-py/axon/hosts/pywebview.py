@@ -56,8 +56,16 @@ class AxonBridge:
     def axon_return(self, raw: str) -> str:
         """JS 侧 `PyWebviewTransport` 的回程：`window.pywebview.api.axon_return(json)`。"""
         try:
-            call_id, state, data = json.loads(raw)
+            payload = json.loads(raw)
         except (TypeError, ValueError):
+            return "{}"
+        if isinstance(payload, dict):
+            call_id = payload.get("call_id")
+            state = payload.get("state", "resolve")
+            data = payload.get("data")
+        elif isinstance(payload, list) and len(payload) == 3:
+            call_id, state, data = payload
+        else:
             return "{}"
         with self._lock:
             entry = self._pending.pop(call_id, None)
