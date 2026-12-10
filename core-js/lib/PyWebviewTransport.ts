@@ -47,6 +47,12 @@ export class PyWebviewTransport implements IAxonTransport {
     // JS → Python 方向，这里放一个空壳，让 AxonPYCallHandler.init() 能过；
     // 之后补 Python → JS 调用时，再把它接到 axon_handle 上的反向方法。
     const noop = { connect(): void {}, disconnect(): void {} };
+    // 回包订阅走 transport.onSignal("reply")，这里只要让
+    // AxonCall 的「通道存在」检查与 init() 的 connect/disconnect 能过。
+    target.AxonJSCallHandler = {
+      returnReceiverSignal: noop,
+      returnReceiverBatchSignal: noop,
+    };
     target.AxonPYCall = {
       onCallSignal: noop,
       hasControllerSignal: noop,

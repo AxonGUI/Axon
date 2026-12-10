@@ -75,6 +75,9 @@ def serve(directory: Path):
 
 
 def main() -> int:
+    # Windows 控制台默认 cp1252，中文提示会 UnicodeEncodeError。
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if "--build-only" in sys.argv:
         build_bundle()
         return 0
