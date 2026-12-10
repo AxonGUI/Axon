@@ -38,6 +38,10 @@ _retired_windows: list[AxonGUI] = []
 class AxonGUI(AxonWebEngineView):
     instance_dict: dict[WebName, AxonGUI] = {}
 
+    # 宿主能力表（前端通过 AxonEnv.caps / Axon.caps 读）。有活动宿主时取宿主的，
+    # 否则退回 Qt 的能力集——AxonGUI 本身就是 Qt 引擎，这个默认不会误报。
+    host_caps: frozenset[str] = frozenset()
+
     get_web = instance_dict.get
 
     @classmethod
@@ -53,6 +57,15 @@ class AxonGUI(AxonWebEngineView):
         self, web_name: WebName, url: str, options: Optional[AxonGUIOptions] = None
     ) -> None:
         self.options = options or {}
+        from .host import get_active_host
+
+        _active = get_active_host()
+        if _active is not None:
+            self.host_caps = frozenset(_active.caps())
+        else:
+            from .hosts.qt import QT_CAPS
+
+            self.host_caps = QT_CAPS
         super().__init__(
             url,
             open_links_externally=self.options.get("open_links_externally", True),

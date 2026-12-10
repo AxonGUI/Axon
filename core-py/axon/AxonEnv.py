@@ -39,6 +39,15 @@ class AxonEnv(QObject):
         """
         return True
 
+    @Property(list, constant=True)
+    def caps(self) -> list[str]:
+        """宿主能力表（设计 `design/language-matrix.md` §4）。
+
+        前端同步读这个属性得到能力列表（`Axon.caps`），据此决定能不能调
+        `Axon.Window.*`、有没有同步语义、是不是真浏览器内核。
+        """
+        return sorted(self._web.host_caps)
+
     @Property(int, constant=True)
     def supports_protocol_version(self) -> int:
         """告诉前端：这个后端认的协议版本（缺失 = 0，只有 5.8.6 起才有）。"""

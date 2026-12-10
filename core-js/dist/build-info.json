@@ -1,9 +1,10 @@
 {
   "name": "axon-gui",
   "version": "1.5.14",
-  "libHash": "94a55e08de6155ffac2c169d16f35f7adf7be7291d0f747a4cf2fa5721d43873",
+  "libHash": "8bab69680487ea6bfdcc5044ce9759748b218828b064395896ac96c055435a7f",
   "files": [
     "lib/Axon.ts",
+    "lib/AxonCaps.ts",
     "lib/AxonChannel.ts",
     "lib/AxonCodec.ts",
     "lib/AxonCross.ts",

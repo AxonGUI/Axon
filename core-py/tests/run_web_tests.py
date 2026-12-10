@@ -524,6 +524,7 @@ def main() -> int:
             "JSON.stringify({"
             "k3: (window.__AxonStore.AxonStoreMap.get('teststore')||{prop:()=>({get:()=>null})})"
             ".prop('k3').get(),"
+            " caps: AxonLib.Axon.caps,"
             " storeCount: window.__AxonStore.AxonStoreMap.size,"
             " bridgeValue: window.__bridge ? window.__bridge.value : null"
             "})",
@@ -593,7 +594,15 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             final = None
     if final is not None:
+        caps = final.get("caps")
         py_results = py_results + [
+            {
+                "name": "caps/visible_in_js",
+                "ok": isinstance(caps, list)
+                and "window.control" in caps
+                and "sync" in caps,
+                "detail": f"JS 读到 Axon.caps = {caps!r}",
+            },
             {
                 "name": "py/store_set_visible_in_js",
                 "ok": final.get("k3") in ("x", "py-direct"),

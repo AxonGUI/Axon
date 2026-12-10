@@ -18,7 +18,7 @@ from ..host import EventCallback, set_active_host
 from typing import Any
 
 # 与设计文档 caps 矩阵的 qt 列一致。
-_QT_CAPS = frozenset(
+QT_CAPS = frozenset(
     {
         "sync",
         "window.multi",
@@ -42,7 +42,7 @@ class QtHost:
         set_active_host(self)
 
     def caps(self) -> frozenset[str]:
-        return _QT_CAPS
+        return QT_CAPS
 
     def open_window(
         self, name: str, url: str, options: AxonGUIOptions | None = None
