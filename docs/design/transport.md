@@ -24,6 +24,10 @@ export interface IAxonTransport {
 
 `start()` 的返回：QWebChannel 是同步的；pywebview/Tauri 是 Promise。`call` 的返回形状由宿主在 `start()` 时注入的 `supports_sync` 决定（见 §3）。
 
+### 1.1 Step 0 的实现范围
+
+第一版只落三项：`available()`（页面里有没有宿主传输对象）、`connect(target)`（把宿主对象写进 `AxonChannels`）、`disconnect()`。`call` / `onSignal` 要等第二个实现（pywebview）真正出现再收进接口——没有第二个实现之前先发明抽象，多半会在接入时推翻重写。
+
 ## 2. 信号通道
 
 宿主 → 前端的信号只有两种形态：
