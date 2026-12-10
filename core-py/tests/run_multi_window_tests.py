@@ -381,6 +381,48 @@ def main() -> int:
             f"windows={qt_host.windows()}",
         )
 
+        # UI 线程投递（Step S1）：工作线程调用，函数必须在 UI 线程执行
+        import queue as _queue
+        import threading as _threading
+
+        from axon import ui_call
+
+        got: _queue.Queue = _queue.Queue()
+        ran_on: list[_threading.Thread] = []
+        main_thread = _threading.current_thread()
+
+        def _from_worker() -> None:
+            try:
+                future = ui_call(lambda v: (ran_on.append(_threading.current_thread()), v * 2)[1], 21)
+                got.put(("ok", future.result(timeout=5)))
+            except Exception as exc:  # noqa: BLE001
+                got.put(("err", repr(exc)))
+
+        _threading.Thread(target=_from_worker, daemon=True).start()
+        kind, value = ("timeout", None)
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            app.processEvents()  # 投递要主线程处理事件循环
+            try:
+                kind, value = got.get(timeout=0.05)
+                break
+            except _queue.Empty:
+                continue
+        record(
+            "ui/offthread-run-on-ui",
+            kind == "ok" and value == 42 and bool(ran_on) and ran_on[0] is main_thread,
+            f"{kind} value={value!r} thread={ran_on[0].name if ran_on else None}",
+        )
+
+        def _boom() -> None:
+            raise RuntimeError("ui-call-boom")
+
+        try:
+            ui_call(_boom).result(timeout=5)
+            record("ui/exception-to-future", False, "本应抛异常")
+        except RuntimeError as exc:
+            record("ui/exception-to-future", str(exc) == "ui-call-boom", str(exc))
+
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         record("harness/crashed", False, "见上面的栈")

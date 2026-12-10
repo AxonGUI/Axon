@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any
 # 只探测、不导入：避免把 PySide6 拉进无 Qt 环境（也避免未使用导入告警）。
 _HAS_QT = importlib.util.find_spec("PySide6") is not None
 
+from .ui import ui_call
+
 if TYPE_CHECKING or _HAS_QT:
     from .Axon import Axon
     from .AxonError import (
@@ -56,6 +58,7 @@ __all__ = [
     "RemoteControllers",
     "RemoteControllerError",
     "AxonStore",
+    "ui_call",
 ]
 
 

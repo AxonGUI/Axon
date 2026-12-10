@@ -58,6 +58,12 @@ class AxonGUI(AxonWebEngineView):
             open_links_externally=self.options.get("open_links_externally", True),
             external_allow_hosts=self.options.get("external_allow_hosts", ()),
         )
+        # UI 线程投递器：主线程创建，ui_call / AxonMagicGUI.run 共用
+        from .AxonMagicGUI import AxonMagicGUI
+
+        if AxonMagicGUI.instance is None:
+            AxonMagicGUI()
+
         self.web_name = web_name
         # 实例字典
         self.instance_dict[web_name] = self

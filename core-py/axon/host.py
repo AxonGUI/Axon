@@ -8,9 +8,22 @@
 
 from __future__ import annotations
 
+from concurrent.futures import Future
 from typing import Any, Callable, Protocol, runtime_checkable
 
 EventCallback = Callable[..., Any]
+
+_active_host: "AxonHost | None" = None
+
+
+def set_active_host(host: "AxonHost | None") -> None:
+    """登记当前活跃宿主；``ui_call`` 按它投递（见 ui-thread-and-shell.md §3）。"""
+    global _active_host
+    _active_host = host
+
+
+def get_active_host() -> "AxonHost | None":
+    return _active_host
 
 
 @runtime_checkable
@@ -49,4 +62,14 @@ class AxonHost(Protocol):
 
     def register_controller(self, controller: object) -> None:
         """把一个控制器实例注册到宿主内核。"""
+        ...
+
+    def run_on_ui(
+        self, func: Callable[..., Any], *args: Any, **kwargs: Any
+    ) -> Future[Any]:
+        """把可调用对象投递到宿主 UI 线程。
+
+        在 UI 线程调用时同步执行并返回已完成的 ``Future``；其他线程调用时
+        入队到宿主事件循环。异常放进 ``Future``，不向调用方抛。
+        """
         ...
