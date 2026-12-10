@@ -423,6 +423,52 @@ def main() -> int:
         except RuntimeError as exc:
             record("ui/exception-to-future", str(exc) == "ui-call-boom", str(exc))
 
+        # 壳原语（Step S2）：窗口控制/状态/屏幕/拖动区
+        record(
+            "shell/caps",
+            {"window.control", "window.drag", "window.screens"} <= set(qt_host.caps()),
+            f"caps={sorted(qt_host.caps())}",
+        )
+        state = qt_host.window_state("A")
+        record(
+            "shell/window-state",
+            {"visible", "maximized", "fullscreen", "x", "y", "width", "height"} <= set(state),
+            f"keys={sorted(state)}",
+        )
+        qt_host.window_control("A", "maximize")
+        app.processEvents()
+        maximized = qt_host.window_state("A")["maximized"]
+        qt_host.window_control("A", "restore")
+        app.processEvents()
+        record(
+            "shell/maximize-restore",
+            maximized is True and qt_host.window_state("A")["maximized"] is False,
+            f"maximized={maximized}",
+        )
+        qt_host.window_control("A", "fullscreen", on=True)
+        app.processEvents()
+        full = qt_host.window_state("A")["fullscreen"]
+        qt_host.window_control("A", "fullscreen", on=False)
+        app.processEvents()
+        record(
+            "shell/fullscreen",
+            full is True and qt_host.window_state("A")["fullscreen"] is False,
+            f"fullscreen={full}",
+        )
+        screens = qt_host.screens()
+        record(
+            "shell/screens",
+            bool(screens) and screens[0]["width"] > 0 and isinstance(screens[0]["primary"], bool),
+            f"screens={screens!r}",
+        )
+        regions = [{"x": 0, "y": 0, "w": 900, "h": 44}]
+        qt_host.set_drag_regions("A", regions)
+        record(
+            "shell/drag-regions",
+            getattr(win_a, "_axon_drag_regions", None) == regions,
+            f"regions={getattr(win_a, '_axon_drag_regions', None)!r}",
+        )
+
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         record("harness/crashed", False, "见上面的栈")

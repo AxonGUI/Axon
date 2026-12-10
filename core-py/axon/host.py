@@ -64,6 +64,25 @@ class AxonHost(Protocol):
         """把一个控制器实例注册到宿主内核。"""
         ...
 
+    def window_control(self, name: str, op: str, **kwargs: Any) -> None:
+        """窗口控制：minimize / maximize / restore / close / fullscreen / flash /
+        set_opacity / always_on_top / skip_taskbar。不支持的操作抛
+        ``AxonCapabilityError``。
+        """
+        ...
+
+    def window_state(self, name: str) -> dict[str, Any]:
+        """窗口状态：visible / minimized / maximized / fullscreen / focused / x / y / width / height。"""
+        ...
+
+    def set_drag_regions(self, name: str, regions: list[dict[str, Any]]) -> None:
+        """网页坐标系（CSS px）里的可拖动矩形；壳与前端读同一份数据。"""
+        ...
+
+    def screens(self) -> list[dict[str, Any]]:
+        """屏幕列表：x / y / width / height / scale / primary。"""
+        ...
+
     def run_on_ui(
         self, func: Callable[..., Any], *args: Any, **kwargs: Any
     ) -> Future[Any]:
