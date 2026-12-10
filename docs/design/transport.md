@@ -73,8 +73,20 @@ QWebChannel 的 `send` 直接调 `AxonJSCallHandler.onCall`，`onSignal("reply")
 Python 侧 `axon/hosts/pywebview.py` 的 `AxonBridge` 分派逻辑由
 `tests/run_pywebview_host_tests.py`（5 条、无 GTK）覆盖，CI 的 mypy 作业里跑。
 
-**还没接的**：完整 JS 引导（`AxonInit` 的控制器字典、`Axon.Ctl.*` 代理）仍走 Qt 宿主
-注入；pywebview 版要补一个 `js_api` 上的 env 端点，把 hello 的控制器表交给前端。
+**前端全链路（2026-12-10 已通）**：冒烟页面不再直接调 transport，而是走前端正常引导
+`setTransport(new PyWebviewTransport())` → `AxonInit()` → `Axon.Ctl.add(2,3)` / 属性读 /
+未知控制器 rejection。`Axon.Ctl` 代理不查 Qt 对象表（按 controller_id 发调用），所以
+不需要控制器字典；`AxonInit` 需要的 `AxonPYCall`/`AxonJSCallHandler` 两个 Qt 对象由
+transport 用空壳顶上（回包走 `onSignal("reply")`，`returnReceiver` 暂不实现）。
+
+**Windows 打包（2026-12-10 已通）**：CI 作业 `windows-pywebview` 用 PyInstaller
+`--onefile` 打包冒烟（`--paths core-py`、`--add-data web`、hidden imports
+`webview.platforms.edgechromium`/`winforms`），在 windows-latest 上跑真实 WebView2 窗口，
+读数 `PASS 4/4`。
+
+**还没接的**：Python → JS 调用（`AxonCall`）在 pywebview 下没有回程通道；
+codec 仍关（`supports_codec: false`），大载荷不压缩；多窗口/窗口 API 只有分派层，
+没有在真实窗口里跑过。
 
 ## 2. 信号通道
 
