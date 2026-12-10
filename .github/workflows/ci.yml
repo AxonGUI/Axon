@@ -359,6 +359,11 @@ jobs:
       - name: 类型检查
         working-directory: core-py
         run: uv run mypy --strict --ignore-missing-imports --python-version 3.12 axon/
+      - name: 运行期图形库（PySide6 导入需要 libEGL/libGL；runner 默认没装）
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1
+      - name: pywebview 宿主分派（不需要 GTK）
+        working-directory: core-py
+        run: uv run python tests/run_pywebview_host_tests.py
       - name: py.typed 随包发布（PEP 561）
         working-directory: core-py
         run: test -f axon/py.typed

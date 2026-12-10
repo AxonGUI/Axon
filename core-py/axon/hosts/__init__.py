@@ -1,4 +1,27 @@
-from .qt import QtHost, host
-from .qt_magicgui import AxonMagicGUI
+"""宿主包。
+
+Qt 宿主是可选依赖：这里用 PEP 562 的模块级 `__getattr__` 延迟导入，这样
+`from axon.hosts.pywebview import AxonBridge` 不会连带 import PySide6（CI 上
+没有 libEGL 的机器也能跑宿主无关的逻辑）。
+"""
+
+from __future__ import annotations
+
+import importlib
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .qt import QtHost, host
 
 __all__ = ["AxonMagicGUI", "QtHost", "host"]
+
+_LAZY = {"QtHost": ".qt", "host": ".qt", "AxonMagicGUI": ".qt_magicgui"}
+
+
+def __getattr__(name: str) -> Any:
+    module = _LAZY.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(module, __name__), name)
+    globals()[name] = value
+    return value
