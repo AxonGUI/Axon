@@ -1,0 +1,149 @@
+# 宿主契约（AxonHost）
+
+> 设计稿 v0.2 · 2026-12-10
+> 本文定义「宿主」必须提供什么。四个宿主实现同一份契约；前端（`core-js`）不直接依赖宿主，只依赖 [transport.md](transport.md) 的 `IAxonTransport`。
+
+## 1. 定义
+
+**宿主**是一个进程，它拥有：窗口、webview、前端传输通道、自定义 scheme（含 Range）、窗口级事件（崩溃/关闭/加载失败）、以及**语义内核**（控制器注册表、Proxy、编解码、事件、多窗口绑定）。
+
+宿主的主语言决定进程内控制器语言（见 [language-matrix.md](language-matrix.md)）。
+
+## 2. 契约（形状）
+
+Python 侧以 Protocol 表达；Rust/C++ 侧同构（trait / 抽象类），方法名与语义一致：
+
+```python
+class AxonHost(Protocol):
+    # 窗口
+    def open_window(self, name: str, url: str, opts: WindowOpts) -> WindowHandle: ...
+    def close_window(self, name: str) -> None: ...
+    def windows(self) -> list[str]: ...
+    def eval(self, name: str, js: str) -> Awaitable | None: ...   # 同步/异步由宿主决定
+
+    # 传输
+    def transport(self, name: str) -> TransportEndpoint: ...      # 绑到某个窗口
+
+    # 资源与安全
+    def register_scheme(self, scheme: str, handler: SchemeHandler) -> None: ...
+
+    # 事件
+    def on(self, event: str, cb: Callable) -> None: ...
+
+    # 能力
+    def caps(self) -> set[str]: ...
+
+    # 内核
+    def register_controller(self, ctrl) -> None: ...
+    def serve(self) -> None: ...                                  # 跑事件循环
+```
+
+约束：
+
+- 所有方法在「未知窗口/未知方案/未注册」时抛具名错误，不静默；
+- `eval` 的同步/异步由 caps 的 `sync` 决定，签名不因宿主而变（见 transport.md §3）；
+- `register_scheme` 在 macOS/WKWebView 上必须考虑「注册后不可重注册」的限制，宿主负责在首次 `open_window` 前完成；
+- 宿主不得把自身特有的对象（`QWidget`、`QMenu`、`wry::WebView`）暴露给应用层；应用层只看到窗口句柄与事件。
+
+## 3. 窗口原语
+
+| 原语 | 语义 | 必需 |
+| --- | --- | --- |
+| `open_window(name, url, opts)` | 创建窗口并加载 `url`；`opts` 含 title/size/frameless/transparent/tray | ✅ |
+| `close_window(name)` / `windows()` | 关闭、枚举 | ✅ |
+| `set_title` / `set_size` / `set_position` / `show` / `hide` | 窗口属性 | ✅（不支持的具体项显式报错） |
+| `reload(name)` | 重新加载**当前** URL | ✅ |
+| `load(name, url)` | 改 URL 并重新加载，成功才更新 | ✅ |
+| `show_devtools(name)` | 调试（测试宿主可注册受保护钩子） | 可选 |
+
+### 3.1 窗口行为的事件化
+
+窗口操作必须产生应用层事件（`on("window_closed")`、`on("window_opened")` 等），保证「观察者」与「执行者」共用一套窗口身份。禁止出现「通过系统按钮关窗」与「由宿主关窗」两条不等价路径（5.8.14 修复的 `bgWindow` 漂移即此类）。
+
+### 3.2 事件幂等
+
+`close_window` / `host.close()` 在已关闭状态下必须无副作用地成功（幂等）。同一事件不得因重入产生两次回调；同窗口重复注册同一 `controller+event+id` 必须在注册表层去重。
+
+## 4. 资源与安全
+
+### 4.1 自定义 scheme（`axon://`）
+
+- 只服务注册表中存在的目录；越界（`../`、编码绕过、绝对路径）一律 fail；
+- **支持 Range**：`206`、`Content-Range`、`Accept-Ranges`；非法 Range → `416`；空文件 → `200`；后缀 `bytes=-N` 正确；
+- 仅 GET/HEAD；其他方法 `405`；
+- 内容类型按扩展名映射，未知扩展名走 octet-stream（避免浏览器嗅探执行）。
+
+### 4.2 受限目录先于窗口创建
+
+Linux/macOS/Windows 都必须在 `open_window` 前完成目录授权（否则第一帧的 `img/video` 请求被拒，表现为「图片闪一下就没了」）。宿主负责把这一步从「用户记得写」变成「宿主保证」。
+
+### 4.3 导航与权限
+
+- 外链默认走系统浏览器（或注册表声明的处理方式），不允许 webview 内导航接管；
+- 新窗口请求默认拒绝，除非注册表声明；
+- 前端可用的浏览器权限（剪贴板、通知、摄像头）由 caps 声明，宿主实现对应授权。
+
+## 5. 生命周期与失联
+
+### 5.1 状态机
+
+```
+created → loading → loaded → (通信中) → closed
+                ↘ load_failed（可重试）
+loaded → crashed（渲染进程崩溃）→ 可重建
+```
+
+- `loaded` 只在加载成功后置位（5.8.6 修复的 `loadFinished(bool)` 未接住的问题，所有宿主都必须遵守）；
+- `crashed` 必须带上下文：`webName`、`url`、退出码/原因、是否可恢复；
+- 注入的测试钩子（`crashed`、`windowClosed`）只在测试宿主注册，且必须在文档里标注。
+
+### 5.2 失联语义
+
+- 宿主进程退出 → 未完成的调用全部以 `AxonNotConnectedError` reject；
+- 窗口关闭 → 发 `windowClosed`，之后对该窗口的调用按「不区分窗口」的 `AxonNotConnectedError` 处理；
+- 重连：窗口重载后由前端重新 hello，宿主不得依赖旧注册表；事件订阅在重载后失效，需重新订阅（文档已声明）；
+- 重启窗口（重建 webview）必须重新注册 scheme 与受限目录（宿主负责）。
+
+## 6. 崩溃与诊断
+
+| 事件 | 载荷 | 语义 |
+| --- | --- | --- |
+| `render_process_terminated` | `webName`、`url`、`exitCode`、`reason`、`recoverable` | 渲染进程崩溃；可重建 |
+| `load_failed` | `webName`、`url`、错误摘要 | 加载失败；不置 `loaded` |
+| `window_closed` | `webName` | 窗口关闭；与崩溃区分 |
+
+Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebview 无此事件（caps 里 `renderCrash=false`，文档显式声明）。
+
+## 7. caps
+
+宿主在引导阶段声明能力集；前端据此决定「用同步返回值」还是「返回 Promise」、是否注册托盘/无边框、是否等待崩溃事件。
+
+| cap | 含义 | qt | pywebview | tauri | qt-cpp |
+| --- | --- | --- | --- | --- | --- |
+| `sync` | 控制器调用可同步返回 | ✅ | ❌ | ❌ | ✅ |
+| `window.multi` | 多窗口 | ✅ | ✅ | ✅ | ✅ |
+| `window.frameless` | 无边框/透明 | ✅ | ✅ | ✅ | ✅ |
+| `window.tray` | 系统托盘 | ✅ | ❌ | ✅ | ✅ |
+| `scheme.range` | `axon://` 支持 Range | ✅ | ✅（HTTP） | ✅（自实现） | ✅ |
+| `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ | ✅ | ✅ |
+| `devtools` | 调试钩子 | ✅ | ✅ | ✅ | ✅ |
+
+规则：
+
+- caps 是**声明**，不是承诺：声明了就必须实现；没声明则前端降级；
+- caps 差异必须出现在验收报告的「不适用清单」里，禁止静默跳过；
+- 新增 cap 是规范变更，必须同时更新本表、一致性套件与文档。
+
+## 8. 验收
+
+1. 同一份前端代码在四个宿主上跑通同一个应用，**前端零改动**；
+2. 只有 caps 差异被观察（`sync` 的 Promise 降级、tray 的缺失），且每项都有显式断言或「不适用」记录；
+3. 崩溃、加载失败、关闭、重连四条路径在每个宿主上各有一条断言（pywebview 的 `renderCrash` 记「不适用」）；
+4. 稳定导航（`axon://` Range）在每个宿主上各有一组断言（含 206/416/HEAD/gzip）；
+5. bring-up 模式（宿主 + 临时 Python 内核）不得出现在发布物中，完成即删。
+
+## 9. 开放问题
+
+- `eval` 的返回形状：Qt 走 QWebChannel 可同步，Rust/C++ 宿主是否统一为「异步返回 Promise」以避免双形态？
+- 多窗口下「宿主级崩溃」与「单窗口崩溃」的边界（当前假设单窗口崩溃不拖垮宿主）；
+- 受限目录的声明时机：`open_window` 参数 vs 注册表全局，二选一（当前倾向注册表全局 + 宿主保证）。
