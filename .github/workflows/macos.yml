@@ -16,7 +16,34 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: 改动范围
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: scope
+        run: |
+          base=HEAD^
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base=${{ github.event.pull_request.base.sha }}
+          fi
+          files=$(git diff --name-only "$base" HEAD)
+          echo "$files"
+          # 纯文档改动（*.md / docs/ / spec/）只跑本 job，重活全部跳过。
+          # 跳过的工作在分支保护里计为通过（skipped 视为成功），PR 仍可合并。
+          if [ -n "$files" ] && ! echo "$files" | grep -Ev '^(docs/|spec/|.*\.md$)' | grep -q .; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
   interface:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # 两个架构都要跑：macos-latest 是 arm64（Apple Silicon），macos-15-intel 是
     # x86_64。一台上能跑不代表另一台上能跑——PySide6 的轮子按架构分，
     # Qt WebEngine 的 GPU 进程行为也不一样。
