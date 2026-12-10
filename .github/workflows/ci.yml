@@ -104,6 +104,36 @@ jobs:
         working-directory: core-py
         run: .venv/bin/python -c "import axon, axon.cli, axon.AxonGUI; print('axon import ok')"
 
+      # 内核（注册表 + 分发）不 import PySide6：第二个宿主复用它时不必装 Qt。
+      - name: 内核不依赖 Qt（无 PySide6 也能 import 与分发）
+        working-directory: core-py
+        run: |
+          uv venv /tmp/noqt --python ${{ matrix.python-version }} -q
+          /tmp/noqt/bin/python - <<'PY'
+          import sys
+          sys.path.insert(0, ".")
+          from axon.host import AxonHost
+          from axon.AxonKernel import AxonController, Kernel
+
+          class Probe:
+              def add(self, a: int, b: int) -> int:
+                  return a + b
+
+          sent: list[list] = []
+          kernel = Kernel(
+              codec_probe=lambda web: False,
+              schedule_flush=lambda: None,
+              send=sent.append,
+          )
+          AxonController.register(Probe(), web_name="w")
+          kernel.on_call({"call_id": "c1", "web_name": "w", "controller_id": "Probe",
+                          "prop": "add", "args": [2, 3], "type": "call"})
+          kernel.flush()
+          assert sent == [[["c1", "resolve", 5]]], sent
+          assert "PySide6" not in sys.modules
+          print("no-qt kernel ok")
+          PY
+
       - name: 跑验证台
         working-directory: core-py
         run: .venv/bin/python tests/run_web_tests.py
