@@ -134,8 +134,15 @@ class FakeWindow:
         payload = json.loads(json.loads(match.group(1)))
         assert payload["controller_id"] == "JsEcho"
         assert payload["prop"] == "add"
+        # 与 PyWebviewTransport 的真实形状一致：对象 {call_id, state, data}。
         self._bridge.axon_return(
-            json.dumps([payload["call_id"], "resolve", sum(payload["args"])])
+            json.dumps(
+                {
+                    "call_id": payload["call_id"],
+                    "state": "resolve",
+                    "data": sum(payload["args"]),
+                }
+            )
         )
 
 
