@@ -1,6 +1,7 @@
 # UI 线程与窗口壳（多宿主设计）
 
 > 状态：设计稿 v0.1 · 2026-12-10
+> 进度：S1、S2 已合入（#105、#106）；**S3（axon-shell 0.4）暂缓**——用户 2026-12-10 定：axon-shell 先作为独立功能，不随多宿主演进。
 > 读者：框架维护者；不是用户文档。
 > 关联：[host-protocol.md](host-protocol.md)、[language-matrix.md](language-matrix.md)
 
@@ -128,7 +129,7 @@ win.set_drag_regions([{"x": 0, "y": 0, "w": 1280, "h": 40}])
 | --- | --- | --- |
 | S1 | `host.run_on_ui` + `ui_call`；`AxonMagicGUI.run` 委托 | 旧应用不改代码；新增「非 UI 线程投递到 UI 线程」断言 |
 | S2 | 壳原语进 `AxonHost` + `QtHost` | Qt 上壳断言 6/6，行为与现状一致 |
-| S3 | `axon-shell` 0.4：`ShellWindow` 纯 Python + `AxonShellWindow` 兼容 | Shell 验证台全绿；无 Qt venv 里 `import axon_shell` 成功 |
+| S3 | `axon-shell` 0.4：`ShellWindow` 纯 Python + `AxonShellWindow` 兼容 | **暂缓**（用户 2026-12-10）；壳原语已在 S2 就位，S3 可随时接上 |
 | S4 | pywebview 宿主实现壳原语 | caps 子集全绿；`sync=false` 文档 |
 | S5 | Tauri 宿主 | 壳断言 + 崩溃/load/scheme |
 
