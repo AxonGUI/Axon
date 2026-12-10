@@ -63,6 +63,11 @@ QWebChannel 的 `send` 直接调 `AxonJSCallHandler.onCall`，`onSignal("reply")
 验证（不需要 GTK）：验证台 `transport/pywebview_roundtrip` 用假 api 走完整往返
 （send → 假宿主回 `["c1","resolve",7]` → onSignal 收到），75 / 75。
 
+Python 侧 `axon/hosts/pywebview.py` 的 `AxonBridge` 已就位：`axon_handle` 立刻
+返回 `"{}"`，结果用 `window.__axonSignal("reply", …)` 推回；分派逻辑由
+`tests/run_pywebview_host_tests.py`（5 条、无 GTK）覆盖，CI 的 mypy 作业里跑。
+真正开窗（WebKitGTK）仍等 CI 的 `ubuntu-24.04` + xvfb 作业。
+
 ## 2. 信号通道
 
 宿主 → 前端的信号只有两种形态：

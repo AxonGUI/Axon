@@ -1,0 +1,187 @@
+"""pywebview 宿主（Step 2 / S4c-2）。
+
+与 Qt 宿主的差别：
+
+- **没有 QWebChannel**：前端用 `PyWebviewTransport`，上行一条 JSON，下行靠
+  `evaluate_js("window.__axonSignal(kind, json)")` 推；
+- **没有同步能力**：`caps` 里没有 `sync`，前端所有调用都是 Promise；
+- **窗口 API 是 pywebview 的**：`create_window` / `destroy_window` 等。
+
+`webview` 延迟导入：没装这个包时 `import axon.hosts.pywebview` 仍然成立，
+`tests/test_pywebview_host.py` 也就只测分派逻辑，不需要 GTK。
+"""
+
+from __future__ import annotations
+
+import json
+import traceback
+from typing import TYPE_CHECKING, Any, Callable
+
+if TYPE_CHECKING:
+    from ..host import EventCallback
+
+# 与设计文档 caps 矩阵的 pywebview 列一致：没有 sync、没有 scheme.range、没有 tray。
+_PYWEBVIEW_CAPS = frozenset(
+    {
+        "window.control",
+        "window.drag",
+        "window.multi",
+        "window.screens",
+    }
+)
+
+
+class AxonBridge:
+    """挂在 `js_api` 上的对象：`window.pywebview.api.axon_handle(json)`。"""
+
+    def __init__(
+        self,
+        controllers: dict[str, object],
+        push: Callable[[str, str, str], None],
+        web_name: str,
+    ) -> None:
+        self._controllers = controllers
+        self._push = push
+        self._web_name = web_name
+
+    def axon_handle(self, raw: str) -> str:
+        """pywebview 的 api 调用入口。
+
+        立刻返回 "{}"（pywebview 的 Promise 只表示「api 被调用了」），真正的
+        结果从 `__axonSignal("reply", …)` 推回去——和 Qt 的「Slot 返回布尔、
+        结果走信号」同构。
+        """
+        try:
+            request = json.loads(raw)
+        except (TypeError, ValueError):
+            return "{}"
+        reply = self.handle_request(request)
+        self._push(self._web_name, "reply", reply)
+        return "{}"
+
+    def handle_request(self, request: dict[str, Any]) -> str:
+        """分派一条请求，返回 `[call_id, "resolve"|"reject", data]` 的 JSON。"""
+        call_id = request.get("call_id")
+        try:
+            value = self._dispatch(request)
+            payload: list[Any] = [call_id, "resolve", value]
+        except Exception as exc:  # noqa: BLE001 - 任何异常都要变成 reject 回包
+            payload = [call_id, "reject", self._reject_payload(exc)]
+        return json.dumps(payload, ensure_ascii=False)
+
+    def _dispatch(self, request: dict[str, Any]) -> Any:
+        name = str(request.get("controller_id") or "")
+        controller = self._controllers.get(name)
+        if controller is None:
+            raise LookupError(f"Controller {name} not found")
+        prop = str(request.get("prop") or "")
+        kind = request.get("type")
+        args = request.get("args") or []
+        kwargs = request.get("kwargs") or {}
+        if kind == "set":
+            setattr(controller, prop, args[0] if args else None)
+            return None
+        if kind == "get":
+            return getattr(controller, prop)
+        method = getattr(controller, prop)
+        return method(*args, **kwargs)
+
+    @staticmethod
+    def _reject_payload(exc: BaseException) -> str:
+        tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        return f"{type(exc).__name__}: {exc}\n{tb}"
+
+
+class PyWebviewHost:
+    """`AxonHost` 的 pywebview 实现（MVP：开窗 + 调用分派）。"""
+
+    name = "pywebview"
+
+    def __init__(self) -> None:
+        self._windows: dict[str, Any] = {}
+        self._controllers: dict[str, object] = {}
+        self._listeners: dict[str, list[EventCallback]] = {}
+        self._started = False
+
+    def caps(self) -> frozenset[str]:
+        return _PYWEBVIEW_CAPS
+
+    def register_controller(self, controller: object) -> None:
+        self._controllers[type(controller).__name__] = controller
+
+    def open_window(self, name: str, url: str, options: Any = None) -> Any:
+        import webview  # pyright: ignore[reportMissingImports]  # 可选依赖，延迟导入
+
+        window = webview.create_window(
+            title=name,
+            url=url,
+            js_api=AxonBridge(self._controllers, self._push, name),
+        )
+        self._windows[name] = window
+        return window
+
+    def close_window(self, name: str) -> None:
+        window = self._windows.pop(name, None)
+        if window is not None:
+            window.destroy()
+
+    def windows(self) -> list[str]:
+        return list(self._windows)
+
+    def eval(self, name: str, js: str) -> None:
+        window = self._windows.get(name)
+        if window is not None:
+            window.evaluate_js(js)
+
+    def on(self, event: str, callback: EventCallback) -> None:
+        self._listeners.setdefault(event, []).append(callback)
+
+    def off(self, event: str, callback: EventCallback) -> None:
+        handlers = self._listeners.get(event, [])
+        if callback in handlers:
+            handlers.remove(callback)
+
+    def window_control(self, name: str, op: str, **kwargs: Any) -> None:
+        window = self._windows.get(name)
+        if window is None:
+            return
+        if op == "minimize":
+            window.minimize()
+        elif op == "maximize":
+            window.maximize()
+        elif op == "restore":
+            window.restore()
+        elif op == "fullscreen":
+            window.toggle_fullscreen()
+        elif op == "close":
+            window.destroy()
+
+    def window_state(self, name: str) -> dict[str, Any]:
+        window = self._windows.get(name)
+        return {"exists": window is not None}
+
+    def set_drag_regions(self, name: str, regions: list[dict[str, Any]]) -> None:
+        # pywebview 没有区域拖拽；前端在 caps 里看到没有 window.frameless 就不会调
+        return
+
+    def screens(self) -> list[dict[str, Any]]:
+        return []
+
+    def run_on_ui(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        # pywebview 的 API 调用本身在主线程；MVP 直接执行
+        return func(*args, **kwargs)
+
+    def start(self, **kwargs: Any) -> None:
+        import webview  # pyright: ignore[reportMissingImports]
+
+        self._started = True
+        webview.start(**kwargs)
+
+    def _push(self, web_name: str, kind: str, payload: str) -> None:
+        window = self._windows.get(web_name)
+        if window is None:
+            return
+        # 参数必须是「JS 字符串字面量」：json.dumps 两次
+        window.evaluate_js(
+            f"window.__axonSignal({json.dumps(kind)}, {json.dumps(payload)})"
+        )

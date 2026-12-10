@@ -1,0 +1,148 @@
+"""pywebview 宿主的分派逻辑（不需要 GTK / pywebview 本体）。
+
+用法：`uv run python tests/run_pywebview_host_tests.py`
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import traceback
+
+from axon.hosts.pywebview import AxonBridge
+
+
+class Echo:
+    def __init__(self) -> None:
+        self.total = 1
+        self.name = "echo"
+
+    def add(self, a: int, b: int) -> int:
+        return a + b
+
+    def boom(self) -> None:
+        raise ValueError("boom")
+
+
+def make() -> tuple[AxonBridge, list[tuple[str, str, str]]]:
+    pushes: list[tuple[str, str, str]] = []
+    bridge = AxonBridge(
+        {"Echo": Echo()}, lambda w, k, p: pushes.append((w, k, p)), "main"
+    )
+    return bridge, pushes
+
+
+def call_roundtrip() -> None:
+    bridge, _ = make()
+    reply = json.loads(
+        bridge.handle_request(
+            {
+                "call_id": "c1",
+                "web_name": "main",
+                "controller_id": "Echo",
+                "prop": "add",
+                "type": "call",
+                "args": [2, 3],
+                "kwargs": {},
+            }
+        )
+    )
+    assert reply == ["c1", "resolve", 5], reply
+
+
+def get_and_set() -> None:
+    bridge, _ = make()
+    got = json.loads(
+        bridge.handle_request(
+            {"call_id": "g", "controller_id": "Echo", "prop": "total", "type": "get"}
+        )
+    )
+    assert got == ["g", "resolve", 1], got
+    json.loads(
+        bridge.handle_request(
+            {
+                "call_id": "s",
+                "controller_id": "Echo",
+                "prop": "total",
+                "type": "set",
+                "args": [9],
+            }
+        )
+    )
+    got = json.loads(
+        bridge.handle_request(
+            {"call_id": "g2", "controller_id": "Echo", "prop": "total", "type": "get"}
+        )
+    )
+    assert got == ["g2", "resolve", 9], got
+
+
+def reject_unknown_controller() -> None:
+    bridge, _ = make()
+    reply = json.loads(
+        bridge.handle_request(
+            {"call_id": "x", "controller_id": "Nope", "prop": "add", "type": "call"}
+        )
+    )
+    assert reply[0] == "x" and reply[1] == "reject", reply
+    assert "Controller Nope not found" in reply[2], reply
+
+
+def error_travels_as_reject() -> None:
+    bridge, _ = make()
+    reply = json.loads(
+        bridge.handle_request(
+            {"call_id": "e", "controller_id": "Echo", "prop": "boom", "type": "call"}
+        )
+    )
+    assert reply[1] == "reject", reply
+    assert reply[2].startswith("ValueError: boom"), reply
+
+
+def axon_handle_pushes_reply() -> None:
+    bridge, pushes = make()
+    assert (
+        bridge.axon_handle(
+            json.dumps(
+                {
+                    "call_id": "p",
+                    "controller_id": "Echo",
+                    "prop": "add",
+                    "type": "call",
+                    "args": [1, 2],
+                }
+            )
+        )
+        == "{}"
+    )
+    assert len(pushes) == 1, pushes
+    web_name, kind, payload = pushes[0]
+    assert (web_name, kind) == ("main", "reply"), pushes
+    assert json.loads(payload) == ["p", "resolve", 3], payload
+
+
+CHECKS = [
+    ("call_roundtrip", call_roundtrip),
+    ("get_and_set", get_and_set),
+    ("reject_unknown_controller", reject_unknown_controller),
+    ("error_travels_as_reject", error_travels_as_reject),
+    ("axon_handle_pushes_reply", axon_handle_pushes_reply),
+]
+
+
+def main() -> int:
+    failed = 0
+    for name, fn in CHECKS:
+        try:
+            fn()
+            print(f"[PASS] {name}")
+        except Exception:  # noqa: BLE001
+            failed += 1
+            print(f"[FAIL] {name}")
+            traceback.print_exc()
+    print(f"共 {len(CHECKS)} 条, 失败 {failed} 条")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
