@@ -38,6 +38,10 @@ class AxonHost(Protocol):
     def serve(self) -> None: ...                                  # 跑事件循环
 ```
 
+### 2.2 Step 1b 的落点
+
+内核（注册表 + 分发）已从 Qt 里拆出来：`axon/AxonKernel.py` 不 import PySide6，宿主只需注入 `codec_probe` / `schedule_flush` / `send` 三个回调；`AxonJSCallHandler` 退成 QWebChannel 适配层。验收：无 PySide6 的 venv 里 `import axon.host`、`axon.AxonKernel` 并跑通一次分发（CI 的「内核不依赖 Qt」一步守着）。
+
 ### 2.1 Step 1a 的实现范围
 
 第一版只落 `open_window` / `close_window` / `windows` / `eval` / `on` / `off` / `caps` / `register_controller`（`axon/host.py` 的 `AxonHost`，`axon/hosts/qt.py` 的 `QtHost`）。`register_scheme` / `serve` 留到 pywebview 接入时再收：Qt 的 `axon://` 是进程级注册（`AxonEngineView` 导入即注册），没有可抽象的对象；事件循环由应用自己起，宿主不接管。
