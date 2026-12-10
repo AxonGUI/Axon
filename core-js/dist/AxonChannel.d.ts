@@ -1,3 +1,4 @@
+import { IAxonTransport } from './AxonTransport.js';
 import { WebName } from './types.js';
 export interface IAxonChannels {
     AxonEnv: {
@@ -16,6 +17,9 @@ export interface IAxonChannelStatus {
     error?: string;
 }
 export declare let AxonChannelStatus: IAxonChannelStatus;
+/** 替换宿主传输（供后续宿主/测试使用；必须在第一次 initChannels 之前调用）。 */
+export declare function setTransport(next: IAxonTransport): void;
+export declare function getTransport(): IAxonTransport;
 /**
  * 初始化 QWebChannel。
  *

@@ -1,5 +1,5 @@
-import promiseRetry from "promise-retry";
-import { QWebChannel } from "qwebchannel/qwebchannel.js";
+import type { IAxonTransport } from "./AxonTransport.ts";
+import { QWebChannelTransport } from "./QWebChannelTransport.ts";
 import { WebName } from "./types";
 
 export interface IAxonChannels {
@@ -28,6 +28,19 @@ export let AxonChannelStatus: IAxonChannelStatus = {
 
 let initPromise: Promise<IAxonChannelStatus> | undefined;
 
+// 当前宿主传输。第一个实现是 QWebChannel；后续宿主在 AxonInit 前注入。
+let transport: IAxonTransport = new QWebChannelTransport();
+
+/** 替换宿主传输（供后续宿主/测试使用；必须在第一次 initChannels 之前调用）。 */
+export function setTransport(next: IAxonTransport): void {
+  transport = next;
+  initPromise = undefined;
+}
+
+export function getTransport(): IAxonTransport {
+  return transport;
+}
+
 /**
  * 初始化 QWebChannel。
  *
@@ -38,7 +51,7 @@ let initPromise: Promise<IAxonChannelStatus> | undefined;
 export function initChannels(): Promise<IAxonChannelStatus> {
   if (initPromise) return initPromise;
   initPromise = (async (): Promise<IAxonChannelStatus> => {
-    if (typeof window === "undefined" || !(window as any).qt) {
+    if (!transport.available()) {
       AxonChannelStatus = {
         connected: false,
         reason: "no-qt-transport",
@@ -47,18 +60,7 @@ export function initChannels(): Promise<IAxonChannelStatus> {
       return AxonChannelStatus;
     }
     try {
-      await promiseRetry(
-        () =>
-          new Promise<void>((resolve) => {
-            new QWebChannel((window as any).qt.webChannelTransport, function (
-              channel: any,
-            ) {
-              Object.assign(AxonChannels, channel.objects);
-              resolve();
-            });
-          }),
-        { retries: 50, minTimeout: 10, maxTimeout: 10 },
-      );
+      await transport.connect(AxonChannels as Record<string, any>);
       AxonChannelStatus = {
         connected: true,
         objects: Object.keys(AxonChannels),
@@ -71,7 +73,7 @@ export function initChannels(): Promise<IAxonChannelStatus> {
         error: err?.message || String(err),
       };
       console.error(
-        `[AxonChannel] QWebChannel 初始化彻底失败。 - 重试次数: 50 - 错误信息: ${AxonChannelStatus.error}`,
+        `[AxonChannel] ${transport.name} 初始化彻底失败。 - 重试次数: 50 - 错误信息: ${AxonChannelStatus.error}`,
       );
     }
     return AxonChannelStatus;
@@ -86,6 +88,7 @@ export function initChannels(): Promise<IAxonChannelStatus> {
  * 所以状态也必须跟着变——否则 UI 仍以为后端在线，继续发永远等不到的调用。
  */
 export function markChannelDisconnected(reason: "page-unloaded"): void {
+  transport.disconnect();
   AxonChannelStatus = { connected: false, reason, objects: [] };
 }
 
