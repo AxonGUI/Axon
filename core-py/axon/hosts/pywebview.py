@@ -14,7 +14,9 @@
 from __future__ import annotations
 
 import json
+import threading
 import traceback
+import uuid
 from typing import TYPE_CHECKING, Any, Callable
 
 if TYPE_CHECKING:
@@ -43,6 +45,82 @@ class AxonBridge:
         self._controllers = controllers
         self._push = push
         self._web_name = web_name
+        self._window: Any = None
+        self._pending: dict[str, dict[str, Any]] = {}
+        self._lock = threading.Lock()
+
+    def attach_window(self, window: Any) -> None:
+        """宿主把窗口交给 bridge：Python → JS 调用要用 `evaluate_js`。"""
+        self._window = window
+
+    def axon_return(self, raw: str) -> str:
+        """JS 侧 `PyWebviewTransport` 的回程：`window.pywebview.api.axon_return(json)`。"""
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError):
+            return "{}"
+        if isinstance(payload, dict):
+            call_id = payload.get("call_id")
+            state = payload.get("state", "resolve")
+            data = payload.get("data")
+        elif isinstance(payload, list) and len(payload) == 3:
+            call_id, state, data = payload
+        else:
+            return "{}"
+        with self._lock:
+            entry = self._pending.pop(call_id, None)
+        if entry is not None:
+            entry["state"] = state
+            entry["data"] = data
+            entry["event"].set()
+        return "{}"
+
+    def call_js(
+        self,
+        controller_id: str,
+        prop: str,
+        args: tuple[Any, ...] | list[Any] = (),
+        kind: str = "call",
+        timeout: float = 10.0,
+    ) -> Any:
+        """Python → JS 调用：`evaluate_js` 送 `__axonInbound`，等 `axon_return` 回程。"""
+        if self._window is None:
+            raise RuntimeError("AxonBridge 还没有 attach_window，不能调用 JS")
+        call_id = uuid.uuid4().hex
+        entry: dict[str, Any] = {"state": None, "data": None, "event": threading.Event()}
+        with self._lock:
+            self._pending[call_id] = entry
+        payload = {
+            "call_id": call_id,
+            "controller_id": controller_id,
+            "prop": prop,
+            "args": list(args),
+            "kwargs": {},
+            "type": kind,
+        }
+        script = "window.__axonInbound(" + json.dumps(json.dumps(payload)) + ")"
+        try:
+            self._window.evaluate_js(script)
+        except Exception as exc:  # noqa: BLE001 - 把 JS 侧错误带出来
+            with self._lock:
+                self._pending.pop(call_id, None)
+            raise RuntimeError(f"evaluate_js 失败: {exc}") from exc
+        if not entry["event"].wait(timeout):
+            with self._lock:
+                self._pending.pop(call_id, None)
+            probe = ""
+            try:
+                probe = str(
+                    self._window.evaluate_js(
+                        "JSON.stringify([typeof window.__axonInbound, window.__axonInboundError || null, window.__axonInboundCalls || 0, window.__axonSmokeResult || null, typeof (window.pywebview && window.pywebview.api && window.pywebview.api.axon_return)])"
+                    )
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            raise TimeoutError(f"JS 没有在 {timeout}s 内回包; probe={probe}")
+        if entry["state"] == "reject":
+            raise RuntimeError(str(entry["data"]))
+        return entry["data"]
 
     def axon_handle(self, raw: str) -> str:
         """pywebview 的 api 调用入口。

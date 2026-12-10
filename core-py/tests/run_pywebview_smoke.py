@@ -10,8 +10,8 @@
       → window.__axonSignal("reply", json)（evaluate_js 推回）
       → transport 的 reply 回调
 
-断言四条：通道 connected；Echo.add(2, 3) 回 5；属性 Echo.x 读到 1；
-未知控制器 Missing.x 的 rejection 带 "not found"。
+断言五条（含 Python → JS 回程）：通道 connected；Echo.add(2, 3) 回 5；属性 Echo.x 读到 1；
+未知控制器 Missing.x 的 rejection 带 "not found"；Python 侧 `bridge.call_js("JsEcho","add",[40,2])` 回 42。
 退出码 0/1，最后一行打印 `PASS n/n` / `FAIL n/n`。
 """
 
@@ -103,6 +103,7 @@ def main() -> int:
 
     bridge = AxonBridge({"Echo": Echo()}, push, "main")
     window = webview.create_window("axon smoke", url, js_api=bridge)
+    bridge.attach_window(window)
     held["window"] = window
     outcome: dict[str, object] = {}
 
@@ -117,6 +118,9 @@ def main() -> int:
                     break
                 time.sleep(0.2)
             outcome["result"] = result
+            if result and not result.get("error"):
+                # Python → JS：调页面里注册的 JsEcho.add(40, 2)
+                outcome["js"] = bridge.call_js("JsEcho", "add", [40, 2])
         except Exception as exc:  # noqa: BLE001
             outcome["error"] = str(exc)
         finally:
@@ -143,6 +147,7 @@ def main() -> int:
             "not found" in str(result.get("missing") or ""),
             result.get("missing"),
         ),
+        ("py2js", outcome.get("js") == 42, outcome.get("js")),
     ]
     passed = sum(1 for _, ok, _ in checks if ok)
     failed = len(checks) - passed

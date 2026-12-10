@@ -23,6 +23,12 @@
         try {
           AxonLib.setTransport(new AxonLib.PyWebviewTransport());
           const status = await AxonLib.AxonInit();
+          // Python → JS 调用的落点：注册一个 JS 控制器给宿主调。
+          AxonLib.AxonController.register("JsEcho", {
+            add(a, b) {
+              return a + b;
+            },
+          });
           const add = await AxonLib.Axon.Echo.add(2, 3);
           const prop = await AxonLib.Axon.Echo.x;
           let missing = null;
@@ -31,11 +37,16 @@
           } catch (error) {
             missing = String((error && error.message) || error);
           }
+          const t = AxonLib.getTransport();
           window.__axonSmokeResult = {
             connected: status.connected,
             add,
             prop,
             missing,
+            dbg: {
+              onInbound: typeof t.onInbound,
+              inbound: Array.isArray(t.inbound) ? t.inbound.length : -1,
+            },
           };
         } catch (error) {
           fail(error);

@@ -18,6 +18,7 @@ export class PyWebviewTransport implements IAxonTransport {
   readonly name = "pywebview";
 
   private listeners = new Map<string, Set<(data: any) => void>>();
+  private inbound: Array<(data: any) => void> = [];
   private installed = false;
 
   available(): boolean {
@@ -56,7 +57,11 @@ export class PyWebviewTransport implements IAxonTransport {
     target.AxonPYCall = {
       onCallSignal: noop,
       hasControllerSignal: noop,
-      returnReceiver(_data: unknown): void {},
+      returnReceiver(data: unknown): void {
+        const api = (window as any).pywebview?.api;
+        if (!api || typeof api.axon_return !== "function") return;
+        Promise.resolve(api.axon_return(JSON.stringify(data))).catch(() => {});
+      },
     };
   }
 
@@ -70,6 +75,15 @@ export class PyWebviewTransport implements IAxonTransport {
         console.warn("[axon] pywebview 发送失败:", err);
       }
     });
+  }
+
+  /** Python → JS 调用入口：宿主 `evaluate_js` 调 `window.__axonInbound(json)`。 */
+  onInbound(cb: (data: any) => void): () => void {
+    this.install();
+    this.inbound.push(cb);
+    return () => {
+      this.inbound = this.inbound.filter((fn) => fn !== cb);
+    };
   }
 
   onSignal(kind: SignalKind, cb: (data: any) => void): () => void {
@@ -93,6 +107,21 @@ export class PyWebviewTransport implements IAxonTransport {
   private install(): void {
     if (this.installed) return;
     this.installed = true;
+    (window as any).__axonInbound = (json: string): void => {
+      let data: any;
+      try {
+        data = JSON.parse(json);
+      } catch {
+        return;
+      }
+      (window as any).__axonInboundCalls =
+        ((window as any).__axonInboundCalls || 0) + 1;
+      try {
+        for (const cb of this.inbound) cb(data);
+      } catch (error) {
+        (window as any).__axonInboundError = String(error);
+      }
+    };
     (window as any).__axonSignal = (kind: string, json: string): void => {
       let data: any;
       try {
