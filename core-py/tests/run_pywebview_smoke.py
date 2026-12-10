@@ -4,13 +4,14 @@
 
 链路：
 
-    页面里的 PyWebviewTransport
+    前端 AxonLib 正常引导（setTransport → AxonInit → Axon.Ctl 代理）
       → window.pywebview.api.axon_handle(json)
       → AxonBridge（真实分派到 Python 控制器）
       → window.__axonSignal("reply", json)（evaluate_js 推回）
       → transport 的 reply 回调
 
-断言两条：Echo.add(2, 3) 回 5；未知控制器回 reject 且带 "not found"。
+断言四条：通道 connected；Echo.add(2, 3) 回 5；属性 Echo.x 读到 1；
+未知控制器 Missing.x 的 rejection 带 "not found"。
 退出码 0/1，最后一行打印 `PASS n/n` / `FAIL n/n`。
 """
 
@@ -28,7 +29,9 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-WEB_DIR = HERE / "web"
+FROZEN = getattr(sys, "frozen", False)
+# PyInstaller 打包后资源在 _MEIPASS/web；源码树里在 tests/web。
+WEB_DIR = Path(getattr(sys, "_MEIPASS", str(HERE))) / "web"
 BUNDLE = WEB_DIR / "axon.bundle.js"
 
 
@@ -44,7 +47,8 @@ class Echo:
 
 
 def build_bundle() -> None:
-    esbuild = HERE.parent.parent / "core-js" / "node_modules" / ".bin" / "esbuild"
+    name = "esbuild.cmd" if os.name == "nt" else "esbuild"
+    esbuild = HERE.parent.parent / "core-js" / "node_modules" / ".bin" / name
     if not esbuild.exists():
         raise SystemExit("缺少 esbuild: 先在 core-js 执行 npm ci")
     subprocess.run(
@@ -71,6 +75,12 @@ def serve(directory: Path):
 
 
 def main() -> int:
+    # Windows 控制台默认 cp1252，中文提示会 UnicodeEncodeError。
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if "--build-only" in sys.argv:
+        build_bundle()
+        return 0
     try:
         import webview
     except Exception as exc:  # noqa: BLE001 - 环境缺失要给出明确原因
@@ -79,7 +89,8 @@ def main() -> int:
 
     from axon.hosts.pywebview import AxonBridge
 
-    build_bundle()
+    if not FROZEN:
+        build_bundle()
     server, port = serve(WEB_DIR)
     url = f"http://127.0.0.1:{port}/pywebview_host.html"
     held: dict[str, object] = {}
@@ -111,34 +122,33 @@ def main() -> int:
         finally:
             window.destroy()
 
-    webview.start(driver, gui="gtk")
+    gui = "edgechromium" if sys.platform == "win32" else "gtk"
+    webview.start(driver, gui=gui)
     server.shutdown()
 
     result = outcome.get("result")
     if outcome.get("error"):
         print(f"FAIL: driver 异常: {outcome['error']}")
         return 1
-    if not isinstance(result, dict) or "replies" not in result:
+    if not isinstance(result, dict) or "add" not in result:
         print(f"FAIL: 页面没有回包: {result}")
         return 1
 
-    by_id = {r[0]: r for r in result["replies"]}
-    passed = 0
-    failed = 0
-
-    add = by_id.get("c1")
-    if add and add[1] == "resolve" and add[2] == 5:
-        passed += 1
-    else:
-        failed += 1
-        print(f"FAIL add: {add}")
-
-    missing = by_id.get("c2")
-    if missing and missing[1] == "reject" and "not found" in str(missing[2]):
-        passed += 1
-    else:
-        failed += 1
-        print(f"FAIL missing: {missing}")
+    checks = [
+        ("connected", result.get("connected") is True, result.get("connected")),
+        ("add", result.get("add") == 5, result.get("add")),
+        ("prop", result.get("prop") == 1, result.get("prop")),
+        (
+            "missing",
+            "not found" in str(result.get("missing") or ""),
+            result.get("missing"),
+        ),
+    ]
+    passed = sum(1 for _, ok, _ in checks if ok)
+    failed = len(checks) - passed
+    for name, ok, value in checks:
+        if not ok:
+            print(f"FAIL {name}: {value!r}")
 
     print(f"{'PASS' if failed == 0 else 'FAIL'} {passed}/{passed + failed}")
     return 0 if failed == 0 else 1
