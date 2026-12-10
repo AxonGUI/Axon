@@ -49,6 +49,20 @@ QWebChannel 的 `send` 直接调 `AxonJSCallHandler.onCall`，`onSignal("reply")
 连 `returnReceiverSignal`；形状与 S4b 之前完全一致，所以验证台读数不变
 （74 / 74，新增 `transport/seam` 一条：调用必须经过传输层）。
 
+### 1.3 pywebview 传输（S4c-1）
+
+`PyWebviewTransport` 已落地，与 QWebChannel 的差别全部收敛在实现里：
+
+- **合成 `AxonEnv`**：pywebview 没有 Qt 对象表，`web_name`/`caps`/`codec()`/`ready()`
+  由前端补一个普通对象（`window.__axonWebName` / `window.__axonCaps` 由宿主注入）；
+- **一条通道两个方向**：上行 `window.pywebview.api.axon_handle(json)`，下行
+  `window.__axonSignal(kind, json)`（宿主 `evaluate_js` 推）；
+- **MVP 显式 `supports_codec: false`**：宿主侧还没实现压缩，声明 true 会让前端发
+  压缩块、宿主当 JSON 解析直接炸。
+
+验证（不需要 GTK）：验证台 `transport/pywebview_roundtrip` 用假 api 走完整往返
+（send → 假宿主回 `["c1","resolve",7]` → onSignal 收到），75 / 75。
+
 ## 2. 信号通道
 
 宿主 → 前端的信号只有两种形态：

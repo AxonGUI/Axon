@@ -126,6 +126,46 @@
         transport.send = originalSend;
       }
     }
+
+    // transport/pywebview_roundtrip（S4c-1）：用一个假 pywebview api 验证
+    // 传输契约本身——合成的 AxonEnv、上行 send、下行 __axonSignal 回推。
+    // 真实 WebKitGTK 宿主在 CI 的 ubuntu-24.04 作业里跑（S4c-2）。
+    {
+      window.pywebview = {
+        api: {
+          axon_handle: (json) => {
+            const req = JSON.parse(json);
+            queueMicrotask(() =>
+              window.__axonSignal(
+                "reply",
+                JSON.stringify([req.call_id, "resolve", 7]),
+              ),
+            );
+            return Promise.resolve("{}");
+          },
+        },
+      };
+      const py = new AxonLib.PyWebviewTransport();
+      const target = {};
+      await py.connect(target);
+      const got = await new Promise((resolve) => {
+        py.onSignal("reply", (d) => resolve(d));
+        py.send({ call_id: "c1" });
+        setTimeout(() => resolve(null), 1000);
+      });
+      const env = target.AxonEnv || {};
+      record(
+        "transport/pywebview_roundtrip",
+        !!got &&
+          got[0] === "c1" &&
+          got[1] === "resolve" &&
+          got[2] === 7 &&
+          env.web_name === "main" &&
+          env.supports_codec === false,
+        `reply=${JSON.stringify(got)}, env=${JSON.stringify({ w: env.web_name, codec: env.supports_codec })}`,
+      );
+      delete window.pywebview;
+    }
     /* 1b. 摊开写法: fn(a, b) 等价于 fn([a, b]) */
     eq("js2py/call_spread", await Axon.TestController.add(1, 2), 3);
     /* 1c. 摊开写法 + 超时: 末位数组仍是 args, kwargs/timeout 用打包写法 */

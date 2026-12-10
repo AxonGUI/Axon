@@ -1,7 +1,7 @@
 {
   "name": "axon-gui",
   "version": "1.5.14",
-  "libHash": "8b1f25a9f906bf941b4249d273ddbb7b7a13125af2b16de8989ae5b1667b3f15",
+  "libHash": "a8f418051e6524e624daf45cbc19fa0a711154e2d46f981f8db1fd5af46fc1e0",
   "files": [
     "lib/Axon.ts",
     "lib/AxonCaps.ts",
@@ -15,6 +15,7 @@
     "lib/AxonPYCallHandler.ts",
     "lib/AxonStore.ts",
     "lib/AxonTransport.ts",
+    "lib/PyWebviewTransport.ts",
     "lib/QWebChannelTransport.ts",
     "lib/index.ts",
     "lib/qwebchannel.d.ts",
