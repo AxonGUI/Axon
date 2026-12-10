@@ -348,6 +348,39 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             record("lifecycle/call-closed", "not found" in str(exc), str(exc))
 
+        # 宿主契约（Step 1a）：QtHost 与 AxonGUI 是同一份窗口表
+        from axon.hosts import QtHost
+        from axon.hosts.qt import host as qt_host
+
+        record(
+            "host/caps-sync",
+            isinstance(qt_host, QtHost) and "sync" in qt_host.caps(),
+            f"caps={sorted(qt_host.caps())}",
+        )
+        record(
+            "host/windows-shared",
+            qt_host.windows() == AxonGUI.windows(),
+            f"host={qt_host.windows()} gui={AxonGUI.windows()}",
+        )
+        probe = qt_host.open_window("HostProbe", f"{base}?web=HostProbe")
+        probe.resize(400, 300)
+        probe.show()
+        record(
+            "host/open-window",
+            "HostProbe" in qt_host.windows(),
+            f"windows={qt_host.windows()}",
+        )
+        qt_host.close_window("HostProbe")
+        deadline = time.time() + 5
+        while time.time() < deadline and "HostProbe" in AxonGUI.windows():
+            app.processEvents()
+            time.sleep(0.05)
+        record(
+            "host/close-window",
+            "HostProbe" not in qt_host.windows(),
+            f"windows={qt_host.windows()}",
+        )
+
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         record("harness/crashed", False, "见上面的栈")
