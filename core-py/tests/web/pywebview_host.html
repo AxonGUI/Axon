@@ -37,11 +37,16 @@
           } catch (error) {
             missing = String((error && error.message) || error);
           }
+          const t = AxonLib.getTransport();
           window.__axonSmokeResult = {
             connected: status.connected,
             add,
             prop,
             missing,
+            dbg: {
+              onInbound: typeof t.onInbound,
+              inbound: Array.isArray(t.inbound) ? t.inbound.length : -1,
+            },
           };
         } catch (error) {
           fail(error);
