@@ -15,6 +15,8 @@
 
 ## 文档索引
 
+> 实现进度以 [language-matrix.md §8](language-matrix.md) 的表格为准。
+
 | 文档 | 内容 |
 | --- | --- |
 | [host-protocol.md](host-protocol.md) | 宿主契约：窗口、scheme、session、崩溃、load、caps |
