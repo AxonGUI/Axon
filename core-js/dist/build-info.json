@@ -1,6 +1,6 @@
 {
   "name": "axon-gui",
-  "version": "1.5.13",
+  "version": "1.5.14",
   "libHash": "40b83352f661cd6c9d158c15d49e5a0f28aa06e66b8bed5cd8e5768d9fa1fbfa",
   "files": [
     "lib/Axon.ts",

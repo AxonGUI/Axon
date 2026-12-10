@@ -1,3 +1,26 @@
+## [5.8.16] - 2026-12-10
+
+### Fixed
+
+- **Controller registration API that did not exist**: the C#/Rust pages and both SDK READMEs
+  used `AxonGUI.remoteControllers(...)`, which the framework never had. They now show
+  `AxonController.register(RemoteController("Echo", ...))`.
+- **Go controllers could drop the last response when stdin closed**: `Serve` returned while
+  in-flight handlers were still writing to stdio. It now waits for them before returning.
+- **Single-controller default routing differed per language**: Rust/C# reported an empty-name
+  error when a request omitted `controller`, while Node/Go routed to the only controller in the
+  process. All four SDKs now behave the same, and the multi-controller error names the count.
+- **Noise in the hello message**: Rust/C# added `"type": "hello"`, unlike Node/Go; removed.
+
+### Changed
+
+- Two new routing assertions (`routing/default_controller`, `multi/requires_controller`), so the
+  suite now reports 22 / 22 single-controller and 27 / 27 multi-controller, green in all four SDKs.
+- The suite itself: `--help` documents the environment variables, spawn failures produce a
+  readable error, and non-protocol stdout lines produce one warning and are skipped.
+- CI: Rust jobs run `cargo fmt --check` and `cargo clippy -D warnings`; the .NET job uses
+  `-warnaserror`; Rust `target/` and .NET `bin/`/`obj/` are no longer tracked.
+
 ## [5.8.14] - 2026-12-09
 
 ### Added
