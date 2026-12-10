@@ -81,6 +81,7 @@
 | 5 | C++ 内核 + 进程内 C++ 控制器 | conformance 全绿 | 可发布 |
 
 - 3a/4 的 bring-up 模式必须写死「默认关闭、不进文档、完成即删」，防止变成第二份语义实现；
+- Step 2（pywebview）不在开发机验证：本机系统 Python 3.11、项目要求 3.12，PyGObject 无法跨版本复用；验收放在 CI 的 `ubuntu-24.04`（系统 Python 3.12 + apt `python3-gi`/`gir1.2-webkit2-4.1`）用 xvfb 跑；
 - 顺序不可跳：spec 冻结前不开第三份内核，否则三份一起漂。
 
 ## 9. 风险与取舍
