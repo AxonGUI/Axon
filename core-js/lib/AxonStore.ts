@@ -123,7 +123,10 @@ export class AxonStore {
 
 class AxonStoreSyncManager {
   createStore(id: string) {
-    return new AxonStore(id);
+    new AxonStore(id);
+    // 返回 null：store 对象本身不可 JSON 序列化，pywebview 之类走
+    // `JSON.stringify` 的宿主会把整个回包打崩。
+    return null;
   }
   deleteStore(id: string) {
     const axonStore = AxonStore.AxonStoreMap.get(id);

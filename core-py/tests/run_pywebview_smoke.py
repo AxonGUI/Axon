@@ -140,6 +140,18 @@ def main() -> int:
                 except Exception as exc:  # noqa: BLE001
                     routed = f"{type(exc).__name__}: {exc}"
                 outcome["routed"] = routed
+                # store：Python 写一次，两个窗口都该读到
+                from axon.AxonStore import AxonStore
+
+                store = AxonStore("smoke", "main", "second")
+                store.prop("k").set(42)
+                time.sleep(0.8)
+                expr = (
+                    '(window.__axonStoreProbe = (AxonLib.AxonStore.AxonStoreMap.get("smoke")'
+                    ' ? AxonLib.AxonStore.AxonStoreMap.get("smoke").get("k") : null))'
+                )
+                outcome["store_main"] = window.evaluate_js(expr)
+                outcome["store_second"] = second.evaluate_js(expr)
                 # 关掉 second，main 应该收到 windowClosed 事件
                 second.destroy()
                 while time.time() < deadline:
@@ -189,6 +201,8 @@ def main() -> int:
             outcome.get("cross"),
         ),
         ("py2js_second", outcome.get("routed") == 11, outcome.get("routed")),
+        ("store_main", outcome.get("store_main") == 42, outcome.get("store_main")),
+        ("store_second", outcome.get("store_second") == 42, outcome.get("store_second")),
         (
             "window_closed_event",
             ((outcome.get("event") or {}).get("name")) == "windowClosed",
