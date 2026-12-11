@@ -284,16 +284,26 @@ class PyWebviewHost:
             peer.peers = {k: b for k, b in self._bridges.items() if k != peer._web_name}
         closed = getattr(getattr(window, "events", None), "closed", None)
         if closed is not None:
-            closed += lambda: self._broadcast_event(
-                "windowClosed", {"web_name": name}
+            closed += lambda: self._safe_broadcast(
+                name, "windowClosed", {"web_name": name}
             )
         return window
 
-    def _broadcast_event(self, name: str, data: dict[str, Any]) -> None:
-        """把宿主事件推给所有还活着的窗口（`__axonSignal("event", …)`）。"""
-        payload = json.dumps({"name": name, "data": data}, ensure_ascii=False)
+    def _safe_broadcast(
+        self, exclude: str, name: str, data: dict[str, Any]
+    ) -> None:
+        """关窗回调里推事件：窗口正在销毁，任何异常都不能冒泡。"""
+        try:
+            payload = json.dumps({"name": name, "data": data}, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return
         for web_name in list(self._windows):
-            self._push(web_name, "event", payload)
+            if web_name == exclude:
+                continue
+            try:
+                self._push(web_name, "event", payload)
+            except Exception:  # noqa: BLE001 - 目标窗口可能已关闭
+                continue
 
     def close_window(self, name: str) -> None:
         window = self._windows.pop(name, None)
@@ -357,6 +367,9 @@ class PyWebviewHost:
         if window is None:
             return
         # 参数必须是「JS 字符串字面量」：json.dumps 两次
-        window.evaluate_js(
-            f"window.__axonSignal({json.dumps(kind)}, {json.dumps(payload)})"
-        )
+        try:
+            window.evaluate_js(
+                f"window.__axonSignal({json.dumps(kind)}, {json.dumps(payload)})"
+            )
+        except Exception:  # noqa: BLE001 - 窗口正在关闭时 evaluate_js 会抛
+            return
