@@ -130,6 +130,16 @@ def main() -> int:
                         outcome["cross"] = cross
                         break
                     time.sleep(0.2)
+                # 内核 → 指定窗口的 JS（store 同步走同一条通道）
+                from axon.AxonPYCall import call as axon_call
+
+                try:
+                    routed = axon_call("second", "JsEcho", "add", [5, 6]).result(
+                        timeout=10
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    routed = f"{type(exc).__name__}: {exc}"
+                outcome["routed"] = routed
                 # 关掉 second，main 应该收到 windowClosed 事件
                 second.destroy()
                 while time.time() < deadline:
@@ -178,6 +188,7 @@ def main() -> int:
             ((outcome.get("cross") or {}).get("value")) == 5,
             outcome.get("cross"),
         ),
+        ("py2js_second", outcome.get("routed") == 11, outcome.get("routed")),
         (
             "window_closed_event",
             ((outcome.get("event") or {}).get("name")) == "windowClosed",

@@ -248,6 +248,55 @@ def cross_window_call_and_broadcast() -> None:
             sys.modules["webview"] = saved
 
 
+def kernel_call_routes_to_window() -> None:
+    """内核 `AxonCall.call(web_name, …)` 经 `PywebviewWeb` 通道到该窗口的 `__axonInbound`。"""
+    import sys
+    import types
+
+    from axon.AxonGUI import AxonGUI
+    from axon.AxonPYCall import call as axon_call
+    from axon.hosts.pywebview import PyWebviewHost
+
+    fake = types.ModuleType("webview")
+    fake.create_window = lambda **kw: types.SimpleNamespace(
+        destroy=lambda: None, title=kw.get("title")
+    )  # type: ignore[attr-defined]
+    saved = sys.modules.get("webview")
+    sys.modules["webview"] = fake
+    try:
+        host = PyWebviewHost()
+        host.open_window("main", "http://127.0.0.1/")
+        window = host._windows["main"]
+        sent: list[str] = []
+
+        def evaluate_js(script: str) -> None:
+            sent.append(script)
+            match = re.search(r"__axonInbound\((.*)\)$", script)
+            assert match, script
+            payload = json.loads(json.loads(match.group(1)))
+            host._bridges["main"].axon_return(
+                json.dumps(
+                    {
+                        "call_id": payload["call_id"],
+                        "state": "resolve",
+                        "data": sum(payload["args"]),
+                    }
+                )
+            )
+
+        window.evaluate_js = evaluate_js  # type: ignore[attr-defined]
+        result = axon_call("main", "JsEcho", "add", [40, 2]).result(timeout=5)
+        assert result == 42, result
+        assert sent, "没有发出 __axonInbound"
+        assert AxonGUI.get_web("main") is not None
+    finally:
+        AxonGUI.instance_dict.pop("main", None)
+        if saved is None:
+            del sys.modules["webview"]
+        else:
+            sys.modules["webview"] = saved
+
+
 CHECKS = [
     ("call_roundtrip", call_roundtrip),
     ("get_and_set", get_and_set),
@@ -257,6 +306,7 @@ CHECKS = [
     ("py2js_roundtrip", py2js_roundtrip),
     ("multi_window_registry", multi_window_registry),
     ("cross_window_call_and_broadcast", cross_window_call_and_broadcast),
+    ("kernel_call_routes_to_window", kernel_call_routes_to_window),
 ]
 
 

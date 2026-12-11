@@ -8,7 +8,12 @@
   function boot() {
     const api = window.pywebview && window.pywebview.api;
     if (!api || typeof api.axon_handle !== "function") return false;
-    AxonLib.setTransport(new AxonLib.PyWebviewTransport({ webName: "second" }));
+    AxonLib.setTransport(new AxonLib.PyWebviewTransport());
+    AxonLib.AxonController.register("JsEcho", {
+      add(a, b) {
+        return a + b;
+      },
+    });
     AxonLib.AxonInit().then((s) => { window.__axonSecondReady = s.connected; });
     return true;
   }
