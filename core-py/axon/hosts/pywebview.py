@@ -25,13 +25,14 @@ from ..AxonCodec import encode as codec_encode
 if TYPE_CHECKING:
     from ..host import EventCallback
 
-# 与设计文档 caps 矩阵的 pywebview 列一致：没有 sync、没有 scheme.range、没有 tray。
+# 与设计文档 caps 矩阵的 pywebview 列一致：没有 sync、没有 scheme.range。
+# window.frameless 用 pywebview 原生参数实现（frameless + easy_drag 整窗拖动）。
 _PYWEBVIEW_CAPS = frozenset(
     {
         "window.control",
-        "window.drag",
         "window.multi",
         "window.screens",
+        "window.frameless",
     }
 )
 
@@ -45,11 +46,13 @@ class AxonBridge:
         push: Callable[[str, str, str], None],
         web_name: str,
         windows_provider: Callable[[], list[str]] | None = None,
+        caps: frozenset[str] = frozenset(),
     ) -> None:
         self._controllers = controllers
         self._windows_provider: Callable[[], list[str]] = windows_provider or (lambda: [web_name])
         self._push = push
         self._web_name = web_name
+        self._caps = caps
         self._window: Any = None
         self._pending: dict[str, dict[str, Any]] = {}
         # 跨窗口：同一宿主里的其他 bridge（AxonCross 的 call/broadcast/emit 落到这里）
@@ -60,6 +63,17 @@ class AxonBridge:
     def attach_window(self, window: Any) -> None:
         """宿主把窗口交给 bridge：Python → JS 调用要用 `evaluate_js`。"""
         self._window = window
+
+    def axon_env(self) -> dict[str, Any]:
+        """前端在 connect 阶段问一次宿主环境（caps 只能从后端拿）。"""
+        return {
+            "web_name": self._web_name,
+            "host": "pywebview",
+            "protocol_version": 2,
+            "caps": sorted(self._caps),
+            "supports_codec": True,
+            "supports_codec_ret": True,
+        }
 
     def axon_return(self, raw: str) -> str:
         """JS 侧 `PyWebviewTransport` 的回程：`window.pywebview.api.axon_return(json)`。"""
@@ -324,9 +338,20 @@ class PyWebviewHost:
         import webview  # pyright: ignore[reportMissingImports]  # 可选依赖，延迟导入
 
         bridge = AxonBridge(
-            self._controllers, self._push, name, lambda: list(self._windows)
+            self._controllers,
+            self._push,
+            name,
+            lambda: list(self._windows),
+            caps=self.caps(),
         )
-        window = webview.create_window(title=name, url=url, js_api=bridge)
+        opts = options if isinstance(options, dict) else {}
+        window = webview.create_window(
+            title=name,
+            url=url,
+            js_api=bridge,
+            frameless=bool(opts.get("frameless", False)),
+            easy_drag=bool(opts.get("frameless", False)),
+        )
         bridge.attach_window(window)
         self._windows[name] = window
         self._bridges[name] = bridge
@@ -396,14 +421,47 @@ class PyWebviewHost:
 
     def window_state(self, name: str) -> dict[str, Any]:
         window = self._windows.get(name)
-        return {"exists": window is not None}
-
-    def set_drag_regions(self, name: str, regions: list[dict[str, Any]]) -> None:
-        # pywebview 没有区域拖拽；前端在 caps 里看到没有 window.frameless 就不会调
-        return
+        if window is None:
+            return {"exists": False}
+        # pywebview 的窗口对象暴露 x / y / width / height / on_top；
+        # 最小化/最大化/全屏状态在部分后端可用，取不到时回退默认值。
+        return {
+            "exists": True,
+            "visible": bool(getattr(window, "visible", True)),
+            "minimized": bool(getattr(window, "minimized", False)),
+            "maximized": bool(getattr(window, "maximized", False)),
+            "fullscreen": bool(getattr(window, "fullscreen", False)),
+            "focused": bool(getattr(window, "focused", False)),
+            "x": int(getattr(window, "x", 0)),
+            "y": int(getattr(window, "y", 0)),
+            "width": int(getattr(window, "width", 0)),
+            "height": int(getattr(window, "height", 0)),
+        }
 
     def screens(self) -> list[dict[str, Any]]:
-        return []
+        try:
+            import webview  # pyright: ignore[reportMissingImports]
+        except Exception:  # noqa: BLE001 - 没装 pywebview 时按「没有屏幕信息」处理
+            return []
+        screens = getattr(webview, "screens", None)
+        if not callable(screens):
+            return []
+        from typing import cast
+
+        try:
+            items = cast(list[Any], screens() or [])
+            return [
+                {
+                    "x": int(getattr(s, "x", 0)),
+                    "y": int(getattr(s, "y", 0)),
+                    "width": int(getattr(s, "width", 0)),
+                    "height": int(getattr(s, "height", 0)),
+                    "scale": float(getattr(s, "scale", 1.0)),
+                }
+                for s in items
+            ]
+        except Exception:  # noqa: BLE001
+            return []
 
     def run_on_ui(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         # pywebview 的 API 调用本身在主线程；MVP 直接执行

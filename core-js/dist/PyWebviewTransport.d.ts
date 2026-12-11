@@ -20,7 +20,8 @@ export declare class PyWebviewTransport implements IAxonTransport {
      * 宿主环境是数据，不是对象：能力/协议版本/压缩开关由这里声明，
      * `AxonChannel` 统一物化（不再手搓 Qt 同形对象）。
      */
-    readonly envData: HostEnvData;
+    private env;
+    get envData(): HostEnvData;
     private listeners;
     private inbound;
     private installed;

@@ -27,6 +27,8 @@ class AxonGUIOptions(TypedDict, total=False):
     crash_recovery: str
     # 连续崩溃超过这么多次就不再重载（避免崩溃-重载死循环）
     crash_reload_limit: int
+    # 无边框窗口（当前只有 pywebview 宿主实现；Qt 宿主忽略此键）
+    frameless: bool
 
 
 # 已经关掉、等 Qt 在主线程销毁的窗口。
