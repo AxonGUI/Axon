@@ -37,12 +37,14 @@
           } catch (error) {
             missing = String((error && error.message) || error);
           }
+          const big = await AxonLib.Axon.Echo.echo("x".repeat(1000000));
           const t = AxonLib.getTransport();
           window.__axonSmokeResult = {
             connected: status.connected,
             add,
             prop,
             missing,
+            bigLen: typeof big === "string" ? big.length : -1,
             dbg: {
               onInbound: typeof t.onInbound,
               inbound: Array.isArray(t.inbound) ? t.inbound.length : -1,

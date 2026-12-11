@@ -148,6 +148,9 @@ def main() -> int:
             result.get("missing"),
         ),
         ("py2js", outcome.get("js") == 42, outcome.get("js")),
+        ("big", result.get("bigLen") == 1_000_000, result.get("bigLen")),
+        ("codec_in", bridge.stats["in_compressed"] is True, bridge.stats["in_compressed"]),
+        ("codec_out", bridge.stats["out_compressed"] is True, bridge.stats["out_compressed"]),
     ]
     passed = sum(1 for _, ok, _ in checks if ok)
     failed = len(checks) - passed

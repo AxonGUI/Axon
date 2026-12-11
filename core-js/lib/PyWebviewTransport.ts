@@ -1,4 +1,5 @@
 import type { IAxonTransport, SignalKind } from "./AxonTransport.ts";
+import type { HostEnvData } from "./AxonHostEnv.ts";
 
 /**
  * pywebview 传输（Step 2，S4c-1）。
@@ -6,16 +7,29 @@ import type { IAxonTransport, SignalKind } from "./AxonTransport.ts";
  * 与 QWebChannel 的本质差别：没有 Qt 对象表、没有同步属性、调用返回 Promise。
  * 所以这里要做两件事：
  *
- * 1. **合成 `AxonEnv`**：`web_name`/`caps`/`codec()`/`ready()` 本来是 Python 侧
- *    的 QObject，pywebview 没有，前端自己补一个形状相同的普通对象。
+ * 1. **宿主环境是数据**：`envData` 只声明能力/协议版本/压缩开关，
+ *    `AxonChannel` 负责物化；不再手搓一个「和 Qt QObject 同形」的对象。
  * 2. **把双向通道压成一条**：上行 `window.pywebview.api.axon_handle(json)`，
  *    下行由宿主 `evaluate_js('window.__axonSignal(kind, json)')` 推回来。
  *
- * MVP 先声明 `supports_codec: false`：宿主侧还没实现压缩/解压，声明 true 会让
- * 前端发压缩块、宿主当 JSON 解析直接炸。
+ * 压缩已接通：Python 侧 `AxonBridge` 用 `AxonCodec` 解入站参数、压出站结果，
+ * 因此声明 `supports_codec`/`supports_codec_ret`。
  */
 export class PyWebviewTransport implements IAxonTransport {
   readonly name = "pywebview";
+
+  /**
+   * 宿主环境是数据，不是对象：能力/协议版本/压缩开关由这里声明，
+   * `AxonChannel` 统一物化（不再手搓 Qt 同形对象）。
+   */
+  readonly envData: HostEnvData = {
+    web_name: ((window as any).__axonWebName as string | undefined) ?? "main",
+    host: "pywebview",
+    protocol_version: 2,
+    caps: ((window as any).__axonCaps as string[] | undefined) ?? [],
+    supports_codec: true,
+    supports_codec_ret: true,
+  };
 
   private listeners = new Map<string, Set<(data: any) => void>>();
   private inbound: Array<(data: any) => void> = [];
@@ -29,21 +43,6 @@ export class PyWebviewTransport implements IAxonTransport {
 
   async connect(target: Record<string, any>): Promise<void> {
     this.install();
-    const hostCaps = ((window as any).__axonCaps as string[] | undefined) ?? [];
-    const webName = ((window as any).__axonWebName as string | undefined) ?? "main";
-    target.AxonEnv = {
-      web_name: webName,
-      supports_codec: false,
-      supports_codec_ret: false,
-      supports_protocol_version: 2,
-      caps: hostCaps.slice(),
-      codec(_enabled: boolean): void {
-        // 宿主没实现压缩；调用是无害的
-      },
-      ready(): Promise<void> {
-        return Promise.resolve();
-      },
-    };
     // AxonPYCall 是 Qt 通道对象（Python → JS 调用）。pywebview 暂时只做
     // JS → Python 方向，这里放一个空壳，让 AxonPYCallHandler.init() 能过；
     // 之后补 Python → JS 调用时，再把它接到 axon_handle 上的反向方法。

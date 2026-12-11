@@ -153,7 +153,8 @@
         py.send({ call_id: "c1" });
         setTimeout(() => resolve(null), 1000);
       });
-      const env = target.AxonEnv || {};
+      // 新接口：传输只声明 envData（数据），AxonEnv 由 AxonChannel 物化。
+      const env = py.envData || {};
       record(
         "transport/pywebview_roundtrip",
         !!got &&
@@ -161,7 +162,9 @@
           got[1] === "resolve" &&
           got[2] === 7 &&
           env.web_name === "main" &&
-          env.supports_codec === false,
+          env.supports_codec === true &&
+          env.supports_codec_ret === true &&
+          target.AxonEnv === undefined,
         `reply=${JSON.stringify(got)}, env=${JSON.stringify({ w: env.web_name, codec: env.supports_codec })}`,
       );
       delete window.pywebview;

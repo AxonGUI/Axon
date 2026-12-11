@@ -19,6 +19,9 @@ import traceback
 import uuid
 from typing import TYPE_CHECKING, Any, Callable
 
+from ..AxonCodec import decode as codec_decode
+from ..AxonCodec import encode as codec_encode
+
 if TYPE_CHECKING:
     from ..host import EventCallback
 
@@ -48,6 +51,7 @@ class AxonBridge:
         self._window: Any = None
         self._pending: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
+        self.stats: dict[str, bool] = {"in_compressed": False, "out_compressed": False}
 
     def attach_window(self, window: Any) -> None:
         """宿主把窗口交给 bridge：Python → JS 调用要用 `evaluate_js`。"""
@@ -60,7 +64,7 @@ class AxonBridge:
         except (TypeError, ValueError):
             return "{}"
         if isinstance(payload, dict):
-            call_id = payload.get("call_id")
+            call_id = str(payload.get("call_id") or "")
             state = payload.get("state", "resolve")
             data = payload.get("data")
         elif isinstance(payload, list) and len(payload) == 3:
@@ -142,7 +146,10 @@ class AxonBridge:
         call_id = request.get("call_id")
         try:
             value = self._dispatch(request)
-            payload: list[Any] = [call_id, "resolve", value]
+            encoded = codec_encode(value)
+            if encoded is not value:
+                self.stats["out_compressed"] = True
+            payload: list[Any] = [call_id, "resolve", encoded]
         except Exception as exc:  # noqa: BLE001 - 任何异常都要变成 reject 回包
             payload = [call_id, "reject", self._reject_payload(exc)]
         return json.dumps(payload, ensure_ascii=False)
@@ -156,6 +163,11 @@ class AxonBridge:
         kind = request.get("type")
         args = request.get("args") or []
         kwargs = request.get("kwargs") or {}
+        if args or kwargs:
+            if isinstance(args, dict) and "__axon_gz" in args:
+                self.stats["in_compressed"] = True
+            args = codec_decode(args)
+            kwargs = codec_decode(kwargs)
         if kind == "set":
             setattr(controller, prop, args[0] if args else None)
             return None
