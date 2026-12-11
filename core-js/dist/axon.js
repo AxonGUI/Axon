@@ -864,7 +864,7 @@ var J = {
 	}
 }, xe = class {
 	createStore(e) {
-		return new Y(e);
+		return new Y(e), null;
 	}
 	deleteStore(e) {
 		let t = Y.AxonStoreMap.get(e);
