@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import traceback
 import uuid
@@ -324,6 +325,9 @@ class PyWebviewHost:
     def __init__(self) -> None:
         self._windows: dict[str, Any] = {}
         self._bridges: dict[str, Any] = {}
+        # 最近一次打开的结果：pywebview 没有 loadFinished(bool)，
+        # 用「打开前探一次 URL」+「loaded 事件」两段拼出可诊断的结果。
+        self._last_load: dict[str, dict[str, object]] = {}
         self._controllers: dict[str, object] = {}
         self._listeners: dict[str, list[EventCallback]] = {}
         self._started = False
@@ -354,6 +358,11 @@ class PyWebviewHost:
         )
         bridge.attach_window(window)
         self._windows[name] = window
+        reachable = self._probe(url)
+        self._last_load[name] = {"ok": None if reachable else False, "url": url}
+        loaded = getattr(getattr(window, "events", None), "loaded", None)
+        if loaded is not None:
+            loaded += lambda: self._on_loaded(name)
         self._bridges[name] = bridge
         from ..AxonGUI import AxonGUI  # 局部导入：避免循环依赖
 
@@ -366,6 +375,57 @@ class PyWebviewHost:
                 name, "windowClosed", {"web_name": name}
             )
         return window
+
+    def _on_loaded(self, name: str) -> None:
+        """页面加载事件：预检失败就别把 ok 洗成 True（加载的是错误页）。"""
+        state = self._last_load.get(name)
+        if state is None:
+            return
+        if state.get("ok") is False:
+            payload = json.dumps(
+                {"name": "loadFailed", "data": {"webName": name, "url": state.get("url")}},
+                ensure_ascii=False,
+            )
+            try:
+                self._push(name, "event", payload)
+            except Exception:  # noqa: BLE001 - 窗口可能正在销毁
+                pass
+            for cb in list(self._listeners.get("loadFailed", [])):
+                try:
+                    cb({"webName": name, "url": state.get("url")})
+                except Exception:  # noqa: BLE001
+                    pass
+            return
+        state["ok"] = True
+
+    def last_load(self, name: str) -> dict[str, object]:
+        """最近一次打开的结果：``ok`` 为 True/False/None（None = 预检通过但还没收到 loaded）。"""
+        return dict(self._last_load.get(name, {"ok": None, "url": ""}))
+
+    @staticmethod
+    def _probe(url: str) -> bool:
+        """打开前探一次：file 看存在，http(s) 看能不能连上；其余（data:/about:）直接放过。
+
+        这不是导航结果，只能挡住「服务没起 / 路径写错」这类最常见的失败；
+        真正的导航失败 pywebview 没有事件可收，``loaded`` 里只能看到错误页。
+        """
+        if url.startswith("file://"):
+            from urllib.parse import unquote, urlparse
+
+            path = unquote(urlparse(url).path)
+            return os.path.exists(path)
+        if url.startswith(("http://", "https://")):
+            import urllib.request
+
+            try:
+                req = urllib.request.Request(url, method="GET")
+                with urllib.request.urlopen(req, timeout=1.0):
+                    return True
+            except urllib.error.HTTPError:
+                return True  # 401/403/404 说明服务活着，错误页由页面自己处理
+            except Exception:  # noqa: BLE001
+                return False
+        return True
 
     def _safe_broadcast(
         self, exclude: str, name: str, data: dict[str, Any]
@@ -418,6 +478,12 @@ class PyWebviewHost:
             window.toggle_fullscreen()
         elif op == "close":
             window.destroy()
+        else:
+            from ..AxonError import AxonCapabilityError
+
+            raise AxonCapabilityError(
+                f"pywebview 不支持 window_control(op={op})；caps 里只有 5 种操作"
+            )
 
     def window_state(self, name: str) -> dict[str, Any]:
         window = self._windows.get(name)

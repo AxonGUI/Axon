@@ -165,7 +165,12 @@ def main() -> int:
         finally:
             window.destroy()
 
-    gui = "edgechromium" if sys.platform == "win32" else "gtk"
+    if sys.platform == "win32":
+        gui = "edgechromium"
+    elif sys.platform == "darwin":
+        gui = "cocoa"
+    else:
+        gui = "gtk"
     webview.start(driver, gui=gui)
     server.shutdown()
 

@@ -66,6 +66,33 @@ def caps_and_frameless() -> None:
     assert screens and screens[0]["width"] == 1920, screens
 
 
+def probe_and_last_load(tmp: str = "") -> None:
+    from axon.hosts.pywebview import PyWebviewHost
+
+    host = PyWebviewHost()
+    assert host._probe("data:text/html,hi") is True
+    assert host._probe("file:///definitely/not/here.html") is False
+    assert host._probe("http://127.0.0.1:1/nope") is False
+    assert host.last_load("main")["ok"] is None
+
+
+def unsupported_window_control_raises() -> None:
+    from axon.hosts.pywebview import PyWebviewHost
+    from axon.AxonError import AxonCapabilityError
+
+    class _Win:
+        pass
+
+    host = PyWebviewHost()
+    host._windows["main"] = _Win()
+    try:
+        host.window_control("main", "activate")
+    except AxonCapabilityError as exc:
+        assert "window_control(op=activate)" in str(exc), exc
+    else:  # pragma: no cover
+        raise AssertionError("unsupported op 应该抛 AxonCapabilityError")
+
+
 def make() -> tuple[AxonBridge, list[tuple[str, str, str]]]:
     pushes: list[tuple[str, str, str]] = []
     bridge = AxonBridge(
@@ -348,6 +375,8 @@ CHECKS = [
     ("multi_window_registry", multi_window_registry),
     ("cross_window_call_and_broadcast", cross_window_call_and_broadcast),
     ("env_reports_caps", env_reports_caps),
+    ("probe_and_last_load", probe_and_last_load),
+    ("unsupported_window_control_raises", unsupported_window_control_raises),
     ("kernel_call_routes_to_window", kernel_call_routes_to_window),
 ]
 
