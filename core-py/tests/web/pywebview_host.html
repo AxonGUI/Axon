@@ -39,6 +39,10 @@
           }
           const big = await AxonLib.Axon.Echo.echo("x".repeat(1000000));
           const t = AxonLib.getTransport();
+          window.__lastEvent = null;
+          t.onSignal("event", (event) => {
+            window.__lastEvent = event;
+          });
           window.__axonSmokeResult = {
             connected: status.connected,
             add,
@@ -55,6 +59,21 @@
         }
         return true;
       }
+
+      // 跨窗口：driver 置 window.__crossRequest 后，这里发起一次 AxonCross 调用。
+      window.__crossResult = null;
+      setInterval(() => {
+        if (!window.__crossRequest || window.__crossResult) return;
+        (async () => {
+          try {
+            const names = await AxonLib.AxonCross.windows();
+            const value = await AxonLib.AxonCross.web("second").Echo.add(2, 3);
+            window.__crossResult = { names, value };
+          } catch (error) {
+            window.__crossResult = { error: String((error && error.message) || error) };
+          }
+        })();
+      }, 100);
 
       window.addEventListener("pywebviewready", init);
       const timer = setInterval(() => {

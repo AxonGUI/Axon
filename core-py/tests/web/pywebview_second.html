@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>axon second</title></head>
+<body>
+<script>window.__axonWebName = "second";</script>
+<script src="axon.bundle.js"></script>
+<script>
+  window.__axonSecondReady = false;
+  function boot() {
+    const api = window.pywebview && window.pywebview.api;
+    if (!api || typeof api.axon_handle !== "function") return false;
+    AxonLib.setTransport(new AxonLib.PyWebviewTransport({ webName: "second" }));
+    AxonLib.AxonInit().then((s) => { window.__axonSecondReady = s.connected; });
+    return true;
+  }
+  window.addEventListener("pywebviewready", boot);
+  const t = setInterval(() => { if (boot()) clearInterval(t); }, 50);
+</script>
+</body></html>

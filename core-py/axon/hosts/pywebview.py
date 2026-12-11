@@ -52,6 +52,8 @@ class AxonBridge:
         self._web_name = web_name
         self._window: Any = None
         self._pending: dict[str, dict[str, Any]] = {}
+        # 跨窗口：同一宿主里的其他 bridge（AxonCross 的 call/broadcast/emit 落到这里）
+        self.peers: dict[str, AxonBridge] = {}
         self._lock = threading.Lock()
         self.stats: dict[str, bool] = {"in_compressed": False, "out_compressed": False}
 
@@ -164,6 +166,42 @@ class AxonBridge:
             action = payload[0].get("action") if isinstance(payload, list) and payload else None
             if action == "windows":
                 return list(self._windows_provider())
+            if action == "call":
+                target_web = str(payload[0].get("web_name") or self._web_name)
+                peer = self.peers.get(target_web) or self
+                return peer.dispatch_cross(payload[0])
+            if action == "broadcast":
+                exclude = str(payload[0].get("exclude") or "")
+                results = []
+                for web, peer in self.peers.items():
+                    if web == exclude:
+                        continue
+                    try:
+                        results.append(
+                            {
+                                "webName": web,
+                                "ok": True,
+                                "value": peer.dispatch_cross(payload[0]),
+                            }
+                        )
+                    except Exception as exc:  # noqa: BLE001 - 单窗口失败不影响其他窗口
+                        results.append(
+                            {"webName": web, "ok": False, "error": str(exc)}
+                        )
+                return results
+            if action == "emit":
+                count = 0
+                for peer in self.peers.values():
+                    peer._dispatch(
+                        {
+                            "controller_id": "AxonEvent",
+                            "prop": "dispatchEvent",
+                            "type": "call",
+                            "args": [payload[0].get("type"), *(payload[0].get("args") or [])],
+                        }
+                    )
+                    count += 1
+                return {"count": count}
             raise LookupError(f"AxonCross 的 {action} 还没有在 pywebview 宿主实现")
         controller = self._controllers.get(name)
         if controller is None:
@@ -184,6 +222,18 @@ class AxonBridge:
             return getattr(controller, prop)
         method = getattr(controller, prop)
         return method(*args, **kwargs)
+
+    def dispatch_cross(self, payload: dict[str, Any]) -> Any:
+        """AxonCross 的 call：在目标窗口的 bridge 上执行同一条请求。"""
+        return self._dispatch(
+            {
+                "controller_id": payload.get("controller_id"),
+                "prop": payload.get("func"),
+                "type": "call",
+                "args": payload.get("args") or [],
+                "kwargs": payload.get("kwargs") or {},
+            }
+        )
 
     @staticmethod
     def _contains_gz(value: Any) -> bool:
@@ -209,6 +259,7 @@ class PyWebviewHost:
 
     def __init__(self) -> None:
         self._windows: dict[str, Any] = {}
+        self._bridges: dict[str, Any] = {}
         self._controllers: dict[str, object] = {}
         self._listeners: dict[str, list[EventCallback]] = {}
         self._started = False
@@ -222,15 +273,37 @@ class PyWebviewHost:
     def open_window(self, name: str, url: str, options: Any = None) -> Any:
         import webview  # pyright: ignore[reportMissingImports]  # 可选依赖，延迟导入
 
-        window = webview.create_window(
-            title=name,
-            url=url,
-            js_api=AxonBridge(
-                self._controllers, self._push, name, lambda: list(self._windows)
-            ),
+        bridge = AxonBridge(
+            self._controllers, self._push, name, lambda: list(self._windows)
         )
+        window = webview.create_window(title=name, url=url, js_api=bridge)
+        bridge.attach_window(window)
         self._windows[name] = window
+        self._bridges[name] = bridge
+        for peer in self._bridges.values():
+            peer.peers = {k: b for k, b in self._bridges.items() if k != peer._web_name}
+        closed = getattr(getattr(window, "events", None), "closed", None)
+        if closed is not None:
+            closed += lambda: self._safe_broadcast(
+                name, "windowClosed", {"web_name": name}
+            )
         return window
+
+    def _safe_broadcast(
+        self, exclude: str, name: str, data: dict[str, Any]
+    ) -> None:
+        """关窗回调里推事件：窗口正在销毁，任何异常都不能冒泡。"""
+        try:
+            payload = json.dumps({"name": name, "data": data}, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return
+        for web_name in list(self._windows):
+            if web_name == exclude:
+                continue
+            try:
+                self._push(web_name, "event", payload)
+            except Exception:  # noqa: BLE001 - 目标窗口可能已关闭
+                continue
 
     def close_window(self, name: str) -> None:
         window = self._windows.pop(name, None)
@@ -294,6 +367,9 @@ class PyWebviewHost:
         if window is None:
             return
         # 参数必须是「JS 字符串字面量」：json.dumps 两次
-        window.evaluate_js(
-            f"window.__axonSignal({json.dumps(kind)}, {json.dumps(payload)})"
-        )
+        try:
+            window.evaluate_js(
+                f"window.__axonSignal({json.dumps(kind)}, {json.dumps(payload)})"
+            )
+        except Exception:  # noqa: BLE001 - 窗口正在关闭时 evaluate_js 会抛
+            return

@@ -87,24 +87,16 @@ def main() -> int:
         print(f"SKIP: 无法导入 pywebview（{exc}）")
         return 1
 
-    from axon.hosts.pywebview import AxonBridge
+    from axon.hosts.pywebview import PyWebviewHost
 
     if not FROZEN:
         build_bundle()
     server, port = serve(WEB_DIR)
     url = f"http://127.0.0.1:{port}/pywebview_host.html"
-    held: dict[str, object] = {}
-
-    def push(web_name: str, kind: str, payload: str) -> None:
-        win = held["window"]
-        win.evaluate_js(  # type: ignore[union-attr]
-            f"window.__axonSignal({json.dumps(kind)}, {json.dumps(payload)})"
-        )
-
-    bridge = AxonBridge({"Echo": Echo()}, push, "main")
-    window = webview.create_window("axon smoke", url, js_api=bridge)
-    bridge.attach_window(window)
-    held["window"] = window
+    host = PyWebviewHost()
+    host.register_controller(Echo())
+    window = host.open_window("main", url)
+    bridge = host._bridges["main"]
     outcome: dict[str, object] = {}
 
     def driver() -> None:
@@ -121,6 +113,31 @@ def main() -> int:
             if result and not result.get("error"):
                 # Python → JS：调页面里注册的 JsEcho.add(40, 2)
                 outcome["js"] = bridge.call_js("JsEcho", "add", [40, 2])
+                # 跨窗口：第二个窗口必须在 start() 之后建（pywebview 的 main
+                # window 就绪判定只看 start 时已有的窗口）。
+                second = host.open_window(
+                    "second", f"http://127.0.0.1:{port}/pywebview_second.html"
+                )
+                deadline = time.time() + 30
+                while time.time() < deadline:
+                    if second.evaluate_js("window.__axonSecondReady === true"):
+                        break
+                    time.sleep(0.2)
+                window.evaluate_js("window.__crossRequest = true")
+                while time.time() < deadline:
+                    cross = window.evaluate_js("window.__crossResult || null")
+                    if cross:
+                        outcome["cross"] = cross
+                        break
+                    time.sleep(0.2)
+                # 关掉 second，main 应该收到 windowClosed 事件
+                second.destroy()
+                while time.time() < deadline:
+                    event = window.evaluate_js("window.__lastEvent || null")
+                    if event:
+                        outcome["event"] = event
+                        break
+                    time.sleep(0.2)
         except Exception as exc:  # noqa: BLE001
             outcome["error"] = str(exc)
         finally:
@@ -151,6 +168,21 @@ def main() -> int:
         ("big", result.get("bigLen") == 1_000_000, result.get("bigLen")),
         ("codec_in", bridge.stats["in_compressed"] is True, bridge.stats["in_compressed"]),
         ("codec_out", bridge.stats["out_compressed"] is True, bridge.stats["out_compressed"]),
+        (
+            "cross_windows",
+            sorted(((outcome.get("cross") or {}).get("names")) or []) == ["main", "second"],
+            outcome.get("cross"),
+        ),
+        (
+            "cross_call",
+            ((outcome.get("cross") or {}).get("value")) == 5,
+            outcome.get("cross"),
+        ),
+        (
+            "window_closed_event",
+            ((outcome.get("event") or {}).get("name")) == "windowClosed",
+            outcome.get("event"),
+        ),
     ]
     passed = sum(1 for _, ok, _ in checks if ok)
     failed = len(checks) - passed
