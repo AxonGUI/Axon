@@ -2,6 +2,7 @@ import type { IAxonTransport } from "./AxonTransport.ts";
 import { QWebChannelTransport } from "./QWebChannelTransport.ts";
 import { WebName } from "./types";
 import { setHostCaps } from "./AxonCaps.ts";
+import { createHostEnv } from "./AxonHostEnv.ts";
 
 export interface IAxonChannels {
   AxonEnv: {
@@ -62,6 +63,9 @@ export function initChannels(): Promise<IAxonChannelStatus> {
     }
     try {
       await transport.connect(AxonChannels as Record<string, any>);
+      if (transport.envData) {
+        (AxonChannels as any).AxonEnv = createHostEnv(transport.envData);
+      }
       // 宿主能力：老后端没有 caps 属性（读到 undefined），缓存成空数组。
       setHostCaps((AxonChannels as any).AxonEnv?.caps);
       AxonChannelStatus = {

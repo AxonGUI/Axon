@@ -8,11 +8,20 @@
  * 在没有第二个实现之前先发明抽象，多半会在接 pywebview/Tauri 时推翻重写。
  * 等 Step 2 真正接入 Promise 型传输时，再把调用与信号通道收进本接口。
  */
+import type { HostEnvData } from "./AxonHostEnv.ts";
+
 export type SignalKind = "reply" | "replyBatch" | "event" | "pycall";
 
 export interface IAxonTransport {
   /** 传输名，用于状态与排错。 */
   readonly name: string;
+
+  /**
+   * 宿主环境（能力/协议版本/压缩开关）。传输只声明数据，
+   * 由 `AxonChannel` 物化成 `AxonChannels.AxonEnv`（Qt 侧由 QWebChannel 注入真实 QObject，
+   * 不提供本字段）。
+   */
+  readonly envData?: HostEnvData;
 
   /** 当前页面里是否存在宿主注入的传输对象（普通浏览器里没有）。 */
   available(): boolean;
