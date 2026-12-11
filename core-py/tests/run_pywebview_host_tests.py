@@ -152,6 +152,33 @@ def py2js_roundtrip() -> None:
     assert bridge.call_js("JsEcho", "add", [40, 2]) == 42
 
 
+def multi_window_registry() -> None:
+    """第二个窗口也登记到宿主：`open_window` 不该只认构造时那一个。"""
+    import sys
+    import types
+
+    from axon.hosts.pywebview import PyWebviewHost
+
+    fake = types.ModuleType("webview")
+    fake.create_window = lambda **kw: types.SimpleNamespace(
+        destroy=lambda: None, title=kw.get("title")
+    )  # type: ignore[attr-defined]
+    saved = sys.modules.get("webview")
+    sys.modules["webview"] = fake
+    try:
+        host = PyWebviewHost()
+        host.open_window("main", "http://127.0.0.1/")
+        host.open_window("second", "http://127.0.0.1/2")
+        assert host.windows() == ["main", "second"], host.windows()
+        host.close_window("second")
+        assert host.windows() == ["main"], host.windows()
+    finally:
+        if saved is None:
+            del sys.modules["webview"]
+        else:
+            sys.modules["webview"] = saved
+
+
 CHECKS = [
     ("call_roundtrip", call_roundtrip),
     ("get_and_set", get_and_set),
@@ -159,6 +186,7 @@ CHECKS = [
     ("error_travels_as_reject", error_travels_as_reject),
     ("axon_handle_pushes_reply", axon_handle_pushes_reply),
     ("py2js_roundtrip", py2js_roundtrip),
+    ("multi_window_registry", multi_window_registry),
 ]
 
 
