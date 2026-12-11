@@ -179,6 +179,75 @@ def multi_window_registry() -> None:
             sys.modules["webview"] = saved
 
 
+def cross_window_call_and_broadcast() -> None:
+    """AxonCross 的 call/broadcast/emit 落到宿主里另一个 bridge。"""
+    import sys
+    import types
+
+    from axon.hosts.pywebview import PyWebviewHost
+
+    fake = types.ModuleType("webview")
+    fake.create_window = lambda **kw: types.SimpleNamespace(
+        destroy=lambda: None, title=kw.get("title")
+    )  # type: ignore[attr-defined]
+    saved = sys.modules.get("webview")
+    sys.modules["webview"] = fake
+    try:
+        host = PyWebviewHost()
+        host.register_controller(Echo())
+        host.open_window("main", "http://127.0.0.1/")
+        host.open_window("second", "http://127.0.0.1/2")
+        main_bridge = host._bridges["main"]
+
+        reply = json.loads(
+            main_bridge.handle_request(
+                {
+                    "call_id": "x",
+                    "controller_id": "AxonCrossCallHandler",
+                    "prop": "onCall",
+                    "type": "call",
+                    "args": [
+                        {
+                            "action": "call",
+                            "web_name": "second",
+                            "controller_id": "Echo",
+                            "func": "add",
+                            "args": [2, 3],
+                        }
+                    ],
+                }
+            )
+        )
+        assert reply == ["x", "resolve", 5], reply
+
+        results = json.loads(
+            main_bridge.handle_request(
+                {
+                    "call_id": "b",
+                    "controller_id": "AxonCrossCallHandler",
+                    "prop": "onCall",
+                    "type": "call",
+                    "args": [
+                        {
+                            "action": "broadcast",
+                            "controller_id": "Echo",
+                            "func": "add",
+                            "args": [1, 1],
+                            "exclude": "main",
+                        }
+                    ],
+                }
+            )
+        )
+        assert results[1] == "resolve", results
+        assert results[2] == [{"webName": "second", "ok": True, "value": 2}], results
+    finally:
+        if saved is None:
+            del sys.modules["webview"]
+        else:
+            sys.modules["webview"] = saved
+
+
 CHECKS = [
     ("call_roundtrip", call_roundtrip),
     ("get_and_set", get_and_set),
@@ -187,6 +256,7 @@ CHECKS = [
     ("axon_handle_pushes_reply", axon_handle_pushes_reply),
     ("py2js_roundtrip", py2js_roundtrip),
     ("multi_window_registry", multi_window_registry),
+    ("cross_window_call_and_broadcast", cross_window_call_and_broadcast),
 ]
 
 

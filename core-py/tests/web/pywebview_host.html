@@ -56,6 +56,21 @@
         return true;
       }
 
+      // 跨窗口：driver 置 window.__crossRequest 后，这里发起一次 AxonCross 调用。
+      window.__crossResult = null;
+      setInterval(() => {
+        if (!window.__crossRequest || window.__crossResult) return;
+        (async () => {
+          try {
+            const names = await AxonLib.AxonCross.windows();
+            const value = await AxonLib.AxonCross.web("second").Echo.add(2, 3);
+            window.__crossResult = { names, value };
+          } catch (error) {
+            window.__crossResult = { error: String((error && error.message) || error) };
+          }
+        })();
+      }, 100);
+
       window.addEventListener("pywebviewready", init);
       const timer = setInterval(() => {
         if (init() || window.__axonSmokeResult) clearInterval(timer);
