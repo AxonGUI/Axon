@@ -415,6 +415,7 @@ class PyWebviewHost:
             path = unquote(urlparse(url).path)
             return os.path.exists(path)
         if url.startswith(("http://", "https://")):
+            import urllib.error
             import urllib.request
 
             try:
