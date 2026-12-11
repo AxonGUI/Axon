@@ -3,6 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    # 发版 tag 也要跑：`changes` 里的 full 判定本来就认 tag push，
+    # 但触发器不认的话那条分支永远走不到（v6.0.0 就漏了双架构/全量）。
+    tags: ["v*"]
     paths-ignore:
       - "**/*.md"
   pull_request:
