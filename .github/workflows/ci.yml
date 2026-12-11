@@ -250,6 +250,31 @@ jobs:
       - name: 跑打包好的 exe（真实 WebView2 窗口）
         run: dist/axon-pw-smoke.exe
 
+
+  macos-pywebview:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.hosts == 'true'
+    name: pywebview 宿主（macOS WKWebView 冒烟）
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: 依赖（pywebview + 前端打包）
+        run: |
+          python -m pip install -q -e core-py
+          python -m pip install -q pywebview
+      - name: 前端 bundle
+        working-directory: core-js
+        run: npm ci
+      - name: 真实窗口冒烟（WKWebView，无 xvfb）
+        working-directory: core-py
+        run: python tests/run_pywebview_smoke.py
+
   rust-sdk:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.sdk == 'true'
