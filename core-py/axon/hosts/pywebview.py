@@ -281,7 +281,18 @@ class PyWebviewHost:
         self._bridges[name] = bridge
         for peer in self._bridges.values():
             peer.peers = {k: b for k, b in self._bridges.items() if k != peer._web_name}
+        closed = getattr(getattr(window, "events", None), "closed", None)
+        if closed is not None:
+            closed += lambda: self._broadcast_event(
+                "windowClosed", {"web_name": name}
+            )
         return window
+
+    def _broadcast_event(self, name: str, data: dict[str, Any]) -> None:
+        """把宿主事件推给所有还活着的窗口（`__axonSignal("event", …)`）。"""
+        payload = json.dumps({"name": name, "data": data}, ensure_ascii=False)
+        for web_name in list(self._windows):
+            self._push(web_name, "event", payload)
 
     def close_window(self, name: str) -> None:
         window = self._windows.pop(name, None)

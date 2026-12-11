@@ -39,6 +39,10 @@
           }
           const big = await AxonLib.Axon.Echo.echo("x".repeat(1000000));
           const t = AxonLib.getTransport();
+          window.__lastEvent = null;
+          t.onSignal("event", (event) => {
+            window.__lastEvent = event;
+          });
           window.__axonSmokeResult = {
             connected: status.connected,
             add,

@@ -127,6 +127,14 @@ def main() -> int:
                         outcome["cross"] = cross
                         break
                     time.sleep(0.2)
+                # 关掉 second，main 应该收到 windowClosed 事件
+                second.destroy()
+                while time.time() < deadline:
+                    event = window.evaluate_js("window.__lastEvent || null")
+                    if event:
+                        outcome["event"] = event
+                        break
+                    time.sleep(0.2)
         except Exception as exc:  # noqa: BLE001
             outcome["error"] = str(exc)
         finally:
@@ -166,6 +174,11 @@ def main() -> int:
             "cross_call",
             ((outcome.get("cross") or {}).get("value")) == 5,
             outcome.get("cross"),
+        ),
+        (
+            "window_closed_event",
+            ((outcome.get("event") or {}).get("name")) == "windowClosed",
+            outcome.get("event"),
         ),
     ]
     passed = sum(1 for _, ok, _ in checks if ok)
