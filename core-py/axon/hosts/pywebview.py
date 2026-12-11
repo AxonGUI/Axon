@@ -164,7 +164,7 @@ class AxonBridge:
         args = request.get("args") or []
         kwargs = request.get("kwargs") or {}
         if args or kwargs:
-            if isinstance(args, dict) and "__axon_gz" in args:
+            if self._contains_gz(args) or self._contains_gz(kwargs):
                 self.stats["in_compressed"] = True
             args = codec_decode(args)
             kwargs = codec_decode(kwargs)
@@ -175,6 +175,17 @@ class AxonBridge:
             return getattr(controller, prop)
         method = getattr(controller, prop)
         return method(*args, **kwargs)
+
+    @staticmethod
+    def _contains_gz(value: Any) -> bool:
+        """入站参数里是否真的带了压缩块（数组元素也会被逐项压缩）。"""
+        if isinstance(value, dict):
+            if "__axon_gz" in value:
+                return True
+            return any(AxonBridge._contains_gz(item) for item in value.values())
+        if isinstance(value, list):
+            return any(AxonBridge._contains_gz(item) for item in value)
+        return False
 
     @staticmethod
     def _reject_payload(exc: BaseException) -> str:

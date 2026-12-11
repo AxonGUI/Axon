@@ -1,7 +1,7 @@
 {
   "name": "axon-gui",
   "version": "1.5.14",
-  "libHash": "a8f418051e6524e624daf45cbc19fa0a711154e2d46f981f8db1fd5af46fc1e0",
+  "libHash": "90b96aa3663d0acf9374026d4c27857aec32c3aa4c07d75d9d8aa6e2c2073449",
   "files": [
     "lib/Axon.ts",
     "lib/AxonCaps.ts",
@@ -11,6 +11,7 @@
     "lib/AxonError.ts",
     "lib/AxonEvent.ts",
     "lib/AxonEventQt.ts",
+    "lib/AxonHostEnv.ts",
     "lib/AxonJSCall.ts",
     "lib/AxonPYCallHandler.ts",
     "lib/AxonStore.ts",
