@@ -82,6 +82,11 @@ class AxonBridge:
             entry["state"] = state
             entry["data"] = data
             entry["event"].set()
+            return "{}"
+        # 不是 bridge 发的（内核 AxonCall / store 推给前端）：交给 callFutures。
+        from ..AxonPYCall import AxonPYCall  # 局部导入：避免循环依赖
+
+        AxonPYCall.returnReceiver(None, {"call_id": call_id, "state": state, "data": data})  # type: ignore[arg-type]
         return "{}"
 
     def call_js(
@@ -252,6 +257,51 @@ class AxonBridge:
         return f"{type(exc).__name__}: {exc}\n{tb}"
 
 
+class _PywebviewChannel:
+    """`web.get_channel(...)` 的最小实现：`onCallSignal.emit(data)` → 桥的 `__axonInbound`。"""
+
+    def __init__(self, emit: Callable[[dict[str, Any]], None]) -> None:
+        self.onCallSignal = self
+        self.hasControllerSignal = self
+        self._emit = emit
+
+    def emit(self, data: dict[str, Any]) -> None:
+        self._emit(data)
+
+
+class PywebviewWeb:
+    """内核眼里的「一个窗口」：只实现 AxonGUI 用到的三个成员。
+
+    `AxonCall.call(web_name, …)` / store 同步 / Python → JS 都走 `get_channel`
+    与 `call_js`，因此不需要把 pywebview 窗口伪造成 QWebEngineView。
+    """
+
+    def __init__(self, bridge: AxonBridge) -> None:
+        self._bridge = bridge
+        self._js_codec = False
+        self._channels: dict[str, Any] = {
+            "AxonPYCall": _PywebviewChannel(self._send_call)
+        }
+
+    def get_channel(self, name: str) -> Any:
+        return self._channels.get(name)
+
+    def _send_call(self, data: dict[str, Any]) -> None:
+        payload = dict(data)
+        payload.setdefault("kwargs", {})
+        script = "window.__axonInbound(" + json.dumps(json.dumps(payload)) + ")"
+        window = self._bridge._window
+        if window is None:
+            return
+        try:
+            window.evaluate_js(script)
+        except Exception:  # noqa: BLE001 - 窗口已关
+            return
+
+    def call_js(self, *args: Any, **kwargs: Any) -> Any:
+        return self._bridge.call_js(*args, **kwargs)
+
+
 class PyWebviewHost:
     """`AxonHost` 的 pywebview 实现（MVP：开窗 + 调用分派）。"""
 
@@ -280,6 +330,9 @@ class PyWebviewHost:
         bridge.attach_window(window)
         self._windows[name] = window
         self._bridges[name] = bridge
+        from ..AxonGUI import AxonGUI  # 局部导入：避免循环依赖
+
+        AxonGUI.instance_dict[name] = PywebviewWeb(bridge)  # type: ignore[assignment]
         for peer in self._bridges.values():
             peer.peers = {k: b for k, b in self._bridges.items() if k != peer._web_name}
         closed = getattr(getattr(window, "events", None), "closed", None)
