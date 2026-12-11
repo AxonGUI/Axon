@@ -1023,7 +1023,7 @@ q.register("AxonEvent", $);
 // lib/PyWebviewTransport.ts
 var Te = class {
 	name = "pywebview";
-	envData = {
+	env = {
 		web_name: window.__axonWebName ?? "main",
 		host: "pywebview",
 		protocol_version: 2,
@@ -1031,6 +1031,9 @@ var Te = class {
 		supports_codec: !0,
 		supports_codec_ret: !0
 	};
+	get envData() {
+		return this.env;
+	}
 	listeners = /* @__PURE__ */ new Map();
 	inbound = [];
 	installed = !1;
@@ -1041,16 +1044,24 @@ var Te = class {
 	}
 	async connect(e) {
 		this.install();
-		let t = {
+		let t = window.pywebview?.api;
+		if (t && typeof t.axon_env == "function") try {
+			let e = await t.axon_env();
+			e && typeof e == "object" && (this.env = {
+				...this.env,
+				...e
+			});
+		} catch {}
+		let n = {
 			connect() {},
 			disconnect() {}
 		};
 		e.AxonJSCallHandler = {
-			returnReceiverSignal: t,
-			returnReceiverBatchSignal: t
+			returnReceiverSignal: n,
+			returnReceiverBatchSignal: n
 		}, e.AxonPYCall = {
-			onCallSignal: t,
-			hasControllerSignal: t,
+			onCallSignal: n,
+			hasControllerSignal: n,
 			returnReceiver(e) {
 				let t = window.pywebview?.api;
 				t && typeof t.axon_return == "function" && Promise.resolve(t.axon_return(JSON.stringify(e))).catch(() => {});

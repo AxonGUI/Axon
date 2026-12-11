@@ -22,7 +22,7 @@ export class PyWebviewTransport implements IAxonTransport {
    * 宿主环境是数据，不是对象：能力/协议版本/压缩开关由这里声明，
    * `AxonChannel` 统一物化（不再手搓 Qt 同形对象）。
    */
-  readonly envData: HostEnvData = {
+  private env: HostEnvData = {
     web_name: ((window as any).__axonWebName as string | undefined) ?? "main",
     host: "pywebview",
     protocol_version: 2,
@@ -30,6 +30,10 @@ export class PyWebviewTransport implements IAxonTransport {
     supports_codec: true,
     supports_codec_ret: true,
   };
+
+  get envData(): HostEnvData {
+    return this.env;
+  }
 
   private listeners = new Map<string, Set<(data: any) => void>>();
   private inbound: Array<(data: any) => void> = [];
@@ -43,6 +47,16 @@ export class PyWebviewTransport implements IAxonTransport {
 
   async connect(target: Record<string, any>): Promise<void> {
     this.install();
+    // 宿主环境（caps / 协议版本）只能从后端问；失败就退回上面的静态默认值。
+    const api = (window as any).pywebview?.api;
+    if (api && typeof api.axon_env === "function") {
+      try {
+        const env = await api.axon_env();
+        if (env && typeof env === "object") this.env = { ...this.env, ...env };
+      } catch {
+        /* 保持默认值 */
+      }
+    }
     // AxonPYCall 是 Qt 通道对象（Python → JS 调用）。pywebview 暂时只做
     // JS → Python 方向，这里放一个空壳，让 AxonPYCallHandler.init() 能过；
     // 之后补 Python → JS 调用时，再把它接到 axon_handle 上的反向方法。

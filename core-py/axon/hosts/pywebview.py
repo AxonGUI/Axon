@@ -46,11 +46,13 @@ class AxonBridge:
         push: Callable[[str, str, str], None],
         web_name: str,
         windows_provider: Callable[[], list[str]] | None = None,
+        caps: frozenset[str] = frozenset(),
     ) -> None:
         self._controllers = controllers
         self._windows_provider: Callable[[], list[str]] = windows_provider or (lambda: [web_name])
         self._push = push
         self._web_name = web_name
+        self._caps = caps
         self._window: Any = None
         self._pending: dict[str, dict[str, Any]] = {}
         # 跨窗口：同一宿主里的其他 bridge（AxonCross 的 call/broadcast/emit 落到这里）
@@ -61,6 +63,17 @@ class AxonBridge:
     def attach_window(self, window: Any) -> None:
         """宿主把窗口交给 bridge：Python → JS 调用要用 `evaluate_js`。"""
         self._window = window
+
+    def axon_env(self) -> dict[str, Any]:
+        """前端在 connect 阶段问一次宿主环境（caps 只能从后端拿）。"""
+        return {
+            "web_name": self._web_name,
+            "host": "pywebview",
+            "protocol_version": 2,
+            "caps": sorted(self._caps),
+            "supports_codec": True,
+            "supports_codec_ret": True,
+        }
 
     def axon_return(self, raw: str) -> str:
         """JS 侧 `PyWebviewTransport` 的回程：`window.pywebview.api.axon_return(json)`。"""
@@ -325,7 +338,11 @@ class PyWebviewHost:
         import webview  # pyright: ignore[reportMissingImports]  # 可选依赖，延迟导入
 
         bridge = AxonBridge(
-            self._controllers, self._push, name, lambda: list(self._windows)
+            self._controllers,
+            self._push,
+            name,
+            lambda: list(self._windows),
+            caps=self.caps(),
         )
         opts = options if isinstance(options, dict) else {}
         window = webview.create_window(
@@ -429,7 +446,10 @@ class PyWebviewHost:
         screens = getattr(webview, "screens", None)
         if not callable(screens):
             return []
+        from typing import cast
+
         try:
+            items = cast(list[Any], screens() or [])
             return [
                 {
                     "x": int(getattr(s, "x", 0)),
@@ -438,7 +458,7 @@ class PyWebviewHost:
                     "height": int(getattr(s, "height", 0)),
                     "scale": float(getattr(s, "scale", 1.0)),
                 }
-                for s in screens() or []
+                for s in items
             ]
         except Exception:  # noqa: BLE001
             return []

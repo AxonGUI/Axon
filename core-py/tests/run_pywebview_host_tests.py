@@ -25,6 +25,14 @@ class Echo:
         raise ValueError("boom")
 
 
+def env_reports_caps() -> None:
+    bridge, _ = make()
+    bridge._caps = frozenset({"window.frameless"})
+    env = bridge.axon_env()
+    assert env["caps"] == ["window.frameless"], env
+    assert env["host"] == "pywebview", env
+
+
 def caps_and_frameless() -> None:
     import sys
     import types
@@ -339,6 +347,7 @@ CHECKS = [
     ("py2js_roundtrip", py2js_roundtrip),
     ("multi_window_registry", multi_window_registry),
     ("cross_window_call_and_broadcast", cross_window_call_and_broadcast),
+    ("env_reports_caps", env_reports_caps),
     ("kernel_call_routes_to_window", kernel_call_routes_to_window),
 ]
 
