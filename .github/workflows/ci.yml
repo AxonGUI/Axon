@@ -22,6 +22,9 @@ jobs:
     outputs:
       code: ${{ steps.scope.outputs.code }}
       hosts: ${{ steps.scope.outputs.hosts }}
+      sdk: ${{ steps.scope.outputs.sdk }}
+      perf: ${{ steps.scope.outputs.perf }}
+      full: ${{ steps.scope.outputs.full }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,9 +51,41 @@ jobs:
           else
             echo "hosts=false" >> "$GITHUB_OUTPUT"
           fi
+          if echo "$files" | grep -Eq '^(sdk/|core-js/|core-py/axon/(AxonJSCallHandler|AxonCodec|AxonSpec)\.py|\.github/workflows/ci\.yml)'; then
+            echo "sdk=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sdk=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$files" | grep -Eq '^(core-js/lib/|core-py/axon/(AxonCodec|AxonJSCallHandler|AxonBatch)\.py|\.github/workflows/ci\.yml)'; then
+            echo "perf=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "perf=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "${{ github.event_name }}" = "schedule" ] || \
+             [ "${{ github.event_name }}" = "workflow_dispatch" ] || \
+             { [ "${{ github.event_name }}" = "push" ] && [ "${{ startsWith(github.ref, 'refs/tags/v') }}" = "true" ]; }; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  plan:
+    name: 选择版本矩阵
+    needs: changes
+    runs-on: ubuntu-24.04
+    outputs:
+      py: ${{ steps.pick.outputs.py }}
+    steps:
+      - id: pick
+        run: |
+          if [ "${{ needs.changes.outputs.full }}" = "true" ]; then
+            echo 'py=["3.12", "3.13", "3.14", "3.15"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'py=["3.12", "3.14", "3.15"]' >> "$GITHUB_OUTPUT"
+          fi
 
   interface:
-    needs: changes
+    needs: [changes, plan]
     if: needs.changes.outputs.code == 'true'
     name: 接口验证台 ${{ matrix.python-version }}（真 WebEngine 断言）
     runs-on: ubuntu-22.04
@@ -60,7 +95,8 @@ jobs:
       # PySide6 发的是 cp310-abi3 轮子，能装不等于能跑（Qt 的 SIP 绑定、
       # asyncio 策略、typing 行为在小版本间都可能变）。
       matrix:
-        python-version: ["3.12", "3.13", "3.14", "3.15"]
+        # 3.13 只在发版/每周定时/手动时跑（plan 决定）。
+        python-version: ${{ fromJSON(needs.plan.outputs.py) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -216,7 +252,7 @@ jobs:
 
   rust-sdk:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.sdk == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -236,7 +272,7 @@ jobs:
 
   dotnet-sdk:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.sdk == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -254,7 +290,7 @@ jobs:
 
   go-sdk:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.sdk == 'true'
     name: Go SDK（协议一致性）
     runs-on: ubuntu-22.04
     steps:
@@ -281,7 +317,7 @@ jobs:
 
   sea:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.sdk == 'true'
     name: Node SEA（打包产物一致性）
     runs-on: ubuntu-22.04
     steps:
@@ -311,7 +347,7 @@ jobs:
 
   perf:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.perf == 'true'
     name: 性能守门（批处理 / 载荷）
     runs-on: ubuntu-22.04
     steps:
