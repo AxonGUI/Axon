@@ -1,12 +1,45 @@
-## [未发布]
+## [6.0.0] - 2026-12-11
+
+6.0 标记的是「宿主可替换」架构落地：同一套前端与控制器，可以在 Qt 宿主和 pywebview
+（WebKitGTK / WebView2 / WKWebView）上跑，应用用 `Axon.caps` 判断宿主能力，不再靠猜。
 
 ### 新增
 
 - **`Axon.caps`：前端同步读宿主能力表**。后端由 `AxonEnv.caps` 暴露（取活动宿主的
   `caps()`，无宿主时退回 Qt 能力集），前端在通道连上后缓存，`Axon.caps` 返回只读数组，
   老后端读到空数组。纯网页形态下不抛异常——「什么都做不到」就是正确语义。
-  这是 `docs/design/language-matrix.md` §4 Step 2a 的地基（第二个宿主 pywebview 要靠它
-  判断有没有同步语义）。
+- **pywebview 宿主**：`axon.hosts.PyWebviewHost`（`register_controller` / `open_window`
+  含 `frameless` / `close_window` / `windows` / `eval` / `on` / `off` / `window_control` /
+  `window_state` / `screens`），`PyWebviewTransport` 与 `AxonBridge`；三平台各有一条真实
+  窗口冒烟（Linux WebKitGTK、Windows WebView2、macOS WKWebView）。
+- **加载失败可诊断**：pywebview 打开前探针（`file://` 存在性 / `http(s)` 连通性），失败
+  派发 `loadFailed` 且 `host.last_load(name)` 的 `ok=False`；`loaded` 才算 True。
+
+### 修复
+
+- **pywebview 的 `window_control` 静默 no-op**：5 种之外的操作现在抛
+  `AxonCapabilityError`，应用能立刻发现「这个宿主做不到」。
+
+### 破坏性变更（与 5.8.17 相比）
+
+- 包版本号对齐：Python **6.0.0**、npm **2.0.0**（`axon-gui`）。5.8.17 已经移除的
+  `window.tray` / `window.devtools` / `window.drag` / `set_drag_regions` 在本版继续生效，
+  没有恢复；能力表以 `Axon.caps` 为准。
+
+## [5.8.17] - 2026-12-11
+
+能力表收敛：声明了就实现，没实现就不声明。
+
+### 新增
+
+- pywebview 宿主补 `frameless` 透传、`window_state`（几何 + 焦点）、`screens()`。
+
+### 变更
+
+- 移除 `window.tray` / `window.devtools` / `window.drag` 与 `set_drag_regions`：Qt 与
+  pywebview 各自缺一半实现，留着只会让应用以为有。扩展路线见 `docs/design/host-protocol.md` §10。
+- Qt 宿主的 caps 去掉 `window.frameless`（Qt 侧没有无边框入口）。
+- `AxonEnv.caps` 改为取活动宿主的 `caps()`，无宿主时退回 Qt 能力集。
 
 ## [5.8.16] - 2026-12-10
 

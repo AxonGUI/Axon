@@ -1,4 +1,8 @@
-## [Unreleased]
+## [6.0.0] - 2026-12-11
+
+6.0 marks the "replaceable host" architecture landing: the same frontend and controllers run on
+the Qt host and on pywebview (WebKitGTK / WebView2 / WKWebView), with `Axon.caps` telling the
+app what the host can do instead of guessing.
 
 ### Added
 
@@ -6,9 +10,42 @@
   exposes it as `AxonEnv.caps` (the active host's `caps()`, falling back to the Qt set); the
   frontend caches it once the channel connects and `Axon.caps` returns a read-only array. An
   older backend yields an empty array. In plain-web mode nothing throws — "nothing is possible"
-  is the correct answer. This is the groundwork for Step 2a in
-  `docs/design/language-matrix.md` §4 (a second host needs it to know whether sync semantics
-  exist).
+  is the correct answer.
+- **pywebview host**: `axon.hosts.PyWebviewHost` (`register_controller` / `open_window` with
+  `frameless` / `close_window` / `windows` / `eval` / `on` / `off` / `window_control` /
+  `window_state` / `screens`), `PyWebviewTransport` and `AxonBridge`; each of Linux WebKitGTK,
+  Windows WebView2 and macOS WKWebView has a real-window smoke job.
+- **Diagnosable failed loads**: pywebview probes the URL before opening (existence for `file://`,
+  connectivity for `http(s)`); a failure dispatches `loadFailed` and leaves
+  `host.last_load(name)["ok"]` as `False`; only `loaded` turns it `True`.
+
+### Fixed
+
+- **pywebview `window_control` silently no-op'd**: anything outside the 5 supported operations now
+  raises `AxonCapabilityError`, so the app sees "this host cannot do that" immediately.
+
+### Breaking (relative to 5.8.17)
+
+- Package versions align: Python **6.0.0**, npm **2.0.0** (`axon-gui`). The removals already
+  shipped in 5.8.17 (`window.tray` / `window.devtools` / `window.drag` / `set_drag_regions`)
+  stay removed; `Axon.caps` is the source of truth for capabilities.
+
+## [5.8.17] - 2026-12-11
+
+Capability table tightened: if it is declared, it is implemented; if it is not implemented, it is
+not declared.
+
+### Added
+
+- pywebview host gains `frameless` pass-through, `window_state` (geometry + focus) and `screens()`.
+
+### Changed
+
+- Removed `window.tray` / `window.devtools` / `window.drag` and `set_drag_regions`: Qt and
+  pywebview each implement only half, and keeping the declarations only made apps assume they
+  worked. The extension path lives in `docs/design/host-protocol.md` §10.
+- The Qt host no longer declares `window.frameless` (Qt has no frameless entry point).
+- `AxonEnv.caps` now returns the active host's `caps()`, falling back to the Qt set.
 
 ## [5.8.16] - 2026-12-10
 
@@ -635,7 +672,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - New "Cross-window interaction" page (`/examples/multi-window`, `/en/examples/multi-window`) plus
   `AxonCross` on both API pages.
 
-## [Unreleased]
 
 ## [5.4.6] - 2026-11-25
 
