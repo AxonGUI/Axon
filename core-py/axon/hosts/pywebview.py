@@ -277,6 +277,7 @@ class PyWebviewHost:
             self._controllers, self._push, name, lambda: list(self._windows)
         )
         window = webview.create_window(title=name, url=url, js_api=bridge)
+        bridge.attach_window(window)
         self._windows[name] = window
         self._bridges[name] = bridge
         for peer in self._bridges.values():
