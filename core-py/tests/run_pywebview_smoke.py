@@ -96,7 +96,6 @@ def main() -> int:
     host = PyWebviewHost()
     host.register_controller(Echo())
     window = host.open_window("main", url)
-    second = host.open_window("second", f"http://127.0.0.1:{port}/pywebview_second.html")
     bridge = host._bridges["main"]
     outcome: dict[str, object] = {}
 
@@ -114,8 +113,12 @@ def main() -> int:
             if result and not result.get("error"):
                 # Python → JS：调页面里注册的 JsEcho.add(40, 2)
                 outcome["js"] = bridge.call_js("JsEcho", "add", [40, 2])
-                # 跨窗口：等 second 窗口引导完，再让 main 发起 AxonCross 调用
-                deadline = time.time() + 20
+                # 跨窗口：第二个窗口必须在 start() 之后建（pywebview 的 main
+                # window 就绪判定只看 start 时已有的窗口）。
+                second = host.open_window(
+                    "second", f"http://127.0.0.1:{port}/pywebview_second.html"
+                )
+                deadline = time.time() + 30
                 while time.time() < deadline:
                     if second.evaluate_js("window.__axonSecondReady === true"):
                         break
