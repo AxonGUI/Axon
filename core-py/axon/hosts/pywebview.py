@@ -44,8 +44,10 @@ class AxonBridge:
         controllers: dict[str, object],
         push: Callable[[str, str, str], None],
         web_name: str,
+        windows_provider: Callable[[], list[str]] | None = None,
     ) -> None:
         self._controllers = controllers
+        self._windows_provider: Callable[[], list[str]] = windows_provider or (lambda: [web_name])
         self._push = push
         self._web_name = web_name
         self._window: Any = None
@@ -71,6 +73,7 @@ class AxonBridge:
             call_id, state, data = payload
         else:
             return "{}"
+        call_id = str(call_id or "")
         with self._lock:
             entry = self._pending.pop(call_id, None)
         if entry is not None:
@@ -156,6 +159,12 @@ class AxonBridge:
 
     def _dispatch(self, request: dict[str, Any]) -> Any:
         name = str(request.get("controller_id") or "")
+        if name == "AxonCrossCallHandler":
+            payload = request.get("args") or [{}]
+            action = payload[0].get("action") if isinstance(payload, list) and payload else None
+            if action == "windows":
+                return list(self._windows_provider())
+            raise LookupError(f"AxonCross 的 {action} 还没有在 pywebview 宿主实现")
         controller = self._controllers.get(name)
         if controller is None:
             raise LookupError(f"Controller {name} not found")
@@ -216,7 +225,9 @@ class PyWebviewHost:
         window = webview.create_window(
             title=name,
             url=url,
-            js_api=AxonBridge(self._controllers, self._push, name),
+            js_api=AxonBridge(
+                self._controllers, self._push, name, lambda: list(self._windows)
+            ),
         )
         self._windows[name] = window
         return window
