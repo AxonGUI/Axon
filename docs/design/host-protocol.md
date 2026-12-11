@@ -164,3 +164,28 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 - `eval` 的返回形状：Qt 走 QWebChannel 可同步，Rust/C++ 宿主是否统一为「异步返回 Promise」以避免双形态？
 - 多窗口下「宿主级崩溃」与「单窗口崩溃」的边界（当前假设单窗口崩溃不拖垮宿主）；
 - 受限目录的声明时机：`open_window` 参数 vs 注册表全局，二选一（当前倾向注册表全局 + 宿主保证）。
+
+## 10. 扩展能力路线（已裁剪，等消费方）
+
+5.8.17 从 caps 里删掉了 `window.tray`、`devtools`、`window.drag`，宿主契约里的
+`set_drag_regions` 一并删除。它们不是「永远不做」，而是**没有真实实现、也没有消费方**；
+等有应用真的需要时，按下面的方式作为可选配套加回，而不是先声明一个空能力。
+
+加回的统一前提（三项缺一不可）：
+
+1. **真实消费方**：至少一个仓库（templates / AxonShell / 应用仓）真的用它，且能写出验收；
+2. **ADR**：写清语义、平台差异与降级方式（caps 是声明，声明了就必须实现）；
+3. **断言**：一致性套件里每个宿主一条正例 + 一条「不支持」的反例，差异进「不适用清单」。
+
+| 能力 | 目标语义 | Qt 侧做法 | pywebview 侧做法 | 进入条件 |
+| --- | --- | --- | --- | --- |
+| `window.tray` | 托盘图标 + 菜单 + 点击行为 | `QSystemTrayIcon` + `QMenu`；事件走现有宿主信号 | pywebview 无托盘 API；Windows 可用 `pystray` 旁路，Linux/macOS 记不适用 | 出现需要常驻托盘的应用；先定「托盘属于宿主还是窗口」 |
+| `devtools` | 打开/关闭开发者工具 | `QWebEnginePage` 的 inspector（需在创建页面前启用 DevTools 属性） | pywebview `debug=True` 启动时自带；运行期打开需按后端实现 | 出现调试/诊断类消费方；注意 devtools 与本机安全边界（默认仅开发模式） |
+| `window.drag` / `set_drag_regions` | 在指定矩形区域拖动窗口（自绘标题栏） | `window.windowHandle().startSystemMove()` + 区域命中测试；或 nativeEvent 命中 | `easy_drag=True` 整窗拖动；区域化需要前端 `mousedown` 调宿主 | 无边框窗口 + 自绘标题栏在 Qt 上落地之后（见下） |
+| Qt `window.frameless` | 创建无边框窗口 | `AxonGUIOptions.frameless` → `Qt.FramelessWindowHint`；需要同时给标题栏/关闭/拖动方案 | 已有（`frameless + easy_drag`） | 先有 ADR：无边框窗口的关闭/最大化/拖动语义归谁 |
+
+设计取向：
+
+- 托盘与 devtools 是**宿主能力**，前端只读 caps 决定是否显示入口，不直接调后端 API；
+- 区域拖拽依赖「无边框窗口」这个前置；Qt 侧不先做 `frameless` 就没有 `window.drag` 的意义；
+- 这些能力都不进核心语义层——语义层（调用/属性/事件/编解码/多控制器）在两个宿主上必须完全一致。
