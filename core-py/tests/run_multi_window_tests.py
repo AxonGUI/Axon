@@ -426,7 +426,8 @@ def main() -> int:
         # 壳原语（Step S2）：窗口控制/状态/屏幕/拖动区
         record(
             "shell/caps",
-            {"window.control", "window.drag", "window.screens"} <= set(qt_host.caps()),
+            {"window.control", "window.screens"} <= set(qt_host.caps())
+            and not {"window.drag", "window.tray", "devtools"} & set(qt_host.caps()),
             f"caps={sorted(qt_host.caps())}",
         )
         state = qt_host.window_state("A")
@@ -460,13 +461,6 @@ def main() -> int:
             "shell/screens",
             bool(screens) and screens[0]["width"] > 0 and isinstance(screens[0]["primary"], bool),
             f"screens={screens!r}",
-        )
-        regions = [{"x": 0, "y": 0, "w": 900, "h": 44}]
-        qt_host.set_drag_regions("A", regions)
-        record(
-            "shell/drag-regions",
-            getattr(win_a, "_axon_drag_regions", None) == regions,
-            f"regions={getattr(win_a, '_axon_drag_regions', None)!r}",
         )
 
     except Exception:  # noqa: BLE001

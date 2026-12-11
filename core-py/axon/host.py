@@ -57,7 +57,7 @@ class AxonHost(Protocol):
         ...
 
     def caps(self) -> frozenset[str]:
-        """宿主能力集（``sync`` / ``window.tray`` / ``renderCrash`` …）。"""
+        """宿主能力集（``sync`` / ``window.frameless`` / ``renderCrash`` …）。"""
         ...
 
     def register_controller(self, controller: object) -> None:
@@ -73,10 +73,6 @@ class AxonHost(Protocol):
 
     def window_state(self, name: str) -> dict[str, Any]:
         """窗口状态：visible / minimized / maximized / fullscreen / focused / x / y / width / height。"""
-        ...
-
-    def set_drag_regions(self, name: str, regions: list[dict[str, Any]]) -> None:
-        """网页坐标系（CSS px）里的可拖动矩形；壳与前端读同一份数据。"""
         ...
 
     def screens(self) -> list[dict[str, Any]]:

@@ -22,14 +22,10 @@ QT_CAPS = frozenset(
     {
         "sync",
         "window.multi",
-        "window.frameless",
-        "window.tray",
         "window.control",
-        "window.drag",
         "window.screens",
         "scheme.range",
         "renderCrash",
-        "devtools",
     }
 )
 
@@ -118,9 +114,6 @@ class QtHost:
             "width": geometry.width(),
             "height": geometry.height(),
         }
-
-    def set_drag_regions(self, name: str, regions: list[dict[str, object]]) -> None:
-        setattr(self._window(name), "_axon_drag_regions", [dict(r) for r in regions])
 
     def screens(self) -> list[dict[str, object]]:
         from PySide6.QtGui import QGuiApplication

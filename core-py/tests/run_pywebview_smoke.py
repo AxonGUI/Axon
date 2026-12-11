@@ -179,6 +179,11 @@ def main() -> int:
 
     checks = [
         ("connected", result.get("connected") is True, result.get("connected")),
+        (
+            "caps_frameless",
+            "window.frameless" in (result.get("caps") or []),
+            result.get("caps"),
+        ),
         ("add", result.get("add") == 5, result.get("add")),
         ("prop", result.get("prop") == 1, result.get("prop")),
         (

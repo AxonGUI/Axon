@@ -132,15 +132,18 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 宿主在引导阶段声明能力集；前端据此决定「用同步返回值」还是「返回 Promise」、是否注册托盘/无边框、是否等待崩溃事件。
 
-| cap | 含义 | qt | pywebview | tauri | qt-cpp |
-| --- | --- | --- | --- | --- | --- |
-| `sync` | 控制器调用可同步返回 | ✅ | ❌ | ❌ | ✅ |
-| `window.multi` | 多窗口 | ✅ | ✅ | ✅ | ✅ |
-| `window.frameless` | 无边框/透明 | ✅ | ✅ | ✅ | ✅ |
-| `window.tray` | 系统托盘 | ✅ | ❌ | ✅ | ✅ |
-| `scheme.range` | `axon://` 支持 Range | ✅ | ✅（HTTP） | ✅（自实现） | ✅ |
-| `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ | ✅ | ✅ |
-| `devtools` | 调试钩子 | ✅ | ✅ | ✅ | ✅ |
+| cap | 含义 | qt | pywebview |
+| --- | --- | --- | --- |
+| `sync` | 控制器调用可同步返回 | ✅ | ❌ |
+| `window.multi` | 多窗口 | ✅ | ✅ |
+| `window.frameless` | 无边框（pywebview 用 `frameless + easy_drag`）| ❌（暂不实现）| ✅ |
+| `window.tray` | 系统托盘 | ❌（未实现，不声明）| ❌ |
+| `window.control` | 窗口控制与状态 | ✅（9 种操作）| ✅（5 种操作）|
+| `window.screens` | 屏幕信息 | ✅ | ✅ |
+| `scheme.range` | `axon://` 支持 Range | ✅ | ❌ |
+| `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ |
+
+未实现的能力**不写进 caps**：`window.tray`、`devtools`、`window.drag` 目前在所有宿主里都没有实现，因此不出现在任何 caps 中（`set_drag_regions` 已从宿主契约删除，等有真实消费方再按 ADR 加回）。
 
 规则：
 

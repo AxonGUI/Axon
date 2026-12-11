@@ -10,7 +10,7 @@ import re
 import sys
 import traceback
 
-from axon.hosts.pywebview import AxonBridge
+from axon.hosts.pywebview import AxonBridge, PyWebviewHost
 
 
 class Echo:
@@ -23,6 +23,39 @@ class Echo:
 
     def boom(self) -> None:
         raise ValueError("boom")
+
+
+def caps_and_frameless() -> None:
+    import sys
+    import types
+
+    host = PyWebviewHost()
+    assert "window.frameless" in host.caps(), host.caps()
+    assert "window.tray" not in host.caps()
+    assert "window.drag" not in host.caps()
+
+    seen: dict[str, object] = {}
+    fake = types.ModuleType("webview")
+
+    def create_window(**kwargs: object) -> object:
+        seen.update(kwargs)
+        return types.SimpleNamespace(events=None)
+
+    fake.create_window = create_window  # pyright: ignore[reportAttributeAccessIssue]
+    fake.screens = lambda: [types.SimpleNamespace(x=0, y=0, width=1920, height=1080, scale=1.0)]
+    sys.modules["webview"] = fake
+    try:
+        host.open_window("w", "about:blank", {"frameless": True})
+    finally:
+        sys.modules.pop("webview", None)
+    assert seen.get("frameless") is True, seen
+    assert seen.get("easy_drag") is True, seen
+    state = host.window_state("w")
+    assert state.get("exists") is True, state
+    for key in ("width", "height", "x", "y", "visible"):
+        assert key in state, (key, state)
+    screens = host.screens()
+    assert screens and screens[0]["width"] == 1920, screens
 
 
 def make() -> tuple[AxonBridge, list[tuple[str, str, str]]]:

@@ -79,7 +79,6 @@ future.result(timeout=5)
 | `open_window(name, url, options)` | `options.frameless` / `transparent` / `resizable` | `window.frameless` |
 | `window_control(name, op, **kw)` | `minimize` / `maximize` / `restore` / `close` / `fullscreen` / `flash` / `set_opacity` / `always_on_top` / `skip_taskbar` | `window.control` |
 | `window_state(name)` | `{maximized, fullscreen, focused, visible, x, y, width, height}` | `window.control` |
-| `set_drag_regions(name, rects)` | 网页坐标系里的可拖动矩形（CSS px） | `window.drag` |
 | `screens()` | `[{x, y, width, height, scale, primary}]` | `window.screens` |
 | `popup_menu(name, spec, request_id)` | 原生右键/系统菜单，选中项以 `window:menu` 事件回传 | `window.menu` |
 | `tray_set(icon, menu)` / `tray_remove()` | 托盘图标与菜单 | `window.tray` |
@@ -93,7 +92,6 @@ from axon_shell import ShellWindow
 
 win = ShellWindow(host, "main", "http://127.0.0.1:5173", title="Demo",
                   min_size=(760, 520), size=(1280, 840))
-win.set_drag_regions([{"x": 0, "y": 0, "w": 1280, "h": 40}])
 ```
 
 - `ShellWindow`：纯 Python，只有 `host` 一个依赖；内部把 `Axon.Window.*` 控制器注册成普通控制器（`host.register_controller`），方法体直接调 `host.window_control` / `window_state`。
@@ -107,7 +105,7 @@ win.set_drag_regions([{"x": 0, "y": 0, "w": 1280, "h": 40}])
 | --- | --- |
 | Windows 原生缩放边框（`WM_NCHITTEST`） | Qt/C++ 宿主实现为 `window.nativeResize`；pywebview/Tauri 用 JS 拖边或宿主 API，caps 声明 |
 | macOS 无边框与交通灯 | 宿主负责；壳不假设按钮位置 |
-| 托盘 | Qt `QSystemTrayIcon`、Tauri 官方 API 有；pywebview 无 → `window.tray=false`，壳抛 `AxonCapabilityError` |
+| 托盘 | 暂不实现：所有宿主都不声明 `window.tray`；壳在 caps 缺失时抛 `AxonCapabilityError`，不静默降级 |
 | 系统菜单 | Windows/Linux 有，macOS 无原生系统菜单 → `window.menu` 按平台细分 |
 
 手感不承诺一致（拖动、缩放曲线、动画），**状态语义承诺一致**：`window_state` 的字段与事件时序在所有宿主相同。

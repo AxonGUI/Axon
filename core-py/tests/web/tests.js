@@ -179,6 +179,19 @@
     );
     /* 2. JS → PY 带 kwargs */
     eq("js2py/kwargs", await Axon.TestController.with_kwargs([1], { b: 2 }), 3);
+    /* 2.5 宿主能力表要说实话：声明了的必须实现，没实现的不能出现。 */
+    const caps = Axon.caps;
+    record(
+      "caps/honest",
+      caps.includes("window.control") &&
+        caps.includes("scheme.range") &&
+        !caps.includes("window.tray") &&
+        !caps.includes("window.drag") &&
+        !caps.includes("devtools") &&
+        !caps.includes("window.frameless"),
+      JSON.stringify(caps)
+    );
+
     /* 3. JS → PY 调用 async 方法 */
     eq("js2py/async", await Axon.TestController.async_echo("hi"), "hi:async");
     /* 4. 超时（后台页面里的定时器会被 Chromium 节流, 所以给足 3x 余量） */
