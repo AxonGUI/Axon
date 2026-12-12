@@ -1,3 +1,10 @@
+## [6.0.2] - 2026-12-12
+
+### Fixed
+
+- pywebview's `window_state` no longer fabricates state: `visible` / `focused` / `minimized` / `maximized` / `fullscreen` return `null` on pywebview (only geometry and on-top are readable there). It used to fall back to `getattr(..., False)`, so apps read "unknown" as "not minimized / not focused". Qt is unchanged and reads all of them.
+- Tests: `caps_and_frameless` was never registered in `CHECKS` (a dead test), and it called `screens()` after the fake `webview` module had been removed. Both fixed; host unit checks 12 -> 13.
+
 ## [6.0.1] - 2026-12-12
 
 ### Added

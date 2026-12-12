@@ -1,3 +1,10 @@
+## [6.0.2] - 2026-12-12
+
+### 修复
+
+- pywebview 的 `window_state` 不再伪造状态：`visible` / `focused` / `minimized` / `maximized` / `fullscreen` 在 pywebview 下返回 `null`（该后端只有几何与置顶可读），此前用 `getattr(..., False)` 回默认值，应用会把「不知道」当成「没最小化 / 没焦点」。Qt 不变，全部可读。
+- 测试：`caps_and_frameless` 从未被注册进 `CHECKS`（写成死测试），且它在 fake `webview` 模块被移除后调用 `screens()`；两处都修好，宿主单测 12 → 13。
+
 ## [6.0.1] - 2026-12-12
 
 ### 新增

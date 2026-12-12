@@ -490,19 +490,22 @@ class PyWebviewHost:
         window = self._windows.get(name)
         if window is None:
             return {"exists": False}
-        # pywebview 的窗口对象暴露 x / y / width / height / on_top；
-        # 最小化/最大化/全屏状态在部分后端可用，取不到时回退默认值。
+        # pywebview 的 Window 只保证 x / y / width / height / on_top 可读
+        # （window.py:91-138）。最小化/最大化/全屏只有构造参数与**事件**
+        # （events.minimized 等），没有可读回的状态；visible/focused 连属性都没有。
+        # 这些字段返回 None = 「该后端不报告」，不拿 False 冒充「没最小化」。
         return {
             "exists": True,
-            "visible": bool(getattr(window, "visible", True)),
-            "minimized": bool(getattr(window, "minimized", False)),
-            "maximized": bool(getattr(window, "maximized", False)),
-            "fullscreen": bool(getattr(window, "fullscreen", False)),
-            "focused": bool(getattr(window, "focused", False)),
-            "x": int(getattr(window, "x", 0)),
-            "y": int(getattr(window, "y", 0)),
-            "width": int(getattr(window, "width", 0)),
-            "height": int(getattr(window, "height", 0)),
+            "visible": None,
+            "focused": None,
+            "minimized": None,
+            "maximized": None,
+            "fullscreen": None,
+            "x": int(getattr(window, "x", 0) or 0),
+            "y": int(getattr(window, "y", 0) or 0),
+            "width": int(getattr(window, "width", 0) or 0),
+            "height": int(getattr(window, "height", 0) or 0),
+            "on_top": bool(getattr(window, "on_top", False)),
         }
 
     def screens(self) -> list[dict[str, Any]]:
