@@ -72,7 +72,11 @@ class AxonHost(Protocol):
         ...
 
     def window_state(self, name: str) -> dict[str, Any]:
-        """窗口状态：visible / minimized / maximized / fullscreen / focused / x / y / width / height。"""
+        """窗口状态：visible / minimized / maximized / fullscreen / focused / x / y / width / height。
+
+        后端观测不到的状态字段返回 ``None``（不要用 False 冒充「没最小化」）。
+        Qt 全可读；pywebview 只有 x/y/width/height/on_top 可读，其余为 None。
+        """
         ...
 
     def screens(self) -> list[dict[str, Any]]:

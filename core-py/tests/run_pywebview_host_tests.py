@@ -54,15 +54,18 @@ def caps_and_frameless() -> None:
     sys.modules["webview"] = fake
     try:
         host.open_window("w", "about:blank", {"frameless": True})
+        state = host.window_state("w")
+        screens = host.screens()
     finally:
         sys.modules.pop("webview", None)
     assert seen.get("frameless") is True, seen
     assert seen.get("easy_drag") is True, seen
-    state = host.window_state("w")
     assert state.get("exists") is True, state
-    for key in ("width", "height", "x", "y", "visible"):
+    for key in ("width", "height", "x", "y", "on_top"):
         assert key in state, (key, state)
-    screens = host.screens()
+    # 不可观测的状态字段必须是 None（不拿 False/True 冒充事实）
+    for key in ("visible", "focused", "minimized", "maximized", "fullscreen"):
+        assert state[key] is None, (key, state)
     assert screens and screens[0]["width"] == 1920, screens
 
 
@@ -375,6 +378,7 @@ CHECKS = [
     ("multi_window_registry", multi_window_registry),
     ("cross_window_call_and_broadcast", cross_window_call_and_broadcast),
     ("env_reports_caps", env_reports_caps),
+    ("caps_and_frameless", caps_and_frameless),
     ("probe_and_last_load", probe_and_last_load),
     ("unsupported_window_control_raises", unsupported_window_control_raises),
     ("kernel_call_routes_to_window", kernel_call_routes_to_window),
