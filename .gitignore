@@ -18,3 +18,6 @@ core-py/benchmarks/last_bench.json
 sdk/rust/target/
 sdk/dotnet/**/bin/
 sdk/dotnet/**/obj/
+hosts/tauri/target/
+hosts/tauri/web/axon.umd.cjs
+hosts/tauri/gen/

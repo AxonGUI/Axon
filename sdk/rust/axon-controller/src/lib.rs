@@ -106,34 +106,64 @@ struct Registry {
     server: Mutex<Box<dyn Server>>,
 }
 
+/// 进程内宿主：把一组控制器装进注册表，`dispatch` 一条请求、返回一条响应。
+///
+/// stdio 的 `serve` 与 Tauri/其它图形宿主共用它，语义只有一份。
+pub struct Host {
+    registry: Vec<Registry>,
+}
+
+impl Host {
+    pub fn new(controllers: Vec<Box<dyn Server>>) -> Result<Self, String> {
+        let mut registry = Vec::new();
+        for controller in controllers {
+            let name = controller.name();
+            if registry.iter().any(|entry: &Registry| entry.name == name) {
+                return Err(format!("控制器名重复: {name}"));
+            }
+            registry.push(Registry {
+                name,
+                methods: controller.methods(),
+                props: controller.props(),
+                server: Mutex::new(controller),
+            });
+        }
+        Ok(Self { registry })
+    }
+
+    pub fn hello(&self) -> Value {
+        hello(&self.registry)
+    }
+
+    /// 一条 JSON 行 → 一条 JSON 响应（字符串，不含换行）。
+    pub fn dispatch_line(&self, line: &str) -> String {
+        let response = dispatch_line(line, &self.registry);
+        serde_json::to_string(&response).unwrap_or_else(|_| "{}".into())
+    }
+}
+
 /// 启动控制器进程：读 stdin 的 JSON 行，写 stdout。
 pub fn serve(controllers: Vec<Box<dyn Server>>) -> i32 {
-    let mut registry = Vec::new();
-    for controller in controllers {
-        let name = controller.name();
-        if registry.iter().any(|entry: &Registry| entry.name == name) {
-            eprintln!("控制器名重复: {name}");
+    let host = match Host::new(controllers) {
+        Ok(host) => host,
+        Err(error) => {
+            eprintln!("{error}");
             return 2;
         }
-        registry.push(Registry {
-            name,
-            methods: controller.methods(),
-            props: controller.props(),
-            server: Mutex::new(controller),
-        });
-    }
-    let registry = Arc::new(registry);
-    write_line(&hello(&registry));
-
+    };
+    write_line(&host.hello());
     let stdin = std::io::stdin();
+    let host = Arc::new(host);
     let mut workers = Vec::new();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
             continue;
         }
-        let registry = Arc::clone(&registry);
-        workers.push(std::thread::spawn(move || handle(&line, &registry)));
+        let host = Arc::clone(&host);
+        workers.push(std::thread::spawn(move || {
+            write_line(&dispatch_line(&line, &host.registry));
+        }));
     }
     for worker in workers {
         let _ = worker.join();
@@ -174,20 +204,23 @@ fn hello(registry: &[Registry]) -> Value {
     })
 }
 
-fn handle(line: &str, registry: &[Registry]) {
+fn dispatch_line(line: &str, registry: &[Registry]) -> Value {
     let parsed: Value = match serde_json::from_str(line) {
         Ok(value) => value,
         Err(error) => {
-            write_line(&error_response(
-                Value::Null,
-                protocol_error("bad_request", &error.to_string()),
-            ));
-            return;
+            return error_response(Value::Null, protocol_error("bad_request", &error.to_string()));
         }
     };
-    let id = parsed.get("id").cloned().unwrap_or(Value::Null);
+    // 两种请求形状都收：stdio 控制器用 `{id,controller,op,name}`，
+    // 图形宿主（Tauri/pywebview 的 JS 侧）用 `{call_id,controller_id,type,prop}`。
+    let id = parsed
+        .get("call_id")
+        .or_else(|| parsed.get("id"))
+        .cloned()
+        .unwrap_or(Value::Null);
     let controller_name = parsed
-        .get("controller")
+        .get("controller_id")
+        .or_else(|| parsed.get("controller"))
         .and_then(Value::as_str)
         .unwrap_or("");
     // 只有一个控制器且请求没带 `controller` 时，默认就是它（与 Node / Go / C# 一致）。
@@ -202,13 +235,13 @@ fn handle(line: &str, registry: &[Registry]) {
         } else {
             resolved.to_string()
         };
-        write_line(&error_response(
-            id,
-            protocol_error("unknown_controller", &detail),
-        ));
-        return;
+        return error_response(id, protocol_error("unknown_controller", &detail));
     };
-    let op = parsed.get("op").and_then(Value::as_str).unwrap_or("");
+    let op = parsed
+        .get("type")
+        .or_else(|| parsed.get("op"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let empty_args = Vec::new();
     let empty_kwargs = Map::new();
     let args = parsed
@@ -219,13 +252,13 @@ fn handle(line: &str, registry: &[Registry]) {
         .get("kwargs")
         .and_then(Value::as_object)
         .unwrap_or(&empty_kwargs);
-    let target = parsed.get("name").and_then(Value::as_str).unwrap_or("");
+    let target = parsed
+        .get("prop")
+        .or_else(|| parsed.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
     if op == "set" && entry.methods.contains(&target) {
-        write_line(&error_response(
-            id,
-            protocol_error("property_is_method", target),
-        ));
-        return;
+        return error_response(id, protocol_error("property_is_method", target));
     }
     let mut server = match entry.server.lock() {
         Ok(guard) => guard,
@@ -235,14 +268,18 @@ fn handle(line: &str, registry: &[Registry]) {
         "call" => server.call(target, args, kwargs),
         "get" => server.get(target),
         "set" => {
-            let value = parsed.get("value").cloned().unwrap_or(Value::Null);
+            let value = parsed
+                .get("value")
+                .cloned()
+                .or_else(|| args.first().cloned())
+                .unwrap_or(Value::Null);
             server.set(target, &value)
         }
         other => Err(protocol_error("unknown_op", other)),
     };
     match result {
-        Ok(value) => write_line(&ok_response(id, value)),
-        Err(error) => write_line(&error_response(id, error)),
+        Ok(value) => ok_response(id, value),
+        Err(error) => error_response(id, error),
     }
 }
 

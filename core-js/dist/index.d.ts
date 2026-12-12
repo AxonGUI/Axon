@@ -46,3 +46,4 @@ export interface IAxonInitResult {
 export declare function AxonInit(): Promise<IAxonInitResult>;
 /** 同步查询是否已就绪。 */
 export declare function isAxonReady(): boolean;
+export { TauriTransport } from './TauriTransport.js';

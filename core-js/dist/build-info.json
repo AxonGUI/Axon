@@ -1,7 +1,7 @@
 {
   "name": "axon-gui",
   "version": "2.0.3",
-  "libHash": "257d3865dc308d18b6c403df395e537024b054aa956c9c4004bb42a5a305126b",
+  "libHash": "e1b39cfec8183c9feb2fef57d7323f90364baf070aa40b0288338d4c682dfe12",
   "files": [
     "lib/Axon.ts",
     "lib/AxonCaps.ts",
@@ -18,6 +18,7 @@
     "lib/AxonTransport.ts",
     "lib/PyWebviewTransport.ts",
     "lib/QWebChannelTransport.ts",
+    "lib/TauriTransport.ts",
     "lib/index.ts",
     "lib/qwebchannel.d.ts",
     "lib/types.ts"
