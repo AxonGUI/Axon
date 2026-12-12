@@ -1,3 +1,7 @@
+## [6.0.3] - 2026-12-12
+
+- **`axon-gui init -t pywebview`**：模板清单里的 `deps` 会写进生成的 `pyproject.toml`（pywebview 模板装 `pywebview>=6.2`，不装 `axon-shell`）。
+
 ## [6.0.2] - 2026-12-12
 
 ### 修复

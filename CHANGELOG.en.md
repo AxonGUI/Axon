@@ -1,3 +1,7 @@
+## [6.0.3] - 2026-12-12
+
+- **`axon-gui init -t pywebview`**: a template's `deps` now land in the generated `pyproject.toml` (the pywebview template installs `pywebview>=6.2`, never `axon-shell`).
+
 ## [6.0.2] - 2026-12-12
 
 ### Fixed

@@ -205,8 +205,10 @@ def _vendorize_web_dependency(web_dir: Path) -> None:
     pkg_file.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _write_project_pyproject(target: Path, name: str, template_id: str, shell_deps: list[str]) -> None:
-    deps = ["axon-gui", *shell_deps]
+def _write_project_pyproject(
+    target: Path, name: str, template_id: str, shell_deps: list[str], extra_deps: list[str] = ()
+) -> None:
+    deps = ["axon-gui", *shell_deps, *extra_deps]
     deps_text = ", ".join(json.dumps(d) for d in deps)
     (target / "pyproject.toml").write_text(
         f"""[project]
@@ -276,7 +278,13 @@ def create_project(
             repo = _extract_zip(_download(BACKEND_ZIP, work / "axon.zip"), work / "axon")
         _copy_core_js(repo, target, web_dir)
         _copy_python_core(repo / "core-py" / "axon", target, _python_version(repo))
-        _write_project_pyproject(target, name, template, (meta.get("shell") or {}).get("deps", []) if shell else [])
+        _write_project_pyproject(
+            target,
+            name,
+            template,
+            (meta.get("shell") or {}).get("deps", []) if shell else [],
+            meta.get("deps", []),
+        )
 
     print(f"[axon] 已生成 {target}（模板 {template}{'，无边框窗口' if shell else ''}）")
     print(f"[axon] 下一步:\n  cd {target.name}\n  uv sync\n  cd {web_meta['dir']} && {web_meta['install']} && {web_meta['build']}\n  cd .. && python main.py")
