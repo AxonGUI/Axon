@@ -120,3 +120,4 @@ function AxonChannelsReady(): boolean {
     channels.includes("AxonPYCall")
   );
 }
+export { TauriTransport } from "./TauriTransport";

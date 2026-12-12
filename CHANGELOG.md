@@ -1,3 +1,9 @@
+## [6.0.4] - 未发布
+
+- **Tauri 2 + Rust 宿主（实验）**：新增 `hosts/tauri`——窗口由 Tauri 提供（WebKitGTK / WebView2 / WKWebView），控制器用 `sdk/rust` 的 `#[axon::controller]` 写在 Rust 里，前端用新的 `TauriTransport`（`invoke("axon_handle")` 上行、`__axonSignal("reply")` 下行）。
+- Rust 控制器 SDK 抽出 `Host`：`Host::new(controllers)` / `hello()` / `dispatch_line(line)`，stdio 的 `serve()` 与 Tauri 宿主共用同一套分派；`dispatch_line` 同时接受 stdio 形状（`id/controller/op/name`）与图形宿主形状（`call_id/controller_id/type/prop`）。
+- 范围：单窗口、`call` / `get` / `set`、异步回包；没有压缩、同步调用、多窗口、托盘，`Axon.caps` 为空。CI 新增 `tauri-host` 作业（xvfb 开窗冒烟，断言 `SMOKE PASS`）。
+
 ## [6.0.3] - 2026-12-12
 
 - **`axon-gui init -t pywebview`**：模板清单里的 `deps` 会写进生成的 `pyproject.toml`（pywebview 模板装 `pywebview>=6.2`，不装 `axon-shell`）。

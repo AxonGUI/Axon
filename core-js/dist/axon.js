@@ -1113,9 +1113,92 @@ var Te = class {
 			this.listeners.get(e)?.forEach((e) => e(n));
 		});
 	}
+}, Ee = class {
+	name = "tauri";
+	env = {
+		web_name: "MainView",
+		host: "tauri",
+		protocol_version: 2,
+		caps: [],
+		supports_codec: !1,
+		supports_codec_ret: !1
+	};
+	get envData() {
+		let e = window.__axonHostEnv;
+		return e ? {
+			...this.env,
+			...e
+		} : this.env;
+	}
+	listeners = /* @__PURE__ */ new Map();
+	inbound = [];
+	installed = !1;
+	available() {
+		return typeof window > "u" ? !1 : !!window.__TAURI__?.core?.invoke;
+	}
+	async connect(e) {
+		this.install();
+		let t = {
+			connect() {},
+			disconnect() {}
+		};
+		e.AxonJSCallHandler = {
+			returnReceiverSignal: t,
+			returnReceiverBatchSignal: t
+		}, e.AxonPYCall = {
+			onCallSignal: t,
+			hasControllerSignal: t,
+			returnReceiver(e) {
+				let t = window.__TAURI__?.core?.invoke;
+				t && Promise.resolve(t("axon_return", { raw: JSON.stringify(e) })).catch(() => {});
+			}
+		};
+	}
+	send(e) {
+		let t = window.__TAURI__?.core?.invoke;
+		t && Promise.resolve(t("axon_handle", { raw: JSON.stringify(e) })).catch((e) => {
+			typeof console < "u" && console.warn && console.warn("[axon] tauri 发送失败:", e);
+		});
+	}
+	onInbound(e) {
+		return this.install(), this.inbound.push(e), () => {
+			this.inbound = this.inbound.filter((t) => t !== e);
+		};
+	}
+	onSignal(e, t) {
+		this.install();
+		let n = this.listeners.get(e);
+		return n || (n = /* @__PURE__ */ new Set(), this.listeners.set(e, n)), n.add(t), () => {
+			n.delete(t);
+		};
+	}
+	disconnect() {
+		this.listeners.clear();
+	}
+	install() {
+		this.installed || (this.installed = !0, window.__axonInbound = (e) => {
+			try {
+				let t = JSON.parse(e);
+				window.__axonInboundCalls = (window.__axonInboundCalls || 0) + 1;
+				for (let e of this.inbound) e(t);
+			} catch {}
+		}, window.__axonSignal = (e, t) => {
+			let n;
+			try {
+				n = JSON.parse(t);
+			} catch {
+				return;
+			}
+			try {
+				for (let t of this.listeners.get(e) ?? []) t(n);
+			} catch (e) {
+				window.__axonSignalError = String(e);
+			}
+		});
+	}
 };
 // lib/index.ts
-async function Ee() {
+async function De() {
 	let e = await v(), t = {
 		mode: "web",
 		connected: e.connected,
@@ -1124,13 +1207,13 @@ async function Ee() {
 		objects: e.objects,
 		error: e.error
 	};
-	return e.connected ? (await J.init(), await W.init(), await Y.init(), await De(), {
+	return e.connected ? (await J.init(), await W.init(), await Y.init(), await Oe(), {
 		...t,
 		ready: !0,
 		mode: "app"
 	}) : t;
 }
-async function De() {
+async function Oe() {
 	let e = p.AxonEnv;
 	if (e && typeof e.ready == "function") try {
 		await e.ready();
@@ -1138,11 +1221,11 @@ async function De() {
 		console.warn("[AxonInit] 通知 Python 前端就绪失败:", e);
 	}
 }
-function Oe() {
-	return m.connected && !!ke();
-}
 function ke() {
+	return m.connected && !!Ae();
+}
+function Ae() {
 	let e = m.objects;
 	return e.includes("AxonEnv") && e.includes("AxonJSCallHandler") && e.includes("AxonPYCall");
 }
-export { Se as Axon, W as AxonCall, w as AxonChannelLostError, m as AxonChannelStatus, p as AxonChannels, q as AxonController, we as AxonCross, x as AxonError, $ as AxonEvent, Ee as AxonInit, C as AxonNotConnectedError, T as AxonRemoteError, Y as AxonStore, S as AxonTimeoutError, Te as PyWebviewTransport, d as QWebChannelTransport, _ as getTransport, v as initChannels, ue as isAxonConnected, Oe as isAxonReady, y as markChannelDisconnected, le as setTransport };
+export { Se as Axon, W as AxonCall, w as AxonChannelLostError, m as AxonChannelStatus, p as AxonChannels, q as AxonController, we as AxonCross, x as AxonError, $ as AxonEvent, De as AxonInit, C as AxonNotConnectedError, T as AxonRemoteError, Y as AxonStore, S as AxonTimeoutError, Te as PyWebviewTransport, d as QWebChannelTransport, Ee as TauriTransport, _ as getTransport, v as initChannels, ue as isAxonConnected, ke as isAxonReady, y as markChannelDisconnected, le as setTransport };
