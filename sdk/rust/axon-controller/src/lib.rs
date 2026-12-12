@@ -208,7 +208,10 @@ fn dispatch_line(line: &str, registry: &[Registry]) -> Value {
     let parsed: Value = match serde_json::from_str(line) {
         Ok(value) => value,
         Err(error) => {
-            return error_response(Value::Null, protocol_error("bad_request", &error.to_string()));
+            return error_response(
+                Value::Null,
+                protocol_error("bad_request", &error.to_string()),
+            );
         }
     };
     // 两种请求形状都收：stdio 控制器用 `{id,controller,op,name}`，

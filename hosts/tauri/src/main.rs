@@ -23,7 +23,9 @@ impl Greeter {
 }
 
 fn web_root() -> PathBuf {
-    std::env::var("AXON_WEB_ROOT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("web"))
+    std::env::var("AXON_WEB_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("web"))
 }
 
 fn mime(path: &std::path::Path) -> &'static str {
@@ -68,14 +70,37 @@ fn axon_handle(window: WebviewWindow, host: tauri::State<'_, Host>, raw: String)
     let response: serde_json::Value =
         serde_json::from_str(&host.dispatch_line(&raw)).unwrap_or(serde_json::Value::Null);
     // 前端回包形状是数组 [call_id, "resolve"|"reject", data]（与 pywebview 一致）。
-    let id = response.get("id").cloned().unwrap_or(serde_json::Value::Null);
-    let reply = if response.get("ok").and_then(|ok| ok.as_bool()).unwrap_or(false) {
-        serde_json::json!([id, "resolve", response.get("value").cloned().unwrap_or(serde_json::Value::Null)])
+    let id = response
+        .get("id")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let reply = if response
+        .get("ok")
+        .and_then(|ok| ok.as_bool())
+        .unwrap_or(false)
+    {
+        serde_json::json!([
+            id,
+            "resolve",
+            response
+                .get("value")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null)
+        ])
     } else {
-        let error = response.get("error").cloned().unwrap_or(serde_json::Value::Null);
-        let kind = error.get("type").and_then(|v| v.as_str()).unwrap_or("Error");
+        let error = response
+            .get("error")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
+        let kind = error
+            .get("type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Error");
         let message = error.get("message").and_then(|v| v.as_str()).unwrap_or("");
-        let traceback = error.get("traceback").and_then(|v| v.as_str()).unwrap_or("");
+        let traceback = error
+            .get("traceback")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         let detail = if traceback.is_empty() {
             format!("{kind}: {message}")
         } else {
@@ -113,7 +138,11 @@ fn main() {
                 .body(body)
                 .unwrap()
         })
-        .invoke_handler(tauri::generate_handler![axon_handle, axon_return, axon_smoke_done])
+        .invoke_handler(tauri::generate_handler![
+            axon_handle,
+            axon_return,
+            axon_smoke_done
+        ])
         .setup(|app| {
             // 页面先于本脚本加载：等它 ready 由 JS 里的轮询负责，这里只注入宿主环境。
             if let Some(window) = app.get_webview_window("main") {
