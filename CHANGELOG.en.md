@@ -1,3 +1,14 @@
+## [6.0.1] - 2026-12-12
+
+### Added
+
+- A contract test for the host capability table (`tests/run_host_caps_tests.py`): the cap vocabulary is fixed, both hosts must match the documented matrix exactly, and anything declared unsupported must raise `AxonCapabilityError`. CI runs it in the type-check job.
+- The host capability page gained a "keeping the table honest" section (zh/en) with the order for adding a capability: test expectations → host constant → docs matrix.
+
+### Verified
+
+- 76 / 76 assertions, 12 / 12 host unit checks, 4 / 4 capability contracts; mypy on 31 files.
+
 ## [6.0.0] - 2026-12-11
 
 6.0 marks the "replaceable host" architecture landing: the same frontend and controllers run on

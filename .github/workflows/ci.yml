@@ -468,6 +468,9 @@ jobs:
       - name: pywebview 宿主分派（不需要 GTK）
         working-directory: core-py
         run: uv run python tests/run_pywebview_host_tests.py
+      - name: 宿主能力表契约（caps 与行为不许漂）
+        working-directory: core-py
+        run: uv run python tests/run_host_caps_tests.py
       - name: py.typed 随包发布（PEP 561）
         working-directory: core-py
         run: test -f axon/py.typed
