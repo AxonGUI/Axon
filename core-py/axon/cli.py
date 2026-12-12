@@ -206,9 +206,9 @@ def _vendorize_web_dependency(web_dir: Path) -> None:
 
 
 def _write_project_pyproject(
-    target: Path, name: str, template_id: str, shell_deps: list[str], extra_deps: list[str] = ()
+    target: Path, name: str, template_id: str, shell_deps: list[str], extra_deps: list[str] | None = None
 ) -> None:
-    deps = ["axon-gui", *shell_deps, *extra_deps]
+    deps = ["axon-gui", *shell_deps, *(extra_deps or [])]
     deps_text = ", ".join(json.dumps(d) for d in deps)
     (target / "pyproject.toml").write_text(
         f"""[project]
