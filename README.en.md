@@ -6,8 +6,8 @@
 
 # Axon (package name `axon-gui`)
 
-[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%206.0.0-3451b2)](https://pypi.org/project/axon-gui/)
-[![npm](https://img.shields.io/badge/npm-axon--gui%202.0.0-cb3837)](https://www.npmjs.com/package/axon-gui)
+[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%206.0.1-3451b2)](https://pypi.org/project/axon-gui/)
+[![npm](https://img.shields.io/badge/npm-axon--gui%202.0.1-cb3837)](https://www.npmjs.com/package/axon-gui)
 [![docs](https://img.shields.io/badge/docs-GitHub%20Pages-3451b2)](https://axongui.github.io/en/)
 [![release](https://img.shields.io/badge/download-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
