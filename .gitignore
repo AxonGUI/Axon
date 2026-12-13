@@ -21,3 +21,4 @@ sdk/dotnet/**/obj/
 hosts/tauri/target/
 hosts/tauri/web/axon.umd.cjs
 hosts/tauri/gen/
+hosts/tauri/smoke.log
