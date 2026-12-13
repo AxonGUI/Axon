@@ -22,6 +22,24 @@ impl Greeter {
         "你好，Tauri！这句话来自 Rust。".into()
     }
 
+    /// JS → Rust 的大字符串（前端压缩、宿主解压后原样返回）。
+    #[axon]
+    fn echo(&self, text: String) -> String {
+        text
+    }
+
+    /// Rust → 前端的大字符串（宿主压缩、前端解压）。
+    #[axon]
+    fn blob(&self, size: u32) -> String {
+        "x".repeat(size as usize)
+    }
+
+    /// 带 `__axon_gz` 键的用户数据必须原样往返（转义层）。
+    #[axon]
+    fn echo_obj(&self, value: serde_json::Value) -> serde_json::Value {
+        value
+    }
+
     /// Rust → 前端：调页面里注册的 `MyJs.ping`，把返回值带回来。
     #[axon]
     fn ping_js(&self) -> String {
@@ -133,7 +151,7 @@ fn axon_handle(window: WebviewWindow, host: tauri::State<'_, Arc<Host>>, raw: St
 }
 
 fn main() {
-    let host = Arc::new(Host::new(vec![Box::new(Greeter)]).expect("控制器注册失败"));
+    let host = Arc::new(Host::with_codec(vec![Box::new(Greeter)], true).expect("控制器注册失败"));
     tauri::Builder::default()
         .manage(host)
         .register_uri_scheme_protocol("axon", |_app, request| {
@@ -170,9 +188,9 @@ fn main() {
                     "web_name": "MainView",
                     "host": "tauri",
                     "protocol_version": 2,
-                    "caps": [],
-                    "supports_codec": false,
-                    "supports_codec_ret": false,
+                    "caps": ["codec"],
+                    "supports_codec": true,
+                    "supports_codec_ret": true,
                 });
                 let _ = window.eval(&format!("window.__axonHostEnv = {env}"));
             }
