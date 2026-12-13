@@ -1,3 +1,8 @@
+## [6.0.5] - 2026-12-13
+
+- **Cross-window support in the Tauri host**: `AxonCross.windows()` / `call` / `broadcast` / `emit` now work. The host keeps a window registry; cross-window calls are delivered through `__axonInbound` and the page's reply wakes the waiting thread via `axon_return` (10 s default timeout). Windows are created by the host (the example opens a second one with `AXON_TAURI_SECOND=1`); the JS side cannot open windows on its own.
+- The smoke test gained four assertions: `windows()`, cross-window `call`, `broadcast` and `emit` (the CI `tauri-host` job now opens two windows).
+
 ## [6.0.4] - 2026-12-13
 
 - **Tauri 2 + Rust host (experimental)**: new `hosts/tauri` — the window comes from Tauri (WebKitGTK / WebView2 / WKWebView), controllers are written in Rust with `#[axon::controller]` from `sdk/rust`, and the front end uses the new `TauriTransport` (`invoke("axon_handle")` up, `__axonSignal("reply")` down).

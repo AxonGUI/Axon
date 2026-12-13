@@ -532,6 +532,7 @@ jobs:
         working-directory: hosts/tauri
         env:
           AXON_WEB_ROOT: ${{ github.workspace }}/hosts/tauri/web
+          AXON_TAURI_SECOND: "1"
           WEBKIT_DISABLE_COMPOSITING_MODE: "1"
         run: |
           timeout 90 xvfb-run -a -s "-screen 0 1280x800x24" ./target/release/axon-tauri-host \

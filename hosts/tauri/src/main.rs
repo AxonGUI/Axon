@@ -10,6 +10,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axon_controller::Host;
+
+mod cross;
+use cross::{Cross, CrossServer};
 use tauri::{Manager, WebviewWindow};
 
 /// 示例控制器：真正使用时把它换成应用自己的控制器。
@@ -82,9 +85,11 @@ fn serve_file(path: &std::path::Path) -> Option<Vec<u8>> {
 }
 
 #[tauri::command]
-fn axon_return(raw: String) -> String {
-    // Rust 控制器 → 前端：前端执行完的回包从这条路进来。
-    axon_controller::js::resolve_return(&raw);
+fn axon_return(state: tauri::State<'_, AppState>, raw: String) -> String {
+    // 前端回包：先看是不是跨窗口调用的等待项，再交给 Rust 控制器 → 前端的通道。
+    if !state.cross.resolve_return(&raw) {
+        axon_controller::js::resolve_return(&raw);
+    }
     "{}".into()
 }
 
@@ -95,10 +100,10 @@ fn axon_smoke_done(app: tauri::AppHandle, ok: bool, detail: String) {
 }
 
 #[tauri::command]
-fn axon_handle(window: WebviewWindow, host: tauri::State<'_, Arc<Host>>, raw: String) -> String {
+fn axon_handle(window: WebviewWindow, state: tauri::State<'_, AppState>, raw: String) -> String {
     // 分派放到工作线程：控制器里可能反过来等前端（`js::call`），
     // 若在 IPC 线程上阻塞，`axon_return` 会排在后面，直到超时才被处理。
-    let host = Arc::clone(&host);
+    let host = Arc::clone(&state.host);
     std::thread::spawn(move || {
         let response: serde_json::Value =
             serde_json::from_str(&host.dispatch_line(&raw)).unwrap_or(serde_json::Value::Null);
@@ -150,10 +155,25 @@ fn axon_handle(window: WebviewWindow, host: tauri::State<'_, Arc<Host>>, raw: St
     "{}".into()
 }
 
+struct AppState {
+    host: Arc<Host>,
+    cross: Arc<Cross>,
+}
+
 fn main() {
-    let host = Arc::new(Host::with_codec(vec![Box::new(Greeter)], true).expect("控制器注册失败"));
+    let cross = Arc::new(Cross::default());
+    let host = Arc::new(
+        Host::with_codec(
+            vec![Box::new(Greeter), Box::new(CrossServer(Arc::clone(&cross)))],
+            true,
+        )
+        .expect("控制器注册失败"),
+    );
     tauri::Builder::default()
-        .manage(host)
+        .manage(AppState {
+            host,
+            cross: Arc::clone(&cross),
+        })
         .register_uri_scheme_protocol("axon", |_app, request| {
             let path = request.uri().path().trim_start_matches('/');
             let path = if path.is_empty() { "index.html" } else { path };
@@ -175,26 +195,47 @@ fn main() {
             axon_smoke_done
         ])
         .setup(|app| {
-            // 页面先于本脚本加载：等它 ready 由 JS 里的轮询负责，这里只注入宿主环境。
-            if let Some(window) = app.get_webview_window("main") {
-                let pusher_window = window.clone();
-                axon_controller::js::install(move |json: &str| {
-                    let literal = serde_json::to_string(json).unwrap_or_else(|_| "\"\"".into());
-                    let _ = pusher_window.eval(&format!(
-                        "window.__axonInbound && window.__axonInbound({literal})"
-                    ));
-                });
+            // 冒烟/演示要第二个窗口时由环境变量打开；默认单窗口。
+            if std::env::var("AXON_TAURI_SECOND").as_deref() == Ok("1") {
+                let url = "axon://localhost/index.html".parse().expect("合法 URL");
+                let _ = tauri::WebviewWindowBuilder::new(
+                    app,
+                    "second",
+                    tauri::WebviewUrl::External(url),
+                )
+                .title("Axon · second")
+                .inner_size(420.0, 260.0)
+                .build();
+            }
+            let state = app.state::<AppState>();
+            for (label, window) in app.webview_windows() {
+                state.cross.register_window(&label, window.clone());
                 let env = serde_json::json!({
-                    "web_name": "MainView",
+                    "web_name": label,
                     "host": "tauri",
                     "protocol_version": 2,
-                    "caps": ["codec"],
+                    "caps": ["codec", "window"],
                     "supports_codec": true,
                     "supports_codec_ret": true,
                 });
                 let _ = window.eval(&format!("window.__axonHostEnv = {env}"));
+                if label == "main" {
+                    let pusher_window = window.clone();
+                    axon_controller::js::install(move |json: &str| {
+                        let literal = serde_json::to_string(json).unwrap_or_else(|_| "\"\"".into());
+                        let _ = pusher_window.eval(&format!(
+                            "window.__axonInbound && window.__axonInbound({literal})"
+                        ));
+                    });
+                }
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                let cross = Arc::clone(&window.app_handle().state::<AppState>().cross);
+                cross.unregister_window(window.label());
+            }
         })
         .run(tauri::generate_context!())
         .expect("Tauri 启动失败");

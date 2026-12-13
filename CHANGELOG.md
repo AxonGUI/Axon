@@ -1,3 +1,8 @@
+## [6.0.5] - 2026-12-13
+
+- **Tauri 宿主支持跨窗口**：`AxonCross.windows()` / `call` / `broadcast` / `emit` 可用。宿主登记窗口表，跨窗口调用经 `__axonInbound` 送进目标窗口，前端回包从 `axon_return` 唤醒等待线程（默认 10 秒超时）。窗口由宿主创建（示例用 `AXON_TAURI_SECOND=1` 开第二个），JS 侧不能自行开窗。
+- 冒烟新增四条：`windows()`、跨窗口 `call`、`broadcast`、`emit`（CI 的 `tauri-host` 作业同时开两个窗口）。
+
 ## [6.0.4] - 2026-12-13
 
 - **Tauri 2 + Rust 宿主（实验）**：新增 `hosts/tauri`——窗口由 Tauri 提供（WebKitGTK / WebView2 / WKWebView），控制器用 `sdk/rust` 的 `#[axon::controller]` 写在 Rust 里，前端用新的 `TauriTransport`（`invoke("axon_handle")` 上行、`__axonSignal("reply")` 下行）。
