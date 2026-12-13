@@ -22,8 +22,16 @@ async function waitForTauri(timeoutMs = 15000) {
     const greeting = await lib.Axon.Greeter.greet();
     const pong = await lib.Axon.Greeter.ping_js();
     if (pong !== "pong-from-js") throw new Error("Rust→JS 回包不对: " + pong);
+    const big = "x".repeat(300 * 1024);
+    const echoed = await lib.Axon.Greeter.echo(big);
+    if (echoed !== big) throw new Error("JS→Rust 大参数不对: " + echoed.length);
+    const blob = await lib.Axon.Greeter.blob(300 * 1024);
+    if (blob !== big) throw new Error("Rust→JS 大回包不对: " + blob.length);
+    const obj = await lib.Axon.Greeter.echo_obj({ __axon_gz: "user-data" });
+    if (obj.__axon_gz !== "user-data" || "__axon_esc" in obj)
+      throw new Error("转义往返不对: " + JSON.stringify(obj));
     document.getElementById("greeting").textContent = greeting;
-    await done(true, greeting + " / " + pong);
+    await done(true, greeting + " / " + pong + " / big=ok esc=ok");
   } catch (error) {
     document.getElementById("greeting").textContent = String(error);
     await done(false, String(error));

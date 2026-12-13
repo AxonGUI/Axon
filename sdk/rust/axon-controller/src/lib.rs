@@ -22,6 +22,8 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+pub mod codec;
+
 pub mod js;
 
 pub use axon_controller_macros::controller;
@@ -113,10 +115,16 @@ struct Registry {
 /// stdio 的 `serve` 与 Tauri/其它图形宿主共用它，语义只有一份。
 pub struct Host {
     registry: Vec<Registry>,
+    codec: bool,
 }
 
 impl Host {
     pub fn new(controllers: Vec<Box<dyn Server>>) -> Result<Self, String> {
+        Self::with_codec(controllers, false)
+    }
+
+    /// `codec` 为真时：入参先解码、回包前编码（与 Python 端 `AxonCodec` 同规则）。
+    pub fn with_codec(controllers: Vec<Box<dyn Server>>, codec: bool) -> Result<Self, String> {
         let mut registry = Vec::new();
         for controller in controllers {
             let name = controller.name();
@@ -130,7 +138,7 @@ impl Host {
                 server: Mutex::new(controller),
             });
         }
-        Ok(Self { registry })
+        Ok(Self { registry, codec })
     }
 
     pub fn hello(&self) -> Value {
@@ -139,7 +147,7 @@ impl Host {
 
     /// 一条 JSON 行 → 一条 JSON 响应（字符串，不含换行）。
     pub fn dispatch_line(&self, line: &str) -> String {
-        let response = dispatch_line(line, &self.registry);
+        let response = dispatch_line(line, &self.registry, self.codec);
         serde_json::to_string(&response).unwrap_or_else(|_| "{}".into())
     }
 }
@@ -164,7 +172,7 @@ pub fn serve(controllers: Vec<Box<dyn Server>>) -> i32 {
         }
         let host = Arc::clone(&host);
         workers.push(std::thread::spawn(move || {
-            write_line(&dispatch_line(&line, &host.registry));
+            write_text(&host.dispatch_line(&line));
         }));
     }
     for worker in workers {
@@ -206,7 +214,7 @@ fn hello(registry: &[Registry]) -> Value {
     })
 }
 
-fn dispatch_line(line: &str, registry: &[Registry]) -> Value {
+fn dispatch_line(line: &str, registry: &[Registry], codec: bool) -> Value {
     let parsed: Value = match serde_json::from_str(line) {
         Ok(value) => value,
         Err(error) => {
@@ -257,6 +265,17 @@ fn dispatch_line(line: &str, registry: &[Registry]) -> Value {
         .get("kwargs")
         .and_then(Value::as_object)
         .unwrap_or(&empty_kwargs);
+    let (args, kwargs) = if codec {
+        (
+            args.iter().map(codec::decode).collect::<Vec<Value>>(),
+            kwargs
+                .iter()
+                .map(|(key, value)| (key.clone(), codec::decode(value)))
+                .collect::<Map<String, Value>>(),
+        )
+    } else {
+        (args.to_vec(), kwargs.clone())
+    };
     let target = parsed
         .get("prop")
         .or_else(|| parsed.get("name"))
@@ -270,7 +289,7 @@ fn dispatch_line(line: &str, registry: &[Registry]) -> Value {
         Err(poisoned) => poisoned.into_inner(),
     };
     let result = match op {
-        "call" => server.call(target, args, kwargs),
+        "call" => server.call(target, &args, &kwargs),
         "get" => server.get(target),
         "set" => {
             let value = parsed
@@ -283,7 +302,7 @@ fn dispatch_line(line: &str, registry: &[Registry]) -> Value {
         other => Err(protocol_error("unknown_op", other)),
     };
     match result {
-        Ok(value) => ok_response(id, value),
+        Ok(value) => ok_response(id, if codec { codec::encode(&value) } else { value }),
         Err(error) => error_response(id, error),
     }
 }
@@ -312,6 +331,13 @@ fn error_response(id: Value, error: InvokeError) -> Value {
 
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+fn write_text(text: &str) {
+    let mut out = std::io::stdout().lock();
+    let _ = out.write_all(text.as_bytes());
+    let _ = out.write_all(b"\n");
+    let _ = out.flush();
+}
 
 fn write_line(message: &Value) {
     if SHUTDOWN.load(Ordering::Relaxed) {
