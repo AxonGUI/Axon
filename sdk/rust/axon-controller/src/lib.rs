@@ -22,6 +22,8 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+pub mod js;
+
 pub use axon_controller_macros::controller;
 
 /// 调用失败：`type` 是给人看的错误类型名（协议错误固定 `AxonInvokeError`）。

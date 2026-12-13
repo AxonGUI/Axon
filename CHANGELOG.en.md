@@ -2,7 +2,8 @@
 
 - **Tauri 2 + Rust host (experimental)**: new `hosts/tauri` — the window comes from Tauri (WebKitGTK / WebView2 / WKWebView), controllers are written in Rust with `#[axon::controller]` from `sdk/rust`, and the front end uses the new `TauriTransport` (`invoke("axon_handle")` up, `__axonSignal("reply")` down).
 - The Rust controller SDK now exposes `Host`: `Host::new(controllers)` / `hello()` / `dispatch_line(line)`, shared by the stdio `serve()` and the Tauri host. `dispatch_line` accepts both the stdio shape (`id/controller/op/name`) and the graphical-host shape (`call_id/controller_id/type/prop`).
-- Scope: single window, `call` / `get` / `set`, async replies; no compression, sync calls, multi-window or tray, and `Axon.caps` is empty. CI gained a `tauri-host` job (xvfb window smoke, asserts `SMOKE PASS`).
+- Controller → front end: `axon_controller::js::call(...)` (the host `install`s a pusher, the page replies through `axon_return` and wakes the waiting thread, 5 s timeout); dispatch runs on a worker thread so a controller waiting on the front end cannot wedge the IPC thread.
+- Scope: single window, `call` / `get` / `set`, async replies and two-way calls; no compression, sync calls, multi-window or tray, and `Axon.caps` is empty. CI gained a `tauri-host` job (xvfb window smoke, asserts `SMOKE PASS`).
 
 ## [6.0.3] - 2026-12-12
 
