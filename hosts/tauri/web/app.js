@@ -47,11 +47,16 @@ async function waitForTauri(timeoutMs = 15000) {
     }
     if (!windows.includes("second"))
       throw new Error("second 窗口没上线: " + JSON.stringify(windows));
-    const cross = await lib.AxonCross.call({
-      web: "second",
-      controller: "MyJs",
-      func: "ping",
-    });
+    // 第二个窗口的页面可能还没装好 transport：重试几次，超时就算了。
+    let cross = null;
+    for (let attempt = 0; attempt < 5 && cross !== "pong-from-js"; attempt += 1) {
+      try {
+        cross = await lib.AxonCross.call({ web: "second", controller: "MyJs", func: "ping" });
+      } catch (error) {
+        if (attempt === 4) throw error;
+        await sleep(300);
+      }
+    }
     if (cross !== "pong-from-js") throw new Error("跨窗口 call 不对: " + cross);
     const sent = await lib.AxonCross.emit("smoke-event", 7);
     if (sent.count !== 2) throw new Error("emit 计数不对: " + JSON.stringify(sent));
