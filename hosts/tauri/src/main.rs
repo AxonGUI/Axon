@@ -7,6 +7,7 @@
 //! 控制器用 `sdk/rust` 的 `#[axon::controller]` 写；宿主只负责窗口、协议与回推。
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axon_controller::Host;
 use tauri::{Manager, WebviewWindow};
@@ -19,6 +20,15 @@ impl Greeter {
     #[axon]
     fn greet(&self) -> String {
         "你好，Tauri！这句话来自 Rust。".into()
+    }
+
+    /// Rust → 前端：调页面里注册的 `MyJs.ping`，把返回值带回来。
+    #[axon]
+    fn ping_js(&self) -> String {
+        match axon_controller::js::call("MyJs", "ping", Vec::new(), 5000) {
+            Ok(value) => value.as_str().unwrap_or("?").to_string(),
+            Err(error) => format!("ERR {error}"),
+        }
     }
 }
 
@@ -54,8 +64,9 @@ fn serve_file(path: &std::path::Path) -> Option<Vec<u8>> {
 }
 
 #[tauri::command]
-fn axon_return(_raw: String) -> String {
-    // Python → JS 调用（回程）留给下一步；MVP 先确认命令存在。
+fn axon_return(raw: String) -> String {
+    // Rust 控制器 → 前端：前端执行完的回包从这条路进来。
+    axon_controller::js::resolve_return(&raw);
     "{}".into()
 }
 
@@ -66,61 +77,63 @@ fn axon_smoke_done(app: tauri::AppHandle, ok: bool, detail: String) {
 }
 
 #[tauri::command]
-fn axon_handle(window: WebviewWindow, host: tauri::State<'_, Host>, raw: String) -> String {
-    let response: serde_json::Value =
-        serde_json::from_str(&host.dispatch_line(&raw)).unwrap_or(serde_json::Value::Null);
-    // 前端回包形状是数组 [call_id, "resolve"|"reject", data]（与 pywebview 一致）。
-    let id = response
-        .get("id")
-        .cloned()
-        .unwrap_or(serde_json::Value::Null);
-    let reply = if response
-        .get("ok")
-        .and_then(|ok| ok.as_bool())
-        .unwrap_or(false)
-    {
-        serde_json::json!([
-            id,
-            "resolve",
-            response
-                .get("value")
-                .cloned()
-                .unwrap_or(serde_json::Value::Null)
-        ])
-    } else {
-        let error = response
-            .get("error")
+fn axon_handle(window: WebviewWindow, host: tauri::State<'_, Arc<Host>>, raw: String) -> String {
+    // 分派放到工作线程：控制器里可能反过来等前端（`js::call`），
+    // 若在 IPC 线程上阻塞，`axon_return` 会排在后面，直到超时才被处理。
+    let host = Arc::clone(&host);
+    std::thread::spawn(move || {
+        let response: serde_json::Value =
+            serde_json::from_str(&host.dispatch_line(&raw)).unwrap_or(serde_json::Value::Null);
+        let id = response
+            .get("id")
             .cloned()
             .unwrap_or(serde_json::Value::Null);
-        let kind = error
-            .get("type")
-            .and_then(|v| v.as_str())
-            .unwrap_or("Error");
-        let message = error.get("message").and_then(|v| v.as_str()).unwrap_or("");
-        let traceback = error
-            .get("traceback")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let detail = if traceback.is_empty() {
-            format!("{kind}: {message}")
+        let reply = if response
+            .get("ok")
+            .and_then(|ok| ok.as_bool())
+            .unwrap_or(false)
+        {
+            serde_json::json!([
+                id,
+                "resolve",
+                response
+                    .get("value")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null)
+            ])
         } else {
-            format!("{kind}: {message}\n{traceback}")
+            let error = response
+                .get("error")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null);
+            let kind = error
+                .get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Error");
+            let message = error.get("message").and_then(|v| v.as_str()).unwrap_or("");
+            let traceback = error
+                .get("traceback")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let detail = if traceback.is_empty() {
+                format!("{kind}: {message}")
+            } else {
+                format!("{kind}: {message}\n{traceback}")
+            };
+            serde_json::json!([id, "reject", detail])
         };
-        serde_json::json!([id, "reject", detail])
-    };
-    // 协议是「异步回包」：命令本身只确认收到，结果走 __axonSignal。
-    // 第二个参数是「JS 字符串字面量」：先把回包序列化成 JSON 文本，再把它当字符串序列化一次。
-    let reply_text = serde_json::to_string(&reply).unwrap_or_else(|_| "[]".into());
-    let script = format!(
-        "window.__axonSignal && window.__axonSignal('reply', {})",
-        serde_json::to_string(&reply_text).unwrap_or_else(|_| "\"[]\"".into())
-    );
-    let _ = window.eval(&script);
+        let reply_text = serde_json::to_string(&reply).unwrap_or_else(|_| "[]".into());
+        let script = format!(
+            "window.__axonSignal && window.__axonSignal('reply', {})",
+            serde_json::to_string(&reply_text).unwrap_or_else(|_| "\"[]\"".into())
+        );
+        let _ = window.eval(&script);
+    });
     "{}".into()
 }
 
 fn main() {
-    let host = Host::new(vec![Box::new(Greeter)]).expect("控制器注册失败");
+    let host = Arc::new(Host::new(vec![Box::new(Greeter)]).expect("控制器注册失败"));
     tauri::Builder::default()
         .manage(host)
         .register_uri_scheme_protocol("axon", |_app, request| {
@@ -146,6 +159,13 @@ fn main() {
         .setup(|app| {
             // 页面先于本脚本加载：等它 ready 由 JS 里的轮询负责，这里只注入宿主环境。
             if let Some(window) = app.get_webview_window("main") {
+                let pusher_window = window.clone();
+                axon_controller::js::install(move |json: &str| {
+                    let literal = serde_json::to_string(json).unwrap_or_else(|_| "\"\"".into());
+                    let _ = pusher_window.eval(&format!(
+                        "window.__axonInbound && window.__axonInbound({literal})"
+                    ));
+                });
                 let env = serde_json::json!({
                     "web_name": "MainView",
                     "host": "tauri",

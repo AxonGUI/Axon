@@ -16,9 +16,14 @@ async function waitForTauri(timeoutMs = 15000) {
     const lib = window.axon;
     lib.setTransport(new lib.TauriTransport());
     await lib.AxonInit();
+    lib.AxonController.register("MyJs", {
+      ping: () => "pong-from-js",
+    });
     const greeting = await lib.Axon.Greeter.greet();
+    const pong = await lib.Axon.Greeter.ping_js();
+    if (pong !== "pong-from-js") throw new Error("Rust→JS 回包不对: " + pong);
     document.getElementById("greeting").textContent = greeting;
-    await done(true, greeting);
+    await done(true, greeting + " / " + pong);
   } catch (error) {
     document.getElementById("greeting").textContent = String(error);
     await done(false, String(error));
