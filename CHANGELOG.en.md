@@ -1,9 +1,10 @@
-## [6.0.4] - unreleased
+## [6.0.4] - 2026-12-13
 
 - **Tauri 2 + Rust host (experimental)**: new `hosts/tauri` — the window comes from Tauri (WebKitGTK / WebView2 / WKWebView), controllers are written in Rust with `#[axon::controller]` from `sdk/rust`, and the front end uses the new `TauriTransport` (`invoke("axon_handle")` up, `__axonSignal("reply")` down).
 - The Rust controller SDK now exposes `Host`: `Host::new(controllers)` / `hello()` / `dispatch_line(line)`, shared by the stdio `serve()` and the Tauri host. `dispatch_line` accepts both the stdio shape (`id/controller/op/name`) and the graphical-host shape (`call_id/controller_id/type/prop`).
 - Controller → front end: `axon_controller::js::call(...)` (the host `install`s a pusher, the page replies through `axon_return` and wakes the waiting thread, 5 s timeout); dispatch runs on a worker thread so a controller waiting on the front end cannot wedge the IPC thread.
-- Scope: single window, `call` / `get` / `set`, async replies and two-way calls; no compression, sync calls, multi-window or tray, and `Axon.caps` is empty. CI gained a `tauri-host` job (xvfb window smoke, asserts `SMOKE PASS`).
+- **Large-string compression**: `sdk/rust/axon-controller/src/codec.rs` mirrors `AxonCodec.py` rule for rule (`__axon_gz`/`__axon_esc`, 256KB threshold, 0.9 ratio); `Host::with_codec()` decodes arguments and encodes replies, and the Tauri host declares `caps = ["codec"]`.
+- Scope: single window, `call` / `get` / `set`, async replies, two-way calls and large-string compression; no sync calls, multi-window or tray. CI gained a `tauri-host` job (xvfb window smoke, asserts `SMOKE PASS`).
 
 ## [6.0.3] - 2026-12-12
 
