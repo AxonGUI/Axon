@@ -12,32 +12,25 @@
   </head>
   <body>
     <pre id="out">booting…</pre>
-    <script>window.__axonT0 = Date.now(); window.onerror = function (m, s, l) { window.__axonErr = String(m) + " @" + l; };</script>
-    <script src="axon.bundle.js"></script>
     <script>
-      // 与 Qt 页同样的断言，只是先等 pywebview 注入 api，再换传输、再加载 tests.js。
+      window.__axonT0 = Date.now();
+      window.onerror = function (m, s, l) { window.__axonErr = String(m) + " @" + l; };
       window.__axonWebName = "testWeb";
-      window.__axonBooted = false;
-      function boot() {
-        if (window.__axonBooted) return true;
-        const api = window.pywebview && window.pywebview.api;
-        if (!api || typeof api.axon_handle !== "function") return false;
-        window.__axonBooted = true;
-        AxonLib.setTransport(new AxonLib.PyWebviewTransport());
-        AxonLib.AxonInit().then(function () { window.__axonInit = 'ok'; }).catch(function (e) { window.__axonInit = 'err:' + e; });
-        const s = document.createElement("script");
-        s.src = "tests.js";
-        // 动态注入的脚本不会再触发 window 的 load 事件，这里显式开跑
-        s.onload = function () {
-          if (window.__runTests) window.__runTests().catch(function () {});
-        };
-        document.body.appendChild(s);
-        return true;
-      }
-      window.addEventListener("pywebviewready", boot);
-      const timer = setInterval(() => {
-        if (boot()) clearInterval(timer);
-      }, 50);
+      // tests.js 会先等这个 promise 再 AxonInit：等 pywebview 注入 api、换掉默认传输。
+      window.__axonTransportPromise = new Promise(function (resolve) {
+        function boot() {
+          if (window.__axonBooted) return;
+          const api = window.pywebview && window.pywebview.api;
+          if (!api || typeof api.axon_handle !== "function") { setTimeout(boot, 50); return; }
+          window.__axonBooted = true;
+          AxonLib.setTransport(new AxonLib.PyWebviewTransport());
+          resolve();
+        }
+        window.addEventListener("pywebviewready", boot);
+        boot();
+      });
     </script>
+    <script src="axon.bundle.js"></script>
+    <script src="tests.js"></script>
   </body>
 </html>

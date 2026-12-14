@@ -13,7 +13,8 @@
   );
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const initPromise = AxonInit();
+  // 宿主可以先挂 __axonTransportPromise：等传输就绪再初始化（pywebview 需要）
+  const initPromise = (window.__axonTransportPromise || Promise.resolve()).then(() => AxonInit());
 
   function record(name, ok, detail) {
     const item = { name, ok: !!ok, detail: detail === undefined ? "" : String(detail) };
@@ -91,7 +92,7 @@
 
   window.__runTests = async function runTests() {
     /* 0. 初始化 —— 双模式状态 */
-    const status = await AxonInit();
+    const status = await initPromise;
     record(
       "init/connected",
       status && status.connected && status.ready,
