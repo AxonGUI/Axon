@@ -29,7 +29,7 @@ TEMPLATES_BRANCH = "main"
 TEMPLATES_ZIP = f"{TEMPLATES_REPO}/archive/refs/heads/{TEMPLATES_BRANCH}.zip"
 BACKEND_ZIP = "https://github.com/AxonGUI/Axon/archive/refs/heads/main.zip"
 NPM_REGISTRY = "https://registry.npmjs.org"
-DEFAULT_TEMPLATE = "vue"
+DEFAULT_TEMPLATE = "pyside6-vue"
 
 # 从模板工程里删掉的东西
 _IGNORE = shutil.ignore_patterns(
@@ -249,10 +249,14 @@ def create_project(
         work = Path(tmp)
         root = _templates_root(work)
         items = _load_index(root)
-        entry = next((it for it in items if it.get("id") == template), None)
+        entry = next(
+            (it for it in items if it.get("id") == template or template in (it.get("aliases") or [])),
+            None,
+        )
         if entry is None:
             ids = ", ".join(it.get("id", "?") for it in items)
             raise SystemExit(f"没有这个模板: {template}（可选: {ids}）")
+        template = entry["id"]
 
         tpl_dir = root / entry["dir"]
         meta = json.loads((tpl_dir / "template.json").read_text(encoding="utf-8"))
@@ -303,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
 
     init = sub.add_parser("init", help="生成一个项目")
     init.add_argument("name", nargs="?", help="项目目录名")
-    init.add_argument("--template", "-t", default=DEFAULT_TEMPLATE, help="模板 id（默认 vue）")
+    init.add_argument("--template", "-t", default=DEFAULT_TEMPLATE, help="模板 id（默认 pyside6-vue；旧 id vue/react/angular/pywebview 仍可用）")
     init.add_argument("--shell", action="store_true", help="无边框窗口版（需要 axon-shell）")
     init.add_argument("--force", action="store_true", help="目标目录非空时覆盖")
     init.add_argument("--dir", default=".", help="生成到哪个目录下（默认当前目录）")

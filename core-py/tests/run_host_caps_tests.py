@@ -17,12 +17,13 @@ import traceback
 from axon.AxonError import AxonCapabilityError
 from axon.hosts.pywebview import PyWebviewHost
 from axon.hosts.pywebview import _PYWEBVIEW_CAPS  # noqa: PLC2701 - 就是要盯住这份常量
-from axon.hosts.qt import QT_CAPS, QtHost
+from axon.hosts.pyside6 import PYSIDE6_CAPS, Pyside6Host
 
 
 # 能力词表：设计文档 host-protocol.md §2 的 caps 段。新增能力先加这里。
 VOCAB = frozenset(
     {
+        "codec",
         "window.multi",
         "window.control",
         "window.screens",
@@ -34,9 +35,11 @@ VOCAB = frozenset(
 
 # 两个宿主的期望集合：改 caps 必须同时改这一行（这就是漂移警报）。
 EXPECTED = {
-    "qt": frozenset(
+    "pyside6": frozenset(
         {
-            "window.multi",
+            "codec",
+            "codec",
+        "window.multi",
             "window.control",
             "window.screens",
             "scheme.range",
@@ -44,7 +47,7 @@ EXPECTED = {
         }
     ),
     "pywebview": frozenset(
-        {"window.control", "window.multi", "window.screens", "window.frameless"}
+        {"codec", "window.control", "window.multi", "window.screens", "window.frameless"}
     ),
 }
 
@@ -61,15 +64,15 @@ def _fake_window() -> object:
 
 
 def caps_are_in_vocabulary() -> None:
-    assert set(QT_CAPS) <= VOCAB, f"qt 里出现词表外能力: {set(QT_CAPS) - VOCAB}"
+    assert set(PYSIDE6_CAPS) <= VOCAB, f"pyside6 里出现词表外能力: {set(PYSIDE6_CAPS) - VOCAB}"
     assert set(_PYWEBVIEW_CAPS) <= VOCAB, (
         f"pywebview 里出现词表外能力: {set(_PYWEBVIEW_CAPS) - VOCAB}"
     )
 
 
 def caps_exactly_match_documented_matrix() -> None:
-    assert set(QT_CAPS) == set(EXPECTED["qt"]), (
-        f"qt caps 漂移: +{set(QT_CAPS) - EXPECTED['qt']} -{EXPECTED['qt'] - set(QT_CAPS)}"
+    assert set(PYSIDE6_CAPS) == set(EXPECTED["pyside6"]), (
+        f"pyside6 caps 漂移: +{set(PYSIDE6_CAPS) - EXPECTED['pyside6']} -{EXPECTED['pyside6'] - set(PYSIDE6_CAPS)}"
     )
     assert set(_PYWEBVIEW_CAPS) == set(EXPECTED["pywebview"]), (
         f"pywebview caps 漂移: +{set(_PYWEBVIEW_CAPS) - EXPECTED['pywebview']} "
@@ -92,13 +95,13 @@ def pywebview_rejects_declared_unsupported_ops() -> None:
 def qt_registers_itself_and_declares_range() -> None:
     from axon.host import get_active_host
 
-    host = QtHost()
-    assert host.caps() == QT_CAPS
-    assert get_active_host() is host, "QtHost 没把自己登记为活跃宿主"
+    host = Pyside6Host()
+    assert host.caps() == PYSIDE6_CAPS
+    assert get_active_host() is host, "Pyside6Host 没把自己登记为活跃宿主"
     assert "scheme.range" in host.caps()
     # sync 从来没有实现（WebView 的 IPC 是 Promise），不许再声明回来：
     # 真要做必须先有 BlockingQueuedConnection/Atomics 路径 + 对应断言。
-    assert "sync" not in QT_CAPS and "sync" not in VOCAB
+    assert "sync" not in PYSIDE6_CAPS and "sync" not in VOCAB
 
 
 CHECKS = [

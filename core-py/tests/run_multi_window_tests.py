@@ -348,37 +348,37 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             record("lifecycle/call-closed", "not found" in str(exc), str(exc))
 
-        # 宿主契约（Step 1a）：QtHost 与 AxonGUI 是同一份窗口表
-        from axon.hosts import QtHost
-        from axon.hosts.qt import host as qt_host
+        # 宿主契约（Step 1a）：Pyside6Host 与 AxonGUI 是同一份窗口表
+        from axon.hosts import Pyside6Host
+        from axon.hosts.pyside6 import host as pyside6_host
 
         record(
             "host/caps-no-sync",
-            isinstance(qt_host, QtHost) and "sync" not in qt_host.caps(),
-            f"caps={sorted(qt_host.caps())}",
+            isinstance(pyside6_host, Pyside6Host) and "sync" not in pyside6_host.caps(),
+            f"caps={sorted(pyside6_host.caps())}",
         )
         record(
             "host/windows-shared",
-            qt_host.windows() == AxonGUI.windows(),
-            f"host={qt_host.windows()} gui={AxonGUI.windows()}",
+            pyside6_host.windows() == AxonGUI.windows(),
+            f"host={pyside6_host.windows()} gui={AxonGUI.windows()}",
         )
-        probe = qt_host.open_window("HostProbe", f"{base}?web=HostProbe")
+        probe = pyside6_host.open_window("HostProbe", f"{base}?web=HostProbe")
         probe.resize(400, 300)
         probe.show()
         record(
             "host/open-window",
-            "HostProbe" in qt_host.windows(),
-            f"windows={qt_host.windows()}",
+            "HostProbe" in pyside6_host.windows(),
+            f"windows={pyside6_host.windows()}",
         )
-        qt_host.close_window("HostProbe")
+        pyside6_host.close_window("HostProbe")
         deadline = time.time() + 5
         while time.time() < deadline and "HostProbe" in AxonGUI.windows():
             app.processEvents()
             time.sleep(0.05)
         record(
             "host/close-window",
-            "HostProbe" not in qt_host.windows(),
-            f"windows={qt_host.windows()}",
+            "HostProbe" not in pyside6_host.windows(),
+            f"windows={pyside6_host.windows()}",
         )
 
         # UI 线程投递（Step S1）：工作线程调用，函数必须在 UI 线程执行
@@ -426,37 +426,37 @@ def main() -> int:
         # 壳原语（Step S2）：窗口控制/状态/屏幕/拖动区
         record(
             "shell/caps",
-            {"window.control", "window.screens"} <= set(qt_host.caps())
-            and not {"window.drag", "window.tray", "devtools"} & set(qt_host.caps()),
-            f"caps={sorted(qt_host.caps())}",
+            {"window.control", "window.screens"} <= set(pyside6_host.caps())
+            and not {"window.drag", "window.tray", "devtools"} & set(pyside6_host.caps()),
+            f"caps={sorted(pyside6_host.caps())}",
         )
-        state = qt_host.window_state("A")
+        state = pyside6_host.window_state("A")
         record(
             "shell/window-state",
             {"visible", "maximized", "fullscreen", "x", "y", "width", "height"} <= set(state),
             f"keys={sorted(state)}",
         )
-        qt_host.window_control("A", "maximize")
+        pyside6_host.window_control("A", "maximize")
         app.processEvents()
-        maximized = qt_host.window_state("A")["maximized"]
-        qt_host.window_control("A", "restore")
+        maximized = pyside6_host.window_state("A")["maximized"]
+        pyside6_host.window_control("A", "restore")
         app.processEvents()
         record(
             "shell/maximize-restore",
-            maximized is True and qt_host.window_state("A")["maximized"] is False,
+            maximized is True and pyside6_host.window_state("A")["maximized"] is False,
             f"maximized={maximized}",
         )
-        qt_host.window_control("A", "fullscreen", on=True)
+        pyside6_host.window_control("A", "fullscreen", on=True)
         app.processEvents()
-        full = qt_host.window_state("A")["fullscreen"]
-        qt_host.window_control("A", "fullscreen", on=False)
+        full = pyside6_host.window_state("A")["fullscreen"]
+        pyside6_host.window_control("A", "fullscreen", on=False)
         app.processEvents()
         record(
             "shell/fullscreen",
-            full is True and qt_host.window_state("A")["fullscreen"] is False,
+            full is True and pyside6_host.window_state("A")["fullscreen"] is False,
             f"fullscreen={full}",
         )
-        screens = qt_host.screens()
+        screens = pyside6_host.screens()
         record(
             "shell/screens",
             bool(screens) and screens[0]["width"] > 0 and isinstance(screens[0]["primary"], bool),

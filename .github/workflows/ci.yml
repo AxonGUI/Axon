@@ -289,14 +289,14 @@ jobs:
           components: clippy, rustfmt
       - name: 格式与 lint
         run: |
-          cargo fmt --check --manifest-path sdk/rust/Cargo.toml
-          cargo clippy --all-targets --manifest-path sdk/rust/Cargo.toml -- -D warnings
+          cargo fmt --all --check --manifest-path Cargo.toml
+          cargo clippy --manifest-path Cargo.toml -p axon-controller -p axon-controller-macros -p axon-echo -p axon-multi --all-targets -- -D warnings
       - name: 构建 echo / multi
-        run: cargo build --release --locked -p axon-echo -p axon-multi --manifest-path sdk/rust/Cargo.toml
+        run: cargo build --release --locked -p axon-echo -p axon-multi --manifest-path Cargo.toml
       - name: 一致性套件（单控制器）
-        run: AXON_CONFORMANCE_PROFILE=rust node sdk/node/conformance.mjs sdk/rust/target/release/axon-echo
+        run: AXON_CONFORMANCE_PROFILE=rust node sdk/node/conformance.mjs target/release/axon-echo
       - name: 一致性套件（多控制器）
-        run: AXON_CONFORMANCE_PROFILE=rust AXON_CONFORMANCE_MULTI="sdk/rust/target/release/axon-multi" node sdk/node/conformance.mjs sdk/rust/target/release/axon-echo
+        run: AXON_CONFORMANCE_PROFILE=rust AXON_CONFORMANCE_MULTI="target/release/axon-multi" node sdk/node/conformance.mjs target/release/axon-echo
 
   dotnet-sdk:
     needs: changes
@@ -526,16 +526,14 @@ jobs:
       - name: 把前端包放进宿主 web 目录
         run: cp core-js/dist/axon.umd.cjs hosts/rust/tauri/web/
       - name: 构建宿主
-        working-directory: hosts/rust/tauri
-        run: cargo build --release
+        run: cargo build --release -p axon-tauri-host
       - name: 开窗冒烟（xvfb）
-        working-directory: hosts/rust/tauri
         env:
           AXON_WEB_ROOT: ${{ github.workspace }}/hosts/rust/tauri/web
           AXON_TAURI_SECOND: "1"
           WEBKIT_DISABLE_COMPOSITING_MODE: "1"
         run: |
-          timeout 90 xvfb-run -a -s "-screen 0 1280x800x24" ./target/release/axon-tauri-host \
+          timeout 90 xvfb-run -a -s "-screen 0 1280x800x24" target/release/axon-tauri-demo \
             | tee /tmp/tauri.log
           grep -q "SMOKE PASS" /tmp/tauri.log
 
@@ -553,16 +551,14 @@ jobs:
         run: cp core-js/dist/axon.umd.cjs hosts/rust/tauri/web/
       - name: 构建宿主
         shell: bash
-        working-directory: hosts/rust/tauri
-        run: cargo build --release
+        run: cargo build --release -p axon-tauri-host
       - name: 开窗冒烟
         shell: bash
-        working-directory: hosts/rust/tauri
         env:
           AXON_WEB_ROOT: ${{ github.workspace }}/hosts/rust/tauri/web
           AXON_TAURI_SECOND: "1"
         run: |
-          ./target/release/axon-tauri-host.exe | tee /tmp/tauri.log
+          target/release/axon-tauri-demo.exe | tee /tmp/tauri.log
           grep -q "SMOKE PASS" /tmp/tauri.log
 
   tauri-host-macos:
@@ -577,15 +573,13 @@ jobs:
       - name: 把前端包放进宿主 web 目录
         run: cp core-js/dist/axon.umd.cjs hosts/rust/tauri/web/
       - name: 构建宿主
-        working-directory: hosts/rust/tauri
-        run: cargo build --release
+        run: cargo build --release -p axon-tauri-host
       - name: 开窗冒烟
-        working-directory: hosts/rust/tauri
         env:
           AXON_WEB_ROOT: ${{ github.workspace }}/hosts/rust/tauri/web
           AXON_TAURI_SECOND: "1"
         run: |
-          ./target/release/axon-tauri-host | tee /tmp/tauri.log
+          target/release/axon-tauri-demo | tee /tmp/tauri.log
           grep -q "SMOKE PASS" /tmp/tauri.log
 
 
@@ -608,7 +602,6 @@ jobs:
         working-directory: hosts/rust/tauri
         run: npx -y @tauri-apps/cli@2 build --bundles deb
       - name: 校验产物
-        working-directory: hosts/rust/tauri
         run: ls -l target/release/bundle/deb/*.deb
 
   python-syntax:

@@ -1,5 +1,5 @@
 import type { IAxonTransport } from "./AxonTransport.ts";
-import { QWebChannelTransport } from "./hosts/qt.ts";
+import { Pyside6Transport } from "./hosts/pyside6.ts";
 import { WebName } from "./types";
 import { setHostCaps } from "./AxonCaps.ts";
 import { createHostEnv } from "./AxonHostEnv.ts";
@@ -31,7 +31,7 @@ export let AxonChannelStatus: IAxonChannelStatus = {
 let initPromise: Promise<IAxonChannelStatus> | undefined;
 
 // 当前宿主传输。第一个实现是 QWebChannel；后续宿主在 AxonInit 前注入。
-let transport: IAxonTransport = new QWebChannelTransport();
+let transport: IAxonTransport = new Pyside6Transport();
 
 /** 替换宿主传输（供后续宿主/测试使用；必须在第一次 initChannels 之前调用）。 */
 export function setTransport(next: IAxonTransport): void {

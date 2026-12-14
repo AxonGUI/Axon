@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 # window.frameless 用 pywebview 原生参数实现（frameless + easy_drag 整窗拖动）。
 _PYWEBVIEW_CAPS = frozenset(
     {
+        "codec",
         "window.control",
         "window.multi",
         "window.screens",

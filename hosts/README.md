@@ -13,14 +13,14 @@ codec、事件、跨窗口）与宿主无关，宿主只决定**窗口能力**�
 | 前端传输 | `core-js/lib/hosts/<框架>.ts` | `qt.ts`、`pywebview.ts`、`tauri.ts` |
 | 原生宿主 | `hosts/<语言>/<框架>/` | `hosts/rust/tauri/` |
 
-Python 适配必须在包内（`axon.hosts.qt` 是公开导入路径），所以它不在本目录；
+Python 适配必须在包内（`axon.hosts.pyside6` 是公开导入路径），所以它不在本目录；
 本目录只放**非 Python** 的宿主实现。`hosts/README.md` 是索引，别只改一个地方。
 
 ## 现状
 
 | 宿主 | Python 适配 | 前端传输 | 原生宿主 | 能力（caps） |
 | --- | --- | --- | --- | --- |
-| Qt（PySide6） | `core-py/axon/hosts/qt/` | `core-js/lib/hosts/qt.ts` | —（随 PySide6 轮子） | `window.multi` `window.control` `window.screens` `scheme.range` `renderCrash` |
+| Qt（PySide6） | `core-py/axon/hosts/pyside6/` | `core-js/lib/hosts/pyside6.ts` | —（随 PySide6 轮子） | `window.multi` `window.control` `window.screens` `scheme.range` `renderCrash` |
 | pywebview | `core-py/axon/hosts/pywebview/` | `core-js/lib/hosts/pywebview.ts` | — | `window.control` `window.multi` `window.screens` `window.frameless` |
 | Tauri 2 | —（宿主在 Rust 侧） | `core-js/lib/hosts/tauri.ts` | `hosts/rust/tauri/` | `codec` `window.control`（托盘可用时 `+tray`） |
 
