@@ -20,6 +20,7 @@ from typing import Any
 # 与设计文档 caps 矩阵的 qt 列一致。
 PYSIDE6_CAPS = frozenset(
     {
+        "codec",
         "window.multi",
         "window.control",
         "window.screens",

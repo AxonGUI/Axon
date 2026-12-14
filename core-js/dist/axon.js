@@ -1228,4 +1228,4 @@ function Ae() {
 	let e = m.objects;
 	return e.includes("AxonEnv") && e.includes("AxonJSCallHandler") && e.includes("AxonPYCall");
 }
-export { Se as Axon, W as AxonCall, w as AxonChannelLostError, m as AxonChannelStatus, p as AxonChannels, q as AxonController, we as AxonCross, x as AxonError, $ as AxonEvent, De as AxonInit, C as AxonNotConnectedError, T as AxonRemoteError, Y as AxonStore, S as AxonTimeoutError, Te as PyWebviewTransport, d as QWebChannelTransport, Ee as TauriTransport, _ as getTransport, v as initChannels, ue as isAxonConnected, ke as isAxonReady, y as markChannelDisconnected, le as setTransport };
+export { Se as Axon, W as AxonCall, w as AxonChannelLostError, m as AxonChannelStatus, p as AxonChannels, q as AxonController, we as AxonCross, x as AxonError, $ as AxonEvent, De as AxonInit, C as AxonNotConnectedError, T as AxonRemoteError, Y as AxonStore, S as AxonTimeoutError, Te as PyWebviewTransport, d as Pyside6Transport, Ee as TauriTransport, _ as getTransport, v as initChannels, ue as isAxonConnected, ke as isAxonReady, y as markChannelDisconnected, le as setTransport };

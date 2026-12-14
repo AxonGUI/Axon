@@ -15,7 +15,7 @@ export { AxonChannelLostError, AxonError, AxonNotConnectedError, AxonRemoteError
 export { AxonController } from './AxonPYCallHandler.js';
 export { AxonStore } from './AxonStore.js';
 export { PyWebviewTransport } from './hosts/pywebview.js';
-export { QWebChannelTransport } from './hosts/qt.js';
+export { Pyside6Transport } from './hosts/pyside6.js';
 /** AxonInit 的返回值 —— 前端据此决定"交互模式"还是"纯文档模式"。 */
 /** 当前页面跑在哪种形态里：`app` = 有 Python 后端，`web` = 纯网页。 */
 export type AxonMode = "app" | "web";

@@ -23,6 +23,7 @@ from axon.hosts.pyside6 import PYSIDE6_CAPS, Pyside6Host
 # 能力词表：设计文档 host-protocol.md §2 的 caps 段。新增能力先加这里。
 VOCAB = frozenset(
     {
+        "codec",
         "window.multi",
         "window.control",
         "window.screens",
@@ -36,7 +37,9 @@ VOCAB = frozenset(
 EXPECTED = {
     "pyside6": frozenset(
         {
-            "window.multi",
+            "codec",
+            "codec",
+        "window.multi",
             "window.control",
             "window.screens",
             "scheme.range",
@@ -44,7 +47,7 @@ EXPECTED = {
         }
     ),
     "pywebview": frozenset(
-        {"window.control", "window.multi", "window.screens", "window.frameless"}
+        {"codec", "window.control", "window.multi", "window.screens", "window.frameless"}
     ),
 }
 
@@ -61,7 +64,7 @@ def _fake_window() -> object:
 
 
 def caps_are_in_vocabulary() -> None:
-    assert set(PYSIDE6_CAPS) <= VOCAB, f"qt 里出现词表外能力: {set(PYSIDE6_CAPS) - VOCAB}"
+    assert set(PYSIDE6_CAPS) <= VOCAB, f"pyside6 里出现词表外能力: {set(PYSIDE6_CAPS) - VOCAB}"
     assert set(_PYWEBVIEW_CAPS) <= VOCAB, (
         f"pywebview 里出现词表外能力: {set(_PYWEBVIEW_CAPS) - VOCAB}"
     )
