@@ -15,6 +15,12 @@ mod cross;
 use cross::{Cross, CrossServer};
 use tauri::{Manager, WebviewWindow};
 
+/// 自定义协议在 Windows 上映射成 `http://<scheme>.localhost`，macOS/Linux 用 `scheme://localhost`。
+#[cfg(windows)]
+const PAGE_URL: &str = "http://axon.localhost/index.html";
+#[cfg(not(windows))]
+const PAGE_URL: &str = "axon://localhost/index.html";
+
 /// 示例控制器：真正使用时把它换成应用自己的控制器。
 struct Greeter;
 
@@ -160,6 +166,46 @@ struct AppState {
     cross: Arc<Cross>,
 }
 
+/// 窗口控制：close/minimize/maximize/unmaximize/fullscreen/unfullscreen/focus/hide/show。
+#[tauri::command]
+fn axon_window_control(
+    app: tauri::AppHandle,
+    label: String,
+    op: String,
+) -> Result<serde_json::Value, String> {
+    let window = app
+        .get_webview_window(&label)
+        .ok_or_else(|| format!("窗口 {label} 不存在"))?;
+    let err = |e: tauri::Error| e.to_string();
+    match op.as_str() {
+        "close" => window.close().map_err(err)?,
+        "minimize" => window.minimize().map_err(err)?,
+        "maximize" => window.maximize().map_err(err)?,
+        "unmaximize" => window.unmaximize().map_err(err)?,
+        "fullscreen" => window.set_fullscreen(true).map_err(err)?,
+        "unfullscreen" => window.set_fullscreen(false).map_err(err)?,
+        "focus" => window.set_focus().map_err(err)?,
+        "hide" => window.hide().map_err(err)?,
+        "show" => window.show().map_err(err)?,
+        other => return Err(format!("未知窗口操作 {other}")),
+    }
+    Ok(serde_json::json!({ "ok": true }))
+}
+
+#[tauri::command]
+fn axon_window_state(app: tauri::AppHandle, label: String) -> Result<serde_json::Value, String> {
+    let window = app
+        .get_webview_window(&label)
+        .ok_or_else(|| format!("窗口 {label} 不存在"))?;
+    let err = |e: tauri::Error| e.to_string();
+    Ok(serde_json::json!({
+        "visible": window.is_visible().map_err(err)?,
+        "maximized": window.is_maximized().map_err(err)?,
+        "fullscreen": window.is_fullscreen().map_err(err)?,
+        "focused": window.is_focused().map_err(err)?,
+    }))
+}
+
 fn main() {
     let cross = Arc::new(Cross::default());
     let host = Arc::new(
@@ -192,12 +238,28 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             axon_handle,
             axon_return,
-            axon_smoke_done
+            axon_smoke_done,
+            axon_window_control,
+            axon_window_state
         ])
         .setup(|app| {
+            // 托盘：失败（无 appindicator 的 Linux 容器）不致命，caps 里不声明。
+            let tray_ok = tauri::tray::TrayIconBuilder::new()
+                .icon(tauri::image::Image::new_owned(
+                    vec![0u8; 16 * 16 * 4],
+                    16,
+                    16,
+                ))
+                .build(app)
+                .is_ok();
+            let caps = if tray_ok {
+                vec!["codec", "window.control", "tray"]
+            } else {
+                vec!["codec", "window.control"]
+            };
             // 冒烟/演示要第二个窗口时由环境变量打开；默认单窗口。
             if std::env::var("AXON_TAURI_SECOND").as_deref() == Ok("1") {
-                let url = "axon://localhost/index.html".parse().expect("合法 URL");
+                let url = PAGE_URL.parse().expect("合法 URL");
                 let _ = tauri::WebviewWindowBuilder::new(
                     app,
                     "second",
@@ -214,7 +276,7 @@ fn main() {
                     "web_name": label,
                     "host": "tauri",
                     "protocol_version": 2,
-                    "caps": ["codec", "window"],
+                    "caps": caps.clone(),
                     "supports_codec": true,
                     "supports_codec_ret": true,
                 });

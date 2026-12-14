@@ -539,6 +539,55 @@ jobs:
             | tee /tmp/tauri.log
           grep -q "SMOKE PASS" /tmp/tauri.log
 
+  tauri-host-windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Tauri 宿主冒烟（WebView2）
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: 把前端包放进宿主 web 目录
+        shell: bash
+        run: cp core-js/dist/axon.umd.cjs hosts/tauri/web/
+      - name: 构建宿主
+        shell: bash
+        working-directory: hosts/tauri
+        run: cargo build --release
+      - name: 开窗冒烟
+        shell: bash
+        working-directory: hosts/tauri
+        env:
+          AXON_WEB_ROOT: ${{ github.workspace }}/hosts/tauri/web
+          AXON_TAURI_SECOND: "1"
+        run: |
+          ./target/release/axon-tauri-host.exe | tee /tmp/tauri.log
+          grep -q "SMOKE PASS" /tmp/tauri.log
+
+  tauri-host-macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Tauri 宿主冒烟（WKWebView）
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: 把前端包放进宿主 web 目录
+        run: cp core-js/dist/axon.umd.cjs hosts/tauri/web/
+      - name: 构建宿主
+        working-directory: hosts/tauri
+        run: cargo build --release
+      - name: 开窗冒烟
+        working-directory: hosts/tauri
+        env:
+          AXON_WEB_ROOT: ${{ github.workspace }}/hosts/tauri/web
+          AXON_TAURI_SECOND: "1"
+        run: |
+          ./target/release/axon-tauri-host | tee /tmp/tauri.log
+          grep -q "SMOKE PASS" /tmp/tauri.log
+
 
   python-syntax:
     needs: changes

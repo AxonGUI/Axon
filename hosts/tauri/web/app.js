@@ -68,8 +68,20 @@ async function waitForTauri(timeoutMs = 15000) {
       throw new Error("broadcast 结果不对: " + JSON.stringify(results));
     if (events.length !== 1 || events[0] !== 7)
       throw new Error("事件没收到: " + JSON.stringify(events));
+
+    // 窗口控制：hide/show 不依赖窗口管理器；maximize 在无 WM 的 xvfb 上可能是空操作。
+    const invoke = window.__TAURI__.core.invoke;
+    await invoke("axon_window_control", { label: "main", op: "hide" });
+    const hidden = await invoke("axon_window_state", { label: "main" });
+    await invoke("axon_window_control", { label: "main", op: "show" });
+    const shown = await invoke("axon_window_state", { label: "main" });
+    if (hidden.visible !== false || shown.visible !== true)
+      throw new Error("窗口 hide/show 不对: " + JSON.stringify([hidden, shown]));
+    await invoke("axon_window_control", { label: "main", op: "maximize" });
+    const maxed = await invoke("axon_window_state", { label: "main" });
+    await invoke("axon_window_control", { label: "main", op: "unmaximize" });
     document.getElementById("greeting").textContent = greeting;
-    await done(true, greeting + " / " + pong + " / big=ok esc=ok cross=ok");
+    await done(true, greeting + " / " + pong + " / big=ok esc=ok cross=ok win=ok");
   } catch (error) {
     document.getElementById("greeting").textContent = String(error);
     await done(false, String(error));
