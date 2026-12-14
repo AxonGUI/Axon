@@ -27,6 +27,10 @@
         AxonLib.AxonInit().then(function () { window.__axonInit = 'ok'; }).catch(function (e) { window.__axonInit = 'err:' + e; });
         const s = document.createElement("script");
         s.src = "tests.js";
+        // 动态注入的脚本不会再触发 window 的 load 事件，这里显式开跑
+        s.onload = function () {
+          if (window.__runTests) window.__runTests().catch(function () {});
+        };
         document.body.appendChild(s);
         return true;
       }
