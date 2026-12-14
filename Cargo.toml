@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = [
+  "hosts/rust/tauri",
+  "sdk/rust/axon-controller",
+  "sdk/rust/axon-controller-macros",
+  "sdk/rust/echo",
+  "sdk/rust/multi",
+]
