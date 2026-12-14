@@ -23,7 +23,6 @@ from axon.hosts.qt import QT_CAPS, QtHost
 # 能力词表：设计文档 host-protocol.md §2 的 caps 段。新增能力先加这里。
 VOCAB = frozenset(
     {
-        "sync",
         "window.multi",
         "window.control",
         "window.screens",
@@ -37,7 +36,6 @@ VOCAB = frozenset(
 EXPECTED = {
     "qt": frozenset(
         {
-            "sync",
             "window.multi",
             "window.control",
             "window.screens",
@@ -91,20 +89,23 @@ def pywebview_rejects_declared_unsupported_ops() -> None:
     raise AssertionError("pywebview 对 caps 外的 flash 没有抛 AxonCapabilityError")
 
 
-def qt_registers_itself_and_declares_sync() -> None:
+def qt_registers_itself_and_declares_range() -> None:
     from axon.host import get_active_host
 
     host = QtHost()
     assert host.caps() == QT_CAPS
     assert get_active_host() is host, "QtHost 没把自己登记为活跃宿主"
-    assert "sync" in host.caps() and "scheme.range" in host.caps()
+    assert "scheme.range" in host.caps()
+    # sync 从来没有实现（WebView 的 IPC 是 Promise），不许再声明回来：
+    # 真要做必须先有 BlockingQueuedConnection/Atomics 路径 + 对应断言。
+    assert "sync" not in QT_CAPS and "sync" not in VOCAB
 
 
 CHECKS = [
     ("caps/vocabulary", caps_are_in_vocabulary),
     ("caps/matrix_exact", caps_exactly_match_documented_matrix),
     ("caps/pywebview_unsupported_raises", pywebview_rejects_declared_unsupported_ops),
-    ("caps/qt_active_and_sync", qt_registers_itself_and_declares_sync),
+    ("caps/qt_active_and_range", qt_registers_itself_and_declares_range),
 ]
 
 

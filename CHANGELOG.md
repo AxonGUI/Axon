@@ -1,3 +1,7 @@
+## [未发布]
+
+- **移除虚假的 `sync` 能力**：Qt 宿主此前在 `Axon.caps` 里声明 `sync`（同步调用），但框架里从来没有实现——前端→宿主只有 Promise，宿主→前端只有异步的 `js::call`。现在从 `QT_CAPS`、能力词表与契约测试里删除，文档矩阵同步去掉；`caps/qt_active_and_sync` 改为断言 `sync` 既不在 `QT_CAPS` 也不在词表里，防止再被声明回来。
+
 ## [6.0.6] - 2026-12-14
 
 - **Tauri 宿主跨平台**：CI 新增 Windows（WebView2）与 macOS（WKWebView）两个开窗冒烟作业，`SMOKE PASS` 在 Linux（WebKitGTK + xvfb）、Windows、macOS 三处各通过一次；Windows 的自定义协议改用 `http://axon.localhost/index.html`，并补上打包资源所需的 `icons/icon.ico`。

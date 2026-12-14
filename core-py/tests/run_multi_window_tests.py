@@ -353,8 +353,8 @@ def main() -> int:
         from axon.hosts.qt import host as qt_host
 
         record(
-            "host/caps-sync",
-            isinstance(qt_host, QtHost) and "sync" in qt_host.caps(),
+            "host/caps-no-sync",
+            isinstance(qt_host, QtHost) and "sync" not in qt_host.caps(),
             f"caps={sorted(qt_host.caps())}",
         )
         record(

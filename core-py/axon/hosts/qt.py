@@ -20,7 +20,6 @@ from typing import Any
 # 与设计文档 caps 矩阵的 qt 列一致。
 QT_CAPS = frozenset(
     {
-        "sync",
         "window.multi",
         "window.control",
         "window.screens",
