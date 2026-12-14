@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Axon 接口验证页（pywebview）</title>
+    <style>
+      body { font: 13px/1.6 ui-monospace, monospace; background: #0b0e14; color: #d7dae0; padding: 16px; }
+      #out { white-space: pre-wrap; }
+      .ok { color: #7ee787; }
+      .fail { color: #ff7b72; }
+    </style>
+  </head>
+  <body>
+    <pre id="out">booting…</pre>
+    <script>
+      window.__axonT0 = Date.now();
+      window.onerror = function (m, s, l) { window.__axonErr = String(m) + " @" + l; };
+      window.__axonWebName = "testWeb";
+      // tests.js 会先等这个 promise 再 AxonInit：等 pywebview 注入 api、换掉默认传输。
+      window.__axonTransportPromise = new Promise(function (resolve) {
+        function boot() {
+          if (window.__axonBooted) return;
+          const api = window.pywebview && window.pywebview.api;
+          if (!api || typeof api.axon_handle !== "function") { setTimeout(boot, 50); return; }
+          window.__axonBooted = true;
+          AxonLib.setTransport(new AxonLib.PyWebviewTransport());
+          resolve();
+        }
+        window.addEventListener("pywebviewready", boot);
+        boot();
+      });
+    </script>
+    <script src="axon.bundle.js"></script>
+    <script src="tests.js"></script>
+  </body>
+</html>
