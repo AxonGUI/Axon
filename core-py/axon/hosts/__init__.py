@@ -11,11 +11,11 @@ import importlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from .qt import QtHost, host
+    from .pyside6 import Pyside6Host, host
 
-__all__ = ["AxonMagicGUI", "QtHost", "host"]
+__all__ = ["AxonMagicGUI", "Pyside6Host", "host"]
 
-_LAZY = {"QtHost": ".qt", "host": ".qt", "AxonMagicGUI": ".qt.magicgui"}
+_LAZY = {"Pyside6Host": ".pyside6", "host": ".pyside6", "AxonMagicGUI": ".pyside6.magicgui"}
 
 
 def __getattr__(name: str) -> Any:

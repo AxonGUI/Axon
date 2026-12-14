@@ -65,9 +65,9 @@ class AxonGUI(AxonWebEngineView):
         if _active is not None:
             self.host_caps = frozenset(_active.caps())
         else:
-            from .hosts.qt import QT_CAPS
+            from .hosts.pyside6 import PYSIDE6_CAPS
 
-            self.host_caps = QT_CAPS
+            self.host_caps = PYSIDE6_CAPS
         super().__init__(
             url,
             open_links_externally=self.options.get("open_links_externally", True),

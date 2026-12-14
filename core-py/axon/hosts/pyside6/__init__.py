@@ -18,7 +18,7 @@ from ...host import EventCallback, set_active_host
 from typing import Any
 
 # 与设计文档 caps 矩阵的 qt 列一致。
-QT_CAPS = frozenset(
+PYSIDE6_CAPS = frozenset(
     {
         "window.multi",
         "window.control",
@@ -29,15 +29,15 @@ QT_CAPS = frozenset(
 )
 
 
-class QtHost:
-    name = "qt"
+class Pyside6Host:
+    name = "pyside6"
 
     def __init__(self) -> None:
         # ui_call 通过活跃宿主投递；Qt 宿主一建就登记
         set_active_host(self)
 
     def caps(self) -> frozenset[str]:
-        return QT_CAPS
+        return PYSIDE6_CAPS
 
     def open_window(
         self, name: str, url: str, options: AxonGUIOptions | None = None
@@ -161,4 +161,4 @@ class QtHost:
         return window
 
 
-host = QtHost()
+host = Pyside6Host()

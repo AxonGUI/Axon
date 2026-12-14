@@ -50,7 +50,7 @@ class AxonHost(Protocol):
 
 ### 2.1 Step 1a 的实现范围
 
-第一版只落 `open_window` / `close_window` / `windows` / `eval` / `on` / `off` / `caps` / `register_controller`（`axon/host.py` 的 `AxonHost`，`axon/hosts/qt.py` 的 `QtHost`）。`register_scheme` / `serve` 留到 pywebview 接入时再收：Qt 的 `axon://` 是进程级注册（`AxonEngineView` 导入即注册），没有可抽象的对象；事件循环由应用自己起，宿主不接管。
+第一版只落 `open_window` / `close_window` / `windows` / `eval` / `on` / `off` / `caps` / `register_controller`（`axon/host.py` 的 `AxonHost`，`axon/hosts/qt.py` 的 `Pyside6Host`）。`register_scheme` / `serve` 留到 pywebview 接入时再收：Qt 的 `axon://` 是进程级注册（`AxonEngineView` 导入即注册），没有可抽象的对象；事件循环由应用自己起，宿主不接管。
 
 约束：
 
