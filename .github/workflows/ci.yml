@@ -508,6 +508,9 @@ jobs:
       - name: 真实窗口冒烟（xvfb）
         working-directory: core-py
         run: xvfb-run -a -s "-screen 0 1280x800x24" ../.venv-pw/bin/python tests/run_pywebview_smoke.py
+      - name: 同一套断言跑在 pywebview 上（宿主缝）
+        working-directory: core-py
+        run: xvfb-run -a -s "-screen 0 1280x800x24" ../.venv-pw/bin/python tests/run_web_tests.py --host pywebview
 
   tauri-host:
     needs: changes

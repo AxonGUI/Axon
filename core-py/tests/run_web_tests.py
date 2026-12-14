@@ -41,7 +41,7 @@ sys.path.insert(0, str(REPO / "core-py"))
 from axon import Axon, AxonGUI, AxonMagicGUI, AxonStore, AxonController  # noqa: E402
 
 import controllers as ctl  # noqa: E402
-from host_backend import QtBackend  # noqa: E402
+from host_backend import PyWebviewBackend, QtBackend  # noqa: E402
 
 WEB_DIR = HERE / "web"
 BUNDLE = WEB_DIR / "axon.bundle.js"
@@ -491,11 +491,16 @@ def main() -> int:
 
     httpd = start_server(WEB_DIR)
     port = httpd.server_address[1]
-    url = f"http://127.0.0.1:{port}/index.html"
+    host_name = "qt"
+    for i, arg in enumerate(sys.argv):
+        if arg == "--host" and i + 1 < len(sys.argv):
+            host_name = sys.argv[i + 1]
+    page = "index.html" if host_name == "qt" else "index_pywebview.html"
+    url = f"http://127.0.0.1:{port}/{page}"
     if os.environ.get("AXON_REMOTE_MULTI"):
         url += "?multi=1"
 
-    backend = QtBackend(url)
+    backend = QtBackend(url) if host_name == "qt" else PyWebviewBackend(url)
 
     state: dict = {"js": None, "py": None, "final": None, "phase": "boot"}
 
@@ -591,13 +596,13 @@ def main() -> int:
             final = None
     if final is not None:
         caps = final.get("caps")
+        need, forbid = backend.expected_caps()
         py_results = py_results + [
             {
                 "name": "caps/visible_in_js",
                 "ok": isinstance(caps, list)
-                and "window.control" in caps
-                and "scheme.range" in caps
-                and "sync" not in caps,
+                and all(c in caps for c in need)
+                and not any(c in caps for c in forbid),
                 "detail": f"JS 读到 Axon.caps = {caps!r}",
             },
             {
@@ -607,6 +612,9 @@ def main() -> int:
             }
         ]
 
+    if host_name != "qt":
+        # AxonMagicGUI 是 Qt 宿主专属的投递路径，其他宿主上不存在
+        py_results = [r for r in py_results if not r["name"].startswith("py/magic_gui")]
     all_results = js_results + py_results
     width = max((len(r["name"]) for r in all_results), default=10)
     print("\n" + "=" * (width + 40))

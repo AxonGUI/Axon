@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Axon 接口验证页（pywebview）</title>
+    <style>
+      body { font: 13px/1.6 ui-monospace, monospace; background: #0b0e14; color: #d7dae0; padding: 16px; }
+      #out { white-space: pre-wrap; }
+      .ok { color: #7ee787; }
+      .fail { color: #ff7b72; }
+    </style>
+  </head>
+  <body>
+    <pre id="out">booting…</pre>
+    <script src="axon.bundle.js"></script>
+    <script>
+      // 与 Qt 页同样的断言，只是先等 pywebview 注入 api，再换传输、再加载 tests.js。
+      window.__axonWebName = "testWeb";
+      window.__axonBooted = false;
+      function boot() {
+        if (window.__axonBooted) return true;
+        const api = window.pywebview && window.pywebview.api;
+        if (!api || typeof api.axon_handle !== "function") return false;
+        window.__axonBooted = true;
+        AxonLib.setTransport(new AxonLib.PyWebviewTransport());
+        const s = document.createElement("script");
+        s.src = "tests.js";
+        document.body.appendChild(s);
+        return true;
+      }
+      window.addEventListener("pywebviewready", boot);
+      const timer = setInterval(() => {
+        if (boot()) clearInterval(timer);
+      }, 50);
+    </script>
+  </body>
+</html>
