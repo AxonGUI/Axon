@@ -9,6 +9,8 @@ from __future__ import annotations
 import sys
 from typing import Any, Callable
 
+import threading
+
 
 class HostBackend:
     """一个宿主后端：创建窗口、加载页面、执行 JS、提供事件循环。"""
@@ -91,7 +93,11 @@ class QtBackend(HostBackend):
 
 
 class PyWebviewBackend(HostBackend):
-    """真实的 pywebview + WebKitGTK（CI 的 xvfb 里跑，本机不装 GTK）。"""
+    """真实的 pywebview + WebKitGTK（CI 的 xvfb 里跑，本机不装 GTK）。
+
+    pywebview 要求 `webview.start()` 在**主线程**，所以这里反过来：
+    `start()` 只建窗，`run()` 在主线程起 GUI 循环，等待与轮询放在工作线程里。
+    """
 
     name = "pywebview"
 
@@ -99,17 +105,16 @@ class PyWebviewBackend(HostBackend):
         super().__init__(url)
         self.host: Any = None
         self.window: Any = None
-        self._done = False
+        self._on_loaded: Callable[[bool], None] | None = None
+        self._done = threading.Event()
 
     def start(self, on_loaded: Callable[[bool], None]) -> None:
-        import threading
-        import time
-
         from axon import AxonKernel
         from axon.hosts.pywebview import PyWebviewHost
 
         import controllers as ctl
 
+        self._on_loaded = on_loaded
         self.host = PyWebviewHost()
         # 把验证台注册过的控制器搬进 pywebview 宿主的表里（按 id）
         for web, table in AxonKernel.controllerDict.items():
@@ -118,28 +123,23 @@ class PyWebviewBackend(HostBackend):
                     self.host._controllers.setdefault(cid, obj)  # private 表：验证台用
         self.window = self.host.open_window(ctl.TEST_WEB, self.url)
 
-        def boot() -> None:
-            self.host.start(gui="gtk")
+    def _wait_ready(self) -> None:
+        import time
 
-        threading.Thread(target=boot, daemon=True).start()
-
-        def wait_ready() -> None:
-            deadline = time.time() + 120
-            while time.time() < deadline:
-                try:
-                    if self.window.evaluate_js("!!window.__axonBooted"):
-                        on_loaded(True)
-                        return
-                except Exception:  # noqa: BLE001 - 窗口还没就绪
-                    pass
-                time.sleep(0.25)
-            on_loaded(False)
-
-        threading.Thread(target=wait_ready, daemon=True).start()
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            try:
+                if self.window.evaluate_js("!!window.__axonBooted"):
+                    if self._on_loaded is not None:
+                        self._on_loaded(True)
+                    return
+            except Exception:  # noqa: BLE001 - 窗口还没就绪
+                pass
+            time.sleep(0.25)
+        if self._on_loaded is not None:
+            self._on_loaded(False)
 
     def eval_js(self, script: str, callback: Callable[[object], None]) -> None:
-        import threading
-
         def run() -> None:
             try:
                 callback(self.window.evaluate_js(script))
@@ -149,26 +149,19 @@ class PyWebviewBackend(HostBackend):
         threading.Thread(target=run, daemon=True).start()
 
     def call_later(self, ms: int, fn: Callable[[], None]) -> None:
-        import threading
-
         threading.Timer(ms / 1000.0, fn).start()
 
     def run(self) -> None:
-        import threading
-
-        event = threading.Event()
-        self._quit_event = event  # type: ignore[attr-defined]
-        event.wait()
+        worker = threading.Thread(target=self._wait_ready, daemon=True)
+        worker.start()
+        self.host.start(gui="gtk")  # 阻塞在 GUI 循环里，直到窗口销毁
+        self._done.set()
 
     def quit(self) -> None:
-        self._done = True
         try:
             self.window.destroy()
         except Exception:  # noqa: BLE001
             pass
-        event = getattr(self, "_quit_event", None)
-        if event is not None:
-            event.set()
 
     def expected_caps(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return ("window.frameless",), ("window.tray", "sync")

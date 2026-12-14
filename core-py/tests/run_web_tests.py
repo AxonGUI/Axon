@@ -615,6 +615,9 @@ def main() -> int:
     if host_name != "qt":
         # AxonMagicGUI 是 Qt 宿主专属的投递路径，其他宿主上不存在
         py_results = [r for r in py_results if not r["name"].startswith("py/magic_gui")]
+    if not js_results and not py_results:
+        print("[verifier] 没有收到任何断言结果（页面没起来？）", file=sys.stderr)
+        return 1
     all_results = js_results + py_results
     width = max((len(r["name"]) for r in all_results), default=10)
     print("\n" + "=" * (width + 40))
