@@ -24,6 +24,7 @@
         if (!api || typeof api.axon_handle !== "function") return false;
         window.__axonBooted = true;
         AxonLib.setTransport(new AxonLib.PyWebviewTransport());
+        AxonLib.AxonInit().then(function () { window.__axonInit = 'ok'; }).catch(function (e) { window.__axonInit = 'err:' + e; });
         const s = document.createElement("script");
         s.src = "tests.js";
         document.body.appendChild(s);

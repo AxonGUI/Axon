@@ -151,7 +151,7 @@ class PyWebviewBackend(HostBackend):
                             "err:window.__axonErr||null,"
                             "errors:(window.__errors||[]).slice(0,3),"
                             "n:(window.__results||[]).length,"
-                            "done:!!window.__done, booted:!!window.__axonBooted})"
+                            "done:!!window.__done, booted:!!window.__axonBooted, init:window.__axonInit||null})"
                         ),
                         flush=True,
                     )
