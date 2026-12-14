@@ -1,4 +1,4 @@
-import { IAxonTransport, SignalKind } from './AxonTransport.js';
+import { IAxonTransport, SignalKind } from '../AxonTransport.ts';
 /**
  * QWebChannel 传输：PySide6 / Qt C++ 宿主。
  *

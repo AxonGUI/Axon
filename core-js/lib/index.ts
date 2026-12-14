@@ -37,8 +37,8 @@ export {
 } from "./AxonError.ts";
 export { AxonController } from "./AxonPYCallHandler.ts";
 export { AxonStore } from "./AxonStore.ts";
-export { PyWebviewTransport } from "./PyWebviewTransport.ts";
-export { QWebChannelTransport } from "./QWebChannelTransport.ts";
+export { PyWebviewTransport } from "./hosts/pywebview.ts";
+export { QWebChannelTransport } from "./hosts/qt.ts";
 
 /** AxonInit 的返回值 —— 前端据此决定"交互模式"还是"纯文档模式"。 */
 /** 当前页面跑在哪种形态里：`app` = 有 Python 后端，`web` = 纯网页。 */
@@ -120,4 +120,4 @@ function AxonChannelsReady(): boolean {
     channels.includes("AxonPYCall")
   );
 }
-export { TauriTransport } from "./TauriTransport";
+export { TauriTransport } from "./hosts/tauri.ts";

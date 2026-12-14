@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 __all__ = ["AxonMagicGUI", "QtHost", "host"]
 
-_LAZY = {"QtHost": ".qt", "host": ".qt", "AxonMagicGUI": ".qt_magicgui"}
+_LAZY = {"QtHost": ".qt", "host": ".qt", "AxonMagicGUI": ".qt.magicgui"}
 
 
 def __getattr__(name: str) -> Any:

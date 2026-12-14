@@ -1,5 +1,5 @@
 import type { IAxonTransport } from "./AxonTransport.ts";
-import { QWebChannelTransport } from "./QWebChannelTransport.ts";
+import { QWebChannelTransport } from "./hosts/qt.ts";
 import { WebName } from "./types";
 import { setHostCaps } from "./AxonCaps.ts";
 import { createHostEnv } from "./AxonHostEnv.ts";

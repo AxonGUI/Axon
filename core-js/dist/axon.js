@@ -1020,7 +1020,7 @@ var Q = {
 	}
 }();
 q.register("AxonEvent", $);
-// lib/PyWebviewTransport.ts
+// lib/hosts/pywebview.ts
 var Te = class {
 	name = "pywebview";
 	env = {

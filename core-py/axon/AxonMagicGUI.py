@@ -4,6 +4,6 @@
 就无法工作，因此归在 Qt 宿主里；这里只保留旧的导入路径。
 """
 
-from .hosts.qt_magicgui import AxonMagicGUI
+from .hosts.qt.magicgui import AxonMagicGUI
 
 __all__ = ["AxonMagicGUI"]

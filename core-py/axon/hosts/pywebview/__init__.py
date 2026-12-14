@@ -20,11 +20,11 @@ import traceback
 import uuid
 from typing import TYPE_CHECKING, Any, Callable
 
-from ..AxonCodec import decode as codec_decode
-from ..AxonCodec import encode as codec_encode
+from ...AxonCodec import decode as codec_decode
+from ...AxonCodec import encode as codec_encode
 
 if TYPE_CHECKING:
-    from ..host import EventCallback
+    from ...host import EventCallback
 
 # 与设计文档 caps 矩阵的 pywebview 列一致：没有 sync、没有 scheme.range。
 # window.frameless 用 pywebview 原生参数实现（frameless + easy_drag 整窗拖动）。
@@ -99,7 +99,7 @@ class AxonBridge:
             entry["event"].set()
             return "{}"
         # 不是 bridge 发的（内核 AxonCall / store 推给前端）：交给 callFutures。
-        from ..AxonPYCall import AxonPYCall  # 局部导入：避免循环依赖
+        from ...AxonPYCall import AxonPYCall  # 局部导入：避免循环依赖
 
         AxonPYCall.returnReceiver(None, {"call_id": call_id, "state": state, "data": data})  # type: ignore[arg-type]
         return "{}"
@@ -364,7 +364,7 @@ class PyWebviewHost:
         if loaded is not None:
             loaded += lambda: self._on_loaded(name)
         self._bridges[name] = bridge
-        from ..AxonGUI import AxonGUI  # 局部导入：避免循环依赖
+        from ...AxonGUI import AxonGUI  # 局部导入：避免循环依赖
 
         AxonGUI.instance_dict[name] = PywebviewWeb(bridge)  # type: ignore[assignment]
         for peer in self._bridges.values():
@@ -480,7 +480,7 @@ class PyWebviewHost:
         elif op == "close":
             window.destroy()
         else:
-            from ..AxonError import AxonCapabilityError
+            from ...AxonError import AxonCapabilityError
 
             raise AxonCapabilityError(
                 f"pywebview 不支持 window_control(op={op})；caps 里只有 5 种操作"

@@ -1,7 +1,7 @@
 {
   "name": "axon-gui",
-  "version": "2.0.6",
-  "libHash": "e1b39cfec8183c9feb2fef57d7323f90364baf070aa40b0288338d4c682dfe12",
+  "version": "2.0.7",
+  "libHash": "f3c9489e0ec97e55803b04b17b556ca6ea46fcf5bbea9d1751d3a285c9f91405",
   "files": [
     "lib/Axon.ts",
     "lib/AxonCaps.ts",
@@ -16,9 +16,9 @@
     "lib/AxonPYCallHandler.ts",
     "lib/AxonStore.ts",
     "lib/AxonTransport.ts",
-    "lib/PyWebviewTransport.ts",
-    "lib/QWebChannelTransport.ts",
-    "lib/TauriTransport.ts",
+    "lib/hosts/pywebview.ts",
+    "lib/hosts/qt.ts",
+    "lib/hosts/tauri.ts",
     "lib/index.ts",
     "lib/qwebchannel.d.ts",
     "lib/types.ts"

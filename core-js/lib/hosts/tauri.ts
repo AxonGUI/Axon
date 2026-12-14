@@ -1,5 +1,5 @@
-import type { IAxonTransport, SignalKind } from "./AxonTransport.ts";
-import type { HostEnvData } from "./AxonHostEnv.ts";
+import type { IAxonTransport, SignalKind } from "../AxonTransport.ts";
+import type { HostEnvData } from "../AxonHostEnv.ts";
 
 /**
  * Tauri 2 传输（宿主 #1）。
