@@ -38,12 +38,10 @@ os.environ.setdefault(
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "core-py"))
 
-from PySide6.QtCore import QTimer  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
-
 from axon import Axon, AxonGUI, AxonMagicGUI, AxonStore, AxonController  # noqa: E402
 
 import controllers as ctl  # noqa: E402
+from host_backend import QtBackend  # noqa: E402
 
 WEB_DIR = HERE / "web"
 BUNDLE = WEB_DIR / "axon.bundle.js"
@@ -186,6 +184,7 @@ def python_tests() -> list[dict]:
     record("py/multi_web_decorator", multi_web, ["multiA", "multiB"])
     # 8. AxonMagicGUI 投递到 Qt 主线程
     from PySide6.QtCore import QThread
+    from PySide6.QtWidgets import QApplication
 
     record(
         "py/magic_gui_main_thread",
@@ -496,22 +495,17 @@ def main() -> int:
     if os.environ.get("AXON_REMOTE_MULTI"):
         url += "?multi=1"
 
-    app = QApplication(sys.argv)
-    AxonMagicGUI()
-    view = AxonGUI(ctl.TEST_WEB, url)
-    view.resize(1100, 720)
-    if show:
-        view.show()
+    backend = QtBackend(url)
 
     state: dict = {"js": None, "py": None, "final": None, "phase": "boot"}
 
     def js(callback, script):
-        view.page().runJavaScript(script, callback)
+        backend.eval_js(script, callback)
 
     def quit_now():
         if state["phase"] != "done":
             state["phase"] = "done"
-            app.quit()
+            backend.quit()
 
     def finish(value):
         state["final"] = value
@@ -532,7 +526,7 @@ def main() -> int:
 
     def poll_py():
         if state["py"] is None:
-            QTimer.singleShot(100, poll_py)
+            backend.call_later(100, poll_py)
         else:
             phase_final()
 
@@ -541,7 +535,7 @@ def main() -> int:
         threading.Thread(
             target=lambda: state.__setitem__("py", python_tests()), daemon=True
         ).start()
-        QTimer.singleShot(100, poll_py)
+        backend.call_later(100, poll_py)
 
     def store_js(value):
         try:
@@ -556,11 +550,11 @@ def main() -> int:
         if done:
             js(store_js, "JSON.stringify(window.__results)")
         else:
-            QTimer.singleShot(200, tick)
+            backend.call_later(200, tick)
 
     def tick():
         if state["phase"] != "loaded":
-            QTimer.singleShot(200, tick)
+            backend.call_later(200, tick)
             return
         js(on_done_check, "window.__done === true")
 
@@ -571,9 +565,11 @@ def main() -> int:
             quit_now()
             return
         state["phase"] = "loaded"
-        QTimer.singleShot(400, tick)
+        backend.call_later(400, tick)
 
-    view.loadFinished.connect(on_load)
+    backend.start(on_load)
+    if show:
+        backend.show()
 
     def watchdog():
         if state["phase"] != "done":
@@ -582,8 +578,8 @@ def main() -> int:
             state["py"] = state["py"] or []
             quit_now()
 
-    QTimer.singleShot(90000, watchdog)
-    app.exec()
+    backend.call_later(90000, watchdog)
+    backend.run()
 
     js_results = state["js"] or []
     py_results = state["py"] or []
