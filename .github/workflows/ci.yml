@@ -575,7 +575,6 @@ jobs:
       - name: 构建宿主
         run: cargo build --release -p axon-tauri-host
       - name: 开窗冒烟
-        working-directory: hosts/rust/tauri
         env:
           AXON_WEB_ROOT: ${{ github.workspace }}/hosts/rust/tauri/web
           AXON_TAURI_SECOND: "1"

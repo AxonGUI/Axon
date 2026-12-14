@@ -178,9 +178,8 @@ pub fn builder(
     let cross = Arc::new(Cross::default());
     let mut controllers = controllers;
     controllers.push(Box::new(CrossServer(Arc::clone(&cross))));
-    let host = Arc::new(
-        Host::with_codec(controllers, true).expect("控制器注册失败（重名或空注册表）"),
-    );
+    let host =
+        Arc::new(Host::with_codec(controllers, true).expect("控制器注册失败（重名或空注册表）"));
     tauri::Builder::default()
         .manage(AppState {
             host,
