@@ -1,3 +1,11 @@
+## [6.0.6] - 2026-12-14
+
+- **Tauri 宿主跨平台**：CI 新增 Windows（WebView2）与 macOS（WKWebView）两个开窗冒烟作业，`SMOKE PASS` 在 Linux（WebKitGTK + xvfb）、Windows、macOS 三处各通过一次；Windows 的自定义协议改用 `http://axon.localhost/index.html`，并补上打包资源所需的 `icons/icon.ico`。
+- **窗口控制**：宿主命令 `axon_window_control`（`hide`/`show`/`maximize`/`unmaximize`/`fullscreen`/`minimize`/`close`/`focus`）与 `axon_window_state`（`visible`/`maximized`/`fullscreen`/`focused`）；冒烟断言 `hide`→`show` 往返，无窗口管理器的 xvfb 上不依赖最大化。
+- **托盘**：宿主启动时尝试创建托盘，成功才在 `Axon.caps` 声明 `tray`；无 appindicator 的 Linux 容器自动降级，不阻塞开窗。
+- **打包**：新增 `tauri-bundle` 作业，`tauri build --bundles deb` 产出 `.deb` 并校验；本地产物 3.31 MiB。
+- 已知边界：Tauri 仍不支持 JS→宿主同步调用（WebView 的 IPC 是 Promise，主线程不能阻塞），`sync` 不在 caps 里。
+
 ## [6.0.5] - 2026-12-13
 
 - **Tauri 宿主支持跨窗口**：`AxonCross.windows()` / `call` / `broadcast` / `emit` 可用。宿主登记窗口表，跨窗口调用经 `__axonInbound` 送进目标窗口，前端回包从 `axon_return` 唤醒等待线程（默认 10 秒超时）。窗口由宿主创建（示例用 `AXON_TAURI_SECOND=1` 开第二个），JS 侧不能自行开窗。

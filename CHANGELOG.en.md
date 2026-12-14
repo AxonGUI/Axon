@@ -1,3 +1,11 @@
+## [6.0.6] - 2026-12-14
+
+- **Tauri host is now cross-platform**: CI gained Windows (WebView2) and macOS (WKWebView) window-smoke jobs; `SMOKE PASS` has been observed on Linux (WebKitGTK + xvfb), Windows and macOS. Windows now uses `http://axon.localhost/index.html` for the custom protocol, and `icons/icon.ico` was added for the Windows resource step.
+- **Window control**: host commands `axon_window_control` (`hide`/`show`/`maximize`/`unmaximize`/`fullscreen`/`minimize`/`close`/`focus`) and `axon_window_state` (`visible`/`maximized`/`fullscreen`/`focused`); the smoke asserts a `hide` → `show` round trip and does not rely on maximize under xvfb (no window manager).
+- **Tray**: the host tries to create a tray at startup and only declares `tray` in `Axon.caps` when it succeeded; Linux containers without appindicator degrade gracefully.
+- **Packaging**: new `tauri-bundle` job runs `tauri build --bundles deb` and checks the artifact (3.31 MiB locally).
+- Known limit: JS→host synchronous calls remain unsupported on Tauri (webview IPC is Promise-based; the main thread cannot block), so `sync` is not in caps.
+
 ## [6.0.5] - 2026-12-13
 
 - **Cross-window support in the Tauri host**: `AxonCross.windows()` / `call` / `broadcast` / `emit` now work. The host keeps a window registry; cross-window calls are delivered through `__axonInbound` and the page's reply wakes the waiting thread via `axon_return` (10 s default timeout). Windows are created by the host (the example opens a second one with `AXON_TAURI_SECOND=1`); the JS side cannot open windows on its own.
