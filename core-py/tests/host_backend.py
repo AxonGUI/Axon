@@ -144,14 +144,15 @@ class PyWebviewBackend(HostBackend):
                     print(
                         "[PyWebviewBackend] 状态:",
                         self.window.evaluate_js(
-                            "JSON.stringify({t:Math.round((Date.now()-"
-                            "(window.__axonT0||Date.now()))/1000),"
+                            "JSON.stringify({"
+                            "t:Math.round((Date.now()-(window.__axonT0||Date.now()))/1000),"
                             "ready:document.readyState,"
-                            "api:!!(window.pywebview&&window.pywebview.api),"
                             "err:window.__axonErr||null,"
                             "errors:(window.__errors||[]).slice(0,3),"
                             "n:(window.__results||[]).length,"
-                            "done:!!window.__done, booted:!!window.__axonBooted, init:window.__axonInit||null})"
+                            "done:!!window.__done,"
+                            "booted:!!window.__axonBooted,"
+                            "init:window.__axonInit||null})"
                         ),
                         flush=True,
                     )
