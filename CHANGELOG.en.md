@@ -2,6 +2,12 @@
 
 - **Removed the false `sync` capability**: the Qt host used to advertise `sync` (synchronous JS→host calls) in `Axon.caps`, but the framework never implemented it — JS→host is Promise-based and host→JS is the async `js::call`. It is now gone from `QT_CAPS`, the capability vocabulary and the contract test, and the docs matrix drops the row; `caps/qt_active_and_sync` now asserts `sync` is in neither `QT_CAPS` nor the vocabulary, so it cannot be re-declared without an implementation.
 
+## [6.0.7] - 2026-12-14
+
+- **Unified host-adapter layout**: Python hosts are now packages — `axon/hosts/qt/` (including `magicgui.py`) and `axon/hosts/pywebview/`, with import paths unchanged; the native host moved to `hosts/rust/tauri/`; front-end transports moved to `core-js/lib/hosts/{qt,pywebview,tauri}.ts`. `hosts/README.md` is the index.
+- **New extension guide**: `spec/adding-a-host.md` — how to add a host (Python adapter / front-end transport / native host as a pair, caps discipline, three-layer acceptance) and a controller SDK for a new language (protocol shape, 22+5 conformance checks, CI and docs).
+- No behaviour change: web 76/76, multi-window 32/32, caps contract 4/4, pywebview host 13/13.
+
 ## [6.0.6] - 2026-12-14
 
 - **Tauri host is now cross-platform**: CI gained Windows (WebView2) and macOS (WKWebView) window-smoke jobs; `SMOKE PASS` has been observed on Linux (WebKitGTK + xvfb), Windows and macOS. Windows now uses `http://axon.localhost/index.html` for the custom protocol, and `icons/icon.ico` was added for the Windows resource step.

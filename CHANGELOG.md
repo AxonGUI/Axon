@@ -2,6 +2,12 @@
 
 - **移除虚假的 `sync` 能力**：Qt 宿主此前在 `Axon.caps` 里声明 `sync`（同步调用），但框架里从来没有实现——前端→宿主只有 Promise，宿主→前端只有异步的 `js::call`。现在从 `QT_CAPS`、能力词表与契约测试里删除，文档矩阵同步去掉；`caps/qt_active_and_sync` 改为断言 `sync` 既不在 `QT_CAPS` 也不在词表里，防止再被声明回来。
 
+## [6.0.7] - 2026-12-14
+
+- **宿主适配统一目录**：Python 宿主收成包——`axon/hosts/qt/`（含 `magicgui.py`）与 `axon/hosts/pywebview/`，导入路径不变；原生宿主移到 `hosts/rust/tauri/`；前端传输收进 `core-js/lib/hosts/{qt,pywebview,tauri}.ts`。`hosts/README.md` 是索引。
+- **新增扩展指引**：`spec/adding-a-host.md`——新增宿主（Python 适配 / 前端传输 / 原生宿主三处成对、caps 纪律、三层验收）与新增语言控制器 SDK（协议形状、一致性套件 22+5 条、CI/文档配套）的完整步骤。
+- 行为不变：验证台 76/76、多窗口 32/32、caps 契约 4/4、pywebview 宿主 13/13。
+
 ## [6.0.6] - 2026-12-14
 
 - **Tauri 宿主跨平台**：CI 新增 Windows（WebView2）与 macOS（WKWebView）两个开窗冒烟作业，`SMOKE PASS` 在 Linux（WebKitGTK + xvfb）、Windows、macOS 三处各通过一次；Windows 的自定义协议改用 `http://axon.localhost/index.html`，并补上打包资源所需的 `icons/icon.ico`。

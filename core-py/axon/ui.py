@@ -26,7 +26,7 @@ def ui_call(func: Callable[..., T], *args: Any, **kwargs: Any) -> Future[T]:
     if host is not None:
         return host.run_on_ui(func, *args, **kwargs)
     try:
-        from .hosts.qt_magicgui import AxonMagicGUI
+        from .hosts.qt.magicgui import AxonMagicGUI
     except ModuleNotFoundError as exc:
         raise AxonNotConnectedError(
             "ui_call 需要宿主事件循环：先创建宿主（如 QtHost），或在宿主实现里调用 host.run_on_ui"

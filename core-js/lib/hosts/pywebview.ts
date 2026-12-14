@@ -1,5 +1,5 @@
-import type { IAxonTransport, SignalKind } from "./AxonTransport.ts";
-import type { HostEnvData } from "./AxonHostEnv.ts";
+import type { IAxonTransport, SignalKind } from "../AxonTransport.ts";
+import type { HostEnvData } from "../AxonHostEnv.ts";
 
 /**
  * pywebview 传输（Step 2，S4c-1）。

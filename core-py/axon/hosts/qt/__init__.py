@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from concurrent.futures import Future
 
-from ..AxonError import AxonNotConnectedError
-from ..AxonEvent import AxonEvent
-from ..AxonGUI import AxonGUI, AxonGUIOptions
-from ..AxonJSCallHandler import AxonController
-from ..host import EventCallback, set_active_host
+from ...AxonError import AxonNotConnectedError
+from ...AxonEvent import AxonEvent
+from ...AxonGUI import AxonGUI, AxonGUIOptions
+from ...AxonJSCallHandler import AxonController
+from ...host import EventCallback, set_active_host
 
 from typing import Any
 
@@ -95,7 +95,7 @@ class QtHost:
             window.setWindowFlag(flag, on)
             window.show()
         else:
-            from ..AxonError import AxonCapabilityError
+            from ...AxonError import AxonCapabilityError
 
             raise AxonCapabilityError(f"Qt 宿主不支持窗口操作: {op}")
 
@@ -138,7 +138,7 @@ class QtHost:
     ) -> Future[object]:
         from PySide6.QtCore import QCoreApplication, QThread
 
-        from .qt_magicgui import AxonMagicGUI
+        from .magicgui import AxonMagicGUI
 
         app = QCoreApplication.instance()
         future: Future[object] = Future()

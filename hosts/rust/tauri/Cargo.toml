@@ -11,4 +11,4 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["wry", "tray-icon"] }
 serde_json = "1"
-axon-controller = { path = "../../sdk/rust/axon-controller" }
+axon-controller = { path = "../../../sdk/rust/axon-controller" }

@@ -1,6 +1,6 @@
 import promiseRetry from "promise-retry";
 import { QWebChannel } from "qwebchannel/qwebchannel.js";
-import type { IAxonTransport, SignalKind } from "./AxonTransport.ts";
+import type { IAxonTransport, SignalKind } from "../AxonTransport.ts";
 
 /**
  * QWebChannel 传输：PySide6 / Qt C++ 宿主。
