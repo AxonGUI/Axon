@@ -351,6 +351,14 @@ class PyWebviewHost:
     def open_window(self, name: str, url: str, options: Any = None) -> Any:
         import webview  # pyright: ignore[reportMissingImports]  # 可选依赖，延迟导入
 
+        from ... import AxonKernel
+
+        class _NamedWeb:
+            web_name = name
+
+        # 与 Qt 宿主一样：按类注册表实例化本窗口的控制器（含 PYAxonStoreSyncManager 等）
+        AxonKernel.auto_register(_NamedWeb())  # type: ignore[arg-type]
+        self._controllers.update(AxonKernel.controllerDict.get(name, {}))
         bridge = AxonBridge(
             self._controllers,
             self._push,
