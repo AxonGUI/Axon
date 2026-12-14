@@ -289,8 +289,8 @@ jobs:
           components: clippy, rustfmt
       - name: 格式与 lint
         run: |
-          cargo fmt --check --manifest-path Cargo.toml
-          cargo clippy --all-targets --manifest-path Cargo.toml -- -D warnings
+          cargo fmt --all --check --manifest-path Cargo.toml
+          cargo clippy --manifest-path Cargo.toml -p axon-controller -p axon-controller-macros -p axon-echo -p axon-multi --all-targets -- -D warnings
       - name: 构建 echo / multi
         run: cargo build --release --locked -p axon-echo -p axon-multi --manifest-path Cargo.toml
       - name: 一致性套件（单控制器）
