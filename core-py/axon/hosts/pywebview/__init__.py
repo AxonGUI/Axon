@@ -226,6 +226,15 @@ class AxonBridge:
             raise LookupError(f"AxonCross 的 {action} 还没有在 pywebview 宿主实现")
         controller = self._controllers.get(name)
         if controller is None:
+            # 内核在运行期还会注册控制器（如 AxonStore 的 PYAxonStoreSyncManager、
+            # JS 侧登记的控制器），宿主自己的表只覆盖静态注册的那些。
+            from axon import AxonKernel
+
+            try:
+                controller = AxonKernel.get(self._web_name, name)
+            except Exception:  # noqa: BLE001 - 真的没有
+                controller = None
+        if controller is None:
             raise LookupError(f"Controller {name} not found")
         prop = str(request.get("prop") or "")
         kind = request.get("type")
