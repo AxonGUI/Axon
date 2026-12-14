@@ -12,7 +12,7 @@
   </head>
   <body>
     <pre id="out">booting…</pre>
-    <script>window.onerror = function (m, s, l) { window.__axonErr = String(m) + " @" + l; };</script>
+    <script>window.__axonT0 = Date.now(); window.onerror = function (m, s, l) { window.__axonErr = String(m) + " @" + l; };</script>
     <script src="axon.bundle.js"></script>
     <script>
       // 与 Qt 页同样的断言，只是先等 pywebview 注入 api，再换传输、再加载 tests.js。

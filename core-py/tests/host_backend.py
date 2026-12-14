@@ -126,25 +126,32 @@ class PyWebviewBackend(HostBackend):
     def _wait_ready(self) -> None:
         import time
 
-        deadline = time.time() + 120
+        started = time.time()
+        deadline = started + 120
+        reported = False
         last_report = 0.0
         while time.time() < deadline:
             try:
-                if self.window.evaluate_js("!!window.__axonBooted"):
+                if not reported and self.window.evaluate_js("!!window.__axonBooted"):
+                    reported = True
                     if self._on_loaded is not None:
                         self._on_loaded(True)
-                    return
             except Exception:  # noqa: BLE001 - 窗口还没就绪
                 pass
-            if time.time() - last_report > 15:
+            if time.time() - last_report > 10:
                 last_report = time.time()
                 try:
                     print(
-                        "[PyWebviewBackend] 等待页面引导:",
+                        "[PyWebviewBackend] 状态:",
                         self.window.evaluate_js(
-                            "JSON.stringify({ready:document.readyState,"
+                            "JSON.stringify({t:Math.round((Date.now()-"
+                            "(window.__axonT0||Date.now()))/1000),"
+                            "ready:document.readyState,"
                             "api:!!(window.pywebview&&window.pywebview.api),"
-                            "err:window.__axonErr||null, booted:!!window.__axonBooted})"
+                            "err:window.__axonErr||null,"
+                            "errors:(window.__errors||[]).slice(0,3),"
+                            "n:(window.__results||[]).length,"
+                            "done:!!window.__done, booted:!!window.__axonBooted})"
                         ),
                         flush=True,
                     )
