@@ -600,7 +600,8 @@ def main() -> int:
                 "name": "caps/visible_in_js",
                 "ok": isinstance(caps, list)
                 and "window.control" in caps
-                and "sync" in caps,
+                and "scheme.range" in caps
+                and "sync" not in caps,
                 "detail": f"JS 读到 Axon.caps = {caps!r}",
             },
             {
