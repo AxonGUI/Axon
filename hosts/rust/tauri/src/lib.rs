@@ -148,6 +148,9 @@ fn axon_handle(
     // 若在 IPC 线程上阻塞，`axon_return` 会排在后面，直到超时才被处理。
     let host = Arc::clone(&state.host);
     std::thread::spawn(move || {
+        if std::env::var_os("AXON_DEBUG").is_some() {
+            println!("REQ {}", raw.chars().take(120).collect::<String>());
+        }
         let parsed: serde_json::Value =
             serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null);
         // 前端的同轮合并把多条调用装成 { batch: [...] }，回执必须走 'replyBatch'，
@@ -183,6 +186,9 @@ fn axon_handle(
             serde_json::to_string(&payload).unwrap_or_else(|_| "\"[]\"".into())
         );
         // 回推必须落到主线程：WebKitGTK 下从工作线程直接 eval 会偶发丢失。
+        if std::env::var_os("AXON_DEBUG").is_some() {
+            println!("REPLY {}", payload.chars().take(80).collect::<String>());
+        }
         let w = window.clone();
         let _ = app.run_on_main_thread(move || {
             let _ = w.eval(&script);

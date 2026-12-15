@@ -552,6 +552,9 @@ jobs:
             librsvg2-dev pkg-config build-essential xvfb
       - name: 把前端包放进宿主 web 目录
         run: cp core-js/dist/axon.umd.cjs hosts/rust/tauri/web/
+      - name: 构建远程控制器（Go echo）
+        run: |
+          go -C sdk/go build -o /tmp/axon-echo ./echo
       - name: 构建宿主
         run: cargo build --release -p axon-tauri-host
       - name: 开窗冒烟（xvfb）
@@ -640,6 +643,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.23"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -665,6 +671,7 @@ jobs:
             AXON_TEST_CONTROLLER=1 \
             AXON_WEB_ROOT="$PWD/core-py/tests/web" \
             AXON_PAGE=index_tauri.html \
+            AXON_REMOTE=/tmp/axon-echo \
             ./target/release/axon-tauri-demo
 
   python-syntax:
