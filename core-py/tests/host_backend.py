@@ -196,6 +196,6 @@ class PyWebviewBackend(HostBackend):
         # 与 hosts/python/pywebview 的 _PYWEBVIEW_CAPS 一致：有压缩、多窗口、窗口控制、
         # 无边框、屏幕信息；没有自定义协议（scheme.range）、没有托盘/同步。
         return (
-            ("codec", "window.control", "window.frameless", "window.multi", "window.screens"),
+            ("asset", "codec", "window.control", "window.frameless", "window.multi", "window.screens"),
             ("scheme.range", "window.tray", "devtools", "sync"),
         )

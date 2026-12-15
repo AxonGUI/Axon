@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 # window.frameless 用 pywebview 原生参数实现（frameless + easy_drag 整窗拖动）。
 _PYWEBVIEW_CAPS = frozenset(
     {
+        "asset",
         "codec",
         "window.control",
         "window.multi",
@@ -38,6 +39,53 @@ _PYWEBVIEW_CAPS = frozenset(
         "window.frameless",
     }
 )
+
+
+# ---- 本机资产服务 ----
+# pywebview 没有自定义 URL scheme（Qt 的 axon://asset 用不了），把资产挂到 127.0.0.1
+# 的临时端口上，前端拿到的仍是普通 http 地址（<img src> / fetch 都直接可用）。
+_asset_server: "ThreadingHTTPServer | None" = None
+_asset_base: str = ""
+
+
+def _ensure_asset_server() -> str:
+    global _asset_server, _asset_base
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from ... import AxonAsset
+
+    if _asset_server is not None:
+        return _asset_base
+
+    class _AssetHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 约定
+            prefix = "/__axon_asset/"
+            if not self.path.startswith(prefix):
+                self.send_error(404)
+                return
+            token = self.path[len(prefix) :].split("/", 1)[0]
+            got = AxonAsset.read(token)
+            if got is None:
+                self.send_error(404)
+                return
+            data, mime = got
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args: object) -> None:  # 不刷屏
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _AssetHandler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    _asset_server = server
+    _asset_base = f"http://127.0.0.1:{server.server_address[1]}"
+    AxonAsset.set_url_factory(lambda token, name: f"{_asset_base}/__axon_asset/{token}/{name}")
+    return _asset_base
 
 
 class AxonBridge:
@@ -434,6 +482,8 @@ class PyWebviewHost:
 
     def open_window(self, name: str, url: str, options: Any = None) -> Any:
         import webview  # pyright: ignore[reportMissingImports]  # 可选依赖，延迟导入
+
+        _ensure_asset_server()
 
         from ... import AxonKernel
 

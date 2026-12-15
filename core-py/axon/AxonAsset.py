@@ -31,6 +31,21 @@ from pathlib import Path
 SCHEME = "axon"
 HOST = "asset"
 
+# 宿主可以把 URL 换掉（例如 pywebview 没有自定义协议，只能走本机 HTTP）。
+# 生成时调用、释放时按同样的形状解析 token。
+_url_factory: "Callable[[str, str], str] | None" = None
+
+
+def set_url_factory(factory: "Callable[[str, str], str] | None") -> None:
+    """换 URL 生成器：``factory(token, name) -> url``；传 None 恢复 ``axon://asset/...``。"""
+    global _url_factory
+    _url_factory = factory
+
+
+def get_url_factory() -> "Callable[[str, str], str] | None":
+    return _url_factory
+
+
 _lock = threading.RLock()
 
 
@@ -134,7 +149,25 @@ def _guess_mime(name: str) -> str:
 
 def _make_url(token: str, name: str) -> str:
     safe = name.replace("\\", "/").split("/")[-1] or "blob"
+    if _url_factory is not None:
+        return _url_factory(token, safe)
     return f"{SCHEME}://{HOST}/{token}/{safe}"
+
+
+def read(token: str) -> tuple[bytes, str] | None:
+    """给本机 HTTP 资产服务用：按 token 取 (bytes, mime)；不存在返回 None。"""
+    with _lock:
+        asset = _assets.get(token)
+    if asset is None:
+        return None
+    if asset.data is not None:
+        return asset.data, asset.mime
+    if asset.path is not None:
+        try:
+            return asset.path.read_bytes(), asset.mime
+        except OSError:
+            return None
+    return None
 
 
 def from_bytes(
@@ -183,6 +216,10 @@ def _token_of(url_or_token: str) -> str:
         parts = text[len(f"{SCHEME}://") :].split("/")
         # 形如 asset/<token>/<name>
         return parts[1] if len(parts) > 1 else ""
+    marker = "/__axon_asset/"
+    if marker in text:  # 本机 HTTP 宿主（pywebview）：http://127.0.0.1:port/__axon_asset/<token>/<name>
+        rest = text.split(marker, 1)[1]
+        return rest.split("/", 1)[0] if rest else ""
     return text
 
 

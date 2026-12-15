@@ -25,6 +25,7 @@ PYSIDE6_CAPS = frozenset(
         "window.control",
         "window.screens",
         "scheme.range",
+        "asset",
         "renderCrash",
     }
 )
