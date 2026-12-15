@@ -156,9 +156,11 @@ jobs:
         working-directory: core-py
         run: |
           uv venv /tmp/noqt --python ${{ matrix.python-version }} -q
+          # 装 wheel（不装依赖，也就没有 PySide6）：hosts 在仓库根，只能经 package-dir 映射进
+          # axon.hosts，直接 sys.path 指源码树是找不到的。
+          uv build --wheel -o /tmp/noqt-wh -q
+          uv pip install --python /tmp/noqt/bin/python --no-deps -q /tmp/noqt-wh/*.whl
           /tmp/noqt/bin/python - <<'PY'
-          import sys
-          sys.path.insert(0, ".")
           from axon.hosts.host import AxonHost
           from axon.AxonKernel import AxonController, Kernel
 
@@ -236,8 +238,10 @@ jobs:
           node-version: 24
       - name: 依赖（esbuild + pywebview + pyinstaller）
         run: |
-          python -m pip install -q -e core-py
+          python -m pip install -q core-py
           python -m pip install -q pywebview pyinstaller
+          # 冻结包必须拿到安装后的 axon/hosts（它经 package-dir 映射自仓库根 hosts/python）
+          python -c "import axon.hosts.pywebview; print('hosts in site-packages ok')"
       - name: 前端 bundle
         working-directory: core-js
         run: npm ci
@@ -245,7 +249,7 @@ jobs:
         run: python core-py/tests/run_pywebview_smoke.py --build-only
       - name: PyInstaller 单文件
         run: >
-          pyinstaller --onefile --name axon-pw-smoke --paths core-py
+          pyinstaller --onefile --name axon-pw-smoke
           --add-data "core-py/tests/web;web"
           --hidden-import webview.platforms.edgechromium
           --hidden-import webview.platforms.winforms
