@@ -596,7 +596,8 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     name: Tauri 宿主冒烟（WKWebView）
     runs-on: macos-latest
-    timeout-minutes: 15
+    # 15 分钟会把「排 macOS runner 的等待时间」也算进去——队列一长就被 GitHub 取消（无步骤记录）
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
