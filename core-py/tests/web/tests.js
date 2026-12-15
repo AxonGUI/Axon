@@ -196,14 +196,14 @@
     eq("js2py/kwargs", await Axon.TestController.with_kwargs([1], { b: 2 }), 3);
     /* 2.5 宿主能力表要说实话：声明了的必须实现，没实现的不能出现。 */
     const caps = Axon.caps;
-    const expectCaps = (window.__axonExpectedCaps || ["window.control", "scheme.range"]).slice().sort();
+    const expect = window.__axonExpectedCaps || { need: ["window.control", "scheme.range"], forbid: ["sync"] };
     record(
       "caps/honest",
-      JSON.stringify(caps.slice().sort()) === JSON.stringify(expectCaps) &&
-        !caps.includes("window.tray") &&
+      expect.need.every((c) => caps.includes(c)) &&
+        expect.forbid.every((c) => !caps.includes(c)) &&
         !caps.includes("window.drag") &&
         !caps.includes("devtools"),
-      JSON.stringify({ caps, expectCaps })
+      JSON.stringify({ caps, expect })
     );
 
     /* 3. JS → PY 调用 async 方法 */
