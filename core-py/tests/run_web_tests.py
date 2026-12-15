@@ -501,6 +501,7 @@ def main() -> int:
         url += "?multi=1"
 
     backend = QtBackend(url) if host_name == "qt" else PyWebviewBackend(url)
+    report_mode = host_name != "qt"
 
     state: dict = {"js": None, "py": None, "final": None, "phase": "boot"}
 
@@ -518,6 +519,9 @@ def main() -> int:
 
     def phase_final():
         state["phase"] = "final"
+        if report_mode:
+            finish(json.dumps(state.get("final_obj") or {}))
+            return
         js(
             finish,
             "JSON.stringify({"
@@ -557,9 +561,30 @@ def main() -> int:
         else:
             backend.call_later(200, tick)
 
+    def consume_report(payload):
+        try:
+            data = json.loads(payload)
+        except Exception:  # noqa: BLE001
+            data = {}
+        state["js"] = data.get("results") or []
+        state["final_obj"] = {
+            "k3": data.get("k3"),
+            "caps": data.get("caps"),
+            "storeCount": data.get("storeCount", 0),
+            "bridgeValue": data.get("bridgeValue"),
+        }
+        start_py()
+
     def tick():
         if state["phase"] != "loaded":
             backend.call_later(200, tick)
+            return
+        if report_mode:
+            payload = backend.take_report()
+            if payload is None:
+                backend.call_later(200, tick)
+                return
+            consume_report(payload)
             return
         js(on_done_check, "window.__done === true")
 

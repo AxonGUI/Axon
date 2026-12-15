@@ -29,6 +29,30 @@
     return ok;
   }
 
+
+  /* 页面主动上报：pywebview 的 evaluate_js 在 WebKitGTK 上不可靠，
+     把结果经 window.pywebview.api 交回 Python（Qt 宿主没有这个 api，等同 no-op）。 */
+  function reportToHost() {
+    try {
+      const api = window.pywebview && window.pywebview.api;
+      if (!api || typeof api.axon_report !== "function") return;
+      const storeMap = window.__AxonStore && window.__AxonStore.AxonStoreMap;
+      const entry = storeMap && storeMap.get && storeMap.get("teststore");
+      const k3 = entry && typeof entry.prop === "function" ? entry.prop("k3").get() : null;
+      api.axon_report(
+        JSON.stringify({
+          results,
+          caps: (AxonLib.Axon && AxonLib.Axon.caps) || null,
+          storeCount: storeMap ? storeMap.size : 0,
+          k3,
+          bridgeValue: window.__bridge ? window.__bridge.value : null,
+        })
+      );
+    } catch (err) {
+      window.__errors.push("report: " + String((err && err.message) || err));
+    }
+  }
+
   async function expectReject(name, promiseFactory, snippet, shape) {
     try {
       const value = await promiseFactory();
@@ -496,6 +520,7 @@
     for (const message of window.__errors) record("js/error", false, message);
 
     window.__done = true;
+    reportToHost();
     return results;
   };
 
@@ -503,6 +528,7 @@
     window.__runTests().catch((err) => {
       record("fatal", false, String(err && err.stack ? err.stack : err));
       window.__done = true;
+      reportToHost();
     });
   });
 })();

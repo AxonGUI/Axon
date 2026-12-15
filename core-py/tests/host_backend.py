@@ -24,6 +24,11 @@ class HostBackend:
         """创建应用与窗口并开始加载；加载完成（或失败）时调用 on_loaded(ok)。"""
         raise NotImplementedError
 
+    def take_report(self) -> str | None:
+        """页面经 `axon_report` 主动交回的结果；没有则 None。"""
+        bridge = self.bridge
+        return None if bridge is None else bridge.report
+
     def eval_js(self, script: str, callback: Callable[[object], None]) -> None:
         """在页面里执行 JS，结果回调到 callback。"""
         raise NotImplementedError
@@ -66,6 +71,11 @@ class QtBackend(HostBackend):
         self.view = AxonGUI(ctl.TEST_WEB, self.url)
         self.view.resize(1100, 720)
         self.view.loadFinished.connect(on_loaded)
+
+    def take_report(self) -> str | None:
+        """页面经 `axon_report` 主动交回的结果；没有则 None。"""
+        bridge = self.bridge
+        return None if bridge is None else bridge.report
 
     def eval_js(self, script: str, callback: Callable[[object], None]) -> None:
         assert self.view is not None
@@ -122,6 +132,7 @@ class PyWebviewBackend(HostBackend):
                 for cid, obj in table.items():
                     self.host._controllers.setdefault(cid, obj)  # private 表：验证台用
         self.window = self.host.open_window(ctl.TEST_WEB, self.url)
+        self.bridge: Any = self.host._bridges.get(ctl.TEST_WEB)
 
     def _wait_ready(self) -> None:
         import time
@@ -132,6 +143,10 @@ class PyWebviewBackend(HostBackend):
         last_report = 0.0
         while time.time() < deadline:
             try:
+                if not reported and self.bridge is not None and self.bridge.report_event.is_set():
+                    reported = True
+                    if self._on_loaded is not None:
+                        self._on_loaded(True)
                 if not reported and self.window.evaluate_js("!!window.__axonBooted"):
                     reported = True
                     if self._on_loaded is not None:
@@ -161,6 +176,11 @@ class PyWebviewBackend(HostBackend):
             time.sleep(0.25)
         if self._on_loaded is not None:
             self._on_loaded(False)
+
+    def take_report(self) -> str | None:
+        """页面经 `axon_report` 主动交回的结果；没有则 None。"""
+        bridge = self.bridge
+        return None if bridge is None else bridge.report
 
     def eval_js(self, script: str, callback: Callable[[object], None]) -> None:
         def run() -> None:

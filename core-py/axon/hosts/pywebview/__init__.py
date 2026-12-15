@@ -61,10 +61,21 @@ class AxonBridge:
         self.peers: dict[str, AxonBridge] = {}
         self._lock = threading.Lock()
         self.stats: dict[str, bool] = {"in_compressed": False, "out_compressed": False}
+        # 页面主动上报（evaluate_js 在 WebKitGTK 上不可靠时也能把结果交回 Python）
+        self.report: str | None = None
+        self.report_event = threading.Event()
+        self.report_count = 0
 
     def attach_window(self, window: Any) -> None:
         """宿主把窗口交给 bridge：Python → JS 调用要用 `evaluate_js`。"""
         self._window = window
+
+    def axon_report(self, payload: str) -> str:
+        """页面把一轮验证的结果（或进度）主动交回：`window.pywebview.api.axon_report(json)`。"""
+        self.report = payload
+        self.report_count += 1
+        self.report_event.set()
+        return ""
 
     def axon_env(self) -> dict[str, Any]:
         """前端在 connect 阶段问一次宿主环境（caps 只能从后端拿）。"""
