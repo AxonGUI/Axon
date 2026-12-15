@@ -178,7 +178,12 @@ class PyWebviewBackend(HostBackend):
     def run(self) -> None:
         worker = threading.Thread(target=self._wait_ready, daemon=True)
         worker.start()
-        self.host.start(gui="gtk")  # 阻塞在 GUI 循环里，直到窗口销毁
+        # gui 不写死：Linux 用 gtk、macOS 用 cocoa、Windows 用 edgechromium，均交给 pywebview 自动选；
+        # 需要强制时用 AXON_PYWEBVIEW_GUI 覆盖。
+        import os
+
+        gui = os.environ.get("AXON_PYWEBVIEW_GUI") or None
+        self.host.start(gui=gui)  # 阻塞在 GUI 循环里，直到窗口销毁
         self._done.set()
 
     def quit(self) -> None:
