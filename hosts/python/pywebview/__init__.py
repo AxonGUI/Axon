@@ -44,7 +44,7 @@ _PYWEBVIEW_CAPS = frozenset(
 # ---- 本机资产服务 ----
 # pywebview 没有自定义 URL scheme（Qt 的 axon://asset 用不了），把资产挂到 127.0.0.1
 # 的临时端口上，前端拿到的仍是普通 http 地址（<img src> / fetch 都直接可用）。
-_asset_server: "ThreadingHTTPServer | None" = None
+_asset_server: Any = None
 _asset_base: str = ""
 
 
