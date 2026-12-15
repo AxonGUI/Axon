@@ -344,7 +344,7 @@ function se() {
 	return f.slice();
 }
 // lib/AxonHostEnv.ts
-function ce(e) {
+function ce(e, t) {
 	return {
 		web_name: e.web_name,
 		host: e.host ?? "unknown",
@@ -352,8 +352,12 @@ function ce(e) {
 		supports_codec: e.supports_codec === !0,
 		supports_codec_ret: e.supports_codec_ret === !0,
 		supports_protocol_version: Number(e.protocol_version ?? 0),
-		codec: (e) => void 0,
-		ready: () => void 0
+		codec: (e) => {
+			t?.("codec", [e]);
+		},
+		ready: () => {
+			t?.("ready", []);
+		}
 	};
 }
 // lib/AxonChannel.ts
@@ -375,7 +379,16 @@ function v() {
 			objects: []
 		}, m;
 		try {
-			await g.connect(p), g.envData && (p.AxonEnv = ce(g.envData)), oe(p.AxonEnv?.caps), m = {
+			await g.connect(p), g.envData && (p.AxonEnv = ce(g.envData, (e, t) => {
+				g.send({
+					call_id: `env-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+					controller_id: "AxonEnv",
+					type: "call",
+					prop: e,
+					args: t,
+					kwargs: {}
+				});
+			})), oe(p.AxonEnv?.caps), m = {
 				connected: !0,
 				objects: Object.keys(p)
 			};
@@ -1070,9 +1083,12 @@ var Te = class {
 	}
 	send(e) {
 		let t = window.pywebview?.api;
-		t && typeof t.axon_handle == "function" && Promise.resolve(t.axon_handle(JSON.stringify(e))).catch((e) => {
-			typeof console < "u" && console.warn && console.warn("[axon] pywebview 发送失败:", e);
-		});
+		if (t && typeof t.axon_handle == "function") {
+			if (e && typeof e == "object" && Array.isArray(e.batch)) for (let t of e.batch) this.send(t);
+			else Promise.resolve(t.axon_handle(JSON.stringify(e))).catch((e) => {
+				typeof console < "u" && console.warn && console.warn("[axon] pywebview 发送失败:", e);
+			});
+		}
 	}
 	onInbound(e) {
 		return this.install(), this.inbound.push(e), () => {

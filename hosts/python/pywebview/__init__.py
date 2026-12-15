@@ -57,6 +57,7 @@ class AxonBridge:
         self._web_name = web_name
         self._caps = caps
         self._window: Any = None
+        self.web: Any = None
         self._pending: dict[str, dict[str, Any]] = {}
         # 跨窗口：同一宿主里的其他 bridge（AxonCross 的 call/broadcast/emit 落到这里）
         self.peers: dict[str, AxonBridge] = {}
@@ -175,6 +176,52 @@ class AxonBridge:
         控制器方法是 `async def` 时返回 None：协程在 `AxonKernel.controller_loop`
         上跑，结果出来后再推回（同步等会卡住宿主线程）。
         """
+        batch = request.get("batch")
+        if isinstance(batch, list):
+            # 前端的「同 tick 合并」：一条载荷里多条调用，回一条 replyBatch。
+            # 其中 async 方法拿不到同步结果：先把它单条推回，批里只放同步的那些。
+            sync_replies = []
+            for sub in batch:
+                if not isinstance(sub, dict):
+                    continue
+                reply = self.handle_request(sub)
+                if reply is not None:
+                    # 批回包是「三元组的数组」：[[call_id, state, data], ...]
+                    sync_replies.append(json.loads(reply))
+            return json.dumps(sync_replies, ensure_ascii=False)
+        if request.get("controller_id") == "AxonEnv":
+            # 数据化宿主的 AxonEnv 不是 QObject：codec/ready 由前端显式发过来。
+            prop = str(request.get("prop") or "")
+            args = request.get("args") or []
+            if prop == "codec" and self.web is not None:
+                self.web._js_codec = bool(args[0]) if args else True
+            elif prop == "ready":
+                if self.web is not None:
+                    self.web._js_codec = True
+                # 与 Qt 一样：延后一轮再派发，让前端把监听器注册完。
+                # 走内核事件循环（和控制器方法同一条线程），避免在 Timer 线程
+                # 里 evaluate_js 等回包时和 GUI 线程互相卡住。
+                import asyncio
+
+                from axon.AxonKernel import controller_loop
+
+                async def _emit_load_finished() -> None:
+                    await asyncio.sleep(0.05)
+                    # 直接让页面里的 AxonEvent 派发：pywebview 没有 QWebChannel 的
+                    # AxonEvent QObject，走 AxonCall 反而要多一次无意义的往返。
+                    window = self._window
+                    if window is None:
+                        return
+                    try:
+                        window.evaluate_js(
+                            "window.AxonLib && window.AxonLib.AxonEvent"
+                            " && window.AxonLib.AxonEvent.dispatchEvent('loadFinished')"
+                        )
+                    except Exception as exc:  # noqa: BLE001 - 诊断用
+                        print("[pw] loadFinished 派发失败:", repr(exc), flush=True)
+
+                asyncio.run_coroutine_threadsafe(_emit_load_finished(), controller_loop)
+            return json.dumps([request.get("call_id"), "resolve", None])
         call_id = request.get("call_id")
         try:
             value = self._dispatch(request)
@@ -421,7 +468,9 @@ class PyWebviewHost:
         self._bridges[name] = bridge
         from ...AxonGUI import AxonGUI  # 局部导入：避免循环依赖
 
-        AxonGUI.instance_dict[name] = PywebviewWeb(bridge)  # type: ignore[assignment]
+        shim = PywebviewWeb(bridge)
+        bridge.web = shim
+        AxonGUI.instance_dict[name] = shim  # type: ignore[assignment]
         for peer in self._bridges.values():
             peer.peers = {k: b for k, b in self._bridges.items() if k != peer._web_name}
         closed = getattr(getattr(window, "events", None), "closed", None)

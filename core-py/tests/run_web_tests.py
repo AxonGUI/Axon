@@ -501,11 +501,10 @@ def main() -> int:
         url += "?multi=1"
     # 不同宿主能力不同：把「本宿主必须声称/必须不声称的 caps」通过 URL 注入，
     # 页面拿它当契约核对（断言：必有的都在、禁有的都不在）。
-    probe = QtBackend(url) if host_name == "qt" else PyWebviewBackend(url)
-    need, forbid = probe.expected_caps()
+    backend = QtBackend(url) if host_name == "qt" else PyWebviewBackend(url)
+    need, forbid = backend.expected_caps()
     sep = "&" if "?" in url else "?"
     url += f"{sep}caps_need=" + ",".join(need) + "&caps_forbid=" + ",".join(forbid)
-
     backend = QtBackend(url) if host_name == "qt" else PyWebviewBackend(url)
 
     state: dict = {"js": None, "py": None, "final": None, "phase": "boot"}
@@ -627,18 +626,20 @@ def main() -> int:
     all_results = js_results + py_results
     width = max((len(r["name"]) for r in all_results), default=10)
     print("\n" + "=" * (width + 40))
+    skipped = [r for r in all_results if r.get("skipped")]
     for r in all_results:
-        mark = "PASS" if r["ok"] else "FAIL"
+        mark = "SKIP" if r.get("skipped") else "PASS" if r["ok"] else "FAIL"
         print(f"[{mark}] {r['name'].ljust(width)}  {r['detail']}")
-    failed = [r for r in all_results if not r["ok"]]
+    failed = [r for r in all_results if not r["ok"] and not r.get("skipped")]
     print("=" * (width + 40))
-    print(f"共 {len(all_results)} 条, 失败 {len(failed)} 条")
+    print(f"共 {len(all_results)} 条, 失败 {len(failed)} 条, 跳过 {len(skipped)} 条")
 
     report = {
         "time": time.strftime("%Y-%m-%d %H:%M:%S"),
         "url": url,
         "results": all_results,
         "failed": len(failed),
+        "skipped": len(skipped),
     }
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"报告: {REPORT.relative_to(REPO)}")

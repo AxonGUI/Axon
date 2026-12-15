@@ -21,7 +21,10 @@ export interface HostEnvData {
   supports_codec_ret?: boolean;
 }
 
-export function createHostEnv(data: HostEnvData): Record<string, unknown> {
+export function createHostEnv(
+  data: HostEnvData,
+  send?: (prop: string, args: unknown[]) => void,
+): Record<string, unknown> {
   return {
     web_name: data.web_name,
     host: data.host ?? "unknown",
@@ -31,7 +34,9 @@ export function createHostEnv(data: HostEnvData): Record<string, unknown> {
     supports_protocol_version: Number(data.protocol_version ?? 0),
     // 与 Qt 侧 `AxonEnv.codec(bool)` 同形：前端声明「我也会解压」。
     // 数据化之后这里无需记状态（压缩与否由对端声明决定），保留是为了同形。
-    codec: (_enabled: boolean): void => undefined,
-    ready: (): void => undefined,
+    // 数据化宿主（pywebview/tauri）没有 QObject 槽：把这两次握手显式发给后端，
+    // 否则 Python 侧永远不知道「前端会解压」，也不会派发 loadFinished。
+    codec: (enabled: boolean): void => { send?.("codec", [enabled]); },
+    ready: (): void => { send?.("ready", []); },
   };
 }
