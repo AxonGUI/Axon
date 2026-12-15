@@ -26,6 +26,8 @@ pub mod codec;
 
 pub mod js;
 
+pub mod remote;
+
 pub use axon_controller_macros::controller;
 
 /// 调用失败：`type` 是给人看的错误类型名（协议错误固定 `AxonInvokeError`）。
@@ -116,6 +118,7 @@ struct Registry {
 pub struct Host {
     registry: Vec<Registry>,
     codec: bool,
+    remotes: Mutex<Vec<std::sync::Arc<remote::Remote>>>,
 }
 
 impl Host {
@@ -138,17 +141,83 @@ impl Host {
                 server: Mutex::new(controller),
             });
         }
-        Ok(Self { registry, codec })
+        Ok(Self {
+            registry,
+            codec,
+            remotes: Mutex::new(Vec::new()),
+        })
     }
 
     pub fn hello(&self) -> Value {
         hello(&self.registry)
     }
 
+    /// 挂一个远程控制器进程（协议 v2）；返回它的控制器名（hello 里声明的）。
+    pub fn spawn_remote(
+        &self,
+        command: &str,
+        args: &[String],
+        envs: &[(String, String)],
+    ) -> Result<String, String> {
+        let remote = remote::Remote::spawn(command, args, envs)?;
+        let names: Vec<String> = remote.controllers.keys().cloned().collect();
+        self.remotes.lock().unwrap().push(remote);
+        Ok(names.join(","))
+    }
+
     /// 一条 JSON 行 → 一条 JSON 响应（字符串，不含换行）。
     pub fn dispatch_line(&self, line: &str) -> String {
-        let response = dispatch_line(line, &self.registry, self.codec);
+        let parsed: Value = match serde_json::from_str(line) {
+            Ok(value) => value,
+            Err(error) => {
+                let response = error_response(
+                    Value::Null,
+                    protocol_error("bad_request", &error.to_string()),
+                );
+                return serde_json::to_string(&response).unwrap_or_else(|_| "{}".into());
+            }
+        };
+        let controller = parsed
+            .get("controller_id")
+            .or_else(|| parsed.get("controller"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let local = self.registry.iter().any(|entry| entry.name == controller);
+        if !controller.is_empty() && !local {
+            let remote = self
+                .remotes
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|remote| remote.has(controller))
+                .cloned();
+            if let Some(remote) = remote {
+                return match remote.request(&parsed) {
+                    Ok(reply) => serde_json::to_string(&reply).unwrap_or_else(|_| "{}".into()),
+                    Err(error) => {
+                        let id = parsed
+                            .get("call_id")
+                            .or_else(|| parsed.get("id"))
+                            .cloned()
+                            .unwrap_or(Value::Null);
+                        let response =
+                            error_response(id, protocol_error("remote_unavailable", &error));
+                        serde_json::to_string(&response).unwrap_or_else(|_| "{}".into())
+                    }
+                };
+            }
+        }
+        let response = dispatch_parsed(parsed, &self.registry, self.codec);
         serde_json::to_string(&response).unwrap_or_else(|_| "{}".into())
+    }
+
+    pub fn take_remote_events(&self) -> Vec<Value> {
+        self.remotes
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|remote| remote.take_events())
+            .collect()
     }
 }
 
@@ -214,16 +283,7 @@ fn hello(registry: &[Registry]) -> Value {
     })
 }
 
-fn dispatch_line(line: &str, registry: &[Registry], codec: bool) -> Value {
-    let parsed: Value = match serde_json::from_str(line) {
-        Ok(value) => value,
-        Err(error) => {
-            return error_response(
-                Value::Null,
-                protocol_error("bad_request", &error.to_string()),
-            );
-        }
-    };
+fn dispatch_parsed(parsed: Value, registry: &[Registry], codec: bool) -> Value {
     // 两种请求形状都收：stdio 控制器用 `{id,controller,op,name}`，
     // 图形宿主（Tauri/pywebview 的 JS 侧）用 `{call_id,controller_id,type,prop}`。
     let id = parsed
