@@ -1,3 +1,16 @@
+## 6.0.10
+
+### 修正
+
+- **Tauri 宿主加载 Vite 应用**：窗口统一导航到 Tauri 自带的 asset 协议 `tauri://localhost/index.html`（与 IPC 同源，ES module 能加载）。此前模板/应用按配置里的 `axon://` 打开时，WebKitGTK 不加载 module 脚本，页面白屏、`__axonHostEnv` 也拿不到。
+- **宿主注入改到页面加载后**：`__axonHostEnv` 与 `AXON_VERIFY` 钩子改在 `on_page_load(Finished)` 注入，不再在 setup 里对尚未导航的窗口 eval（那时注入会随导航丢失）。
+- 自定义 `axon` 协议保留为兜底（scheme 内仍带 CORS 头）。
+
+### 验证
+
+- `tauri-vue` 模板本机（xvfb + WebKitGTK）`AXON_VERIFY=1` → `VERIFY PASS add=true`。
+- 其余读数不变：web 76/76、pywebview 74/0/0、multi 32/0、resilience 20/0、media 11/0。
+
 ## 6.0.9
 
 ### 修正
