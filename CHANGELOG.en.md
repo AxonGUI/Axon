@@ -1,3 +1,16 @@
+## 6.0.10
+
+### Fixed
+
+- **Tauri host loading Vite apps**: windows now navigate to Tauri's own asset protocol `tauri://localhost/index.html` (same origin as IPC, so ES modules load). With the `axon://` URL from config, WebKitGTK did not load module scripts — blank page, and `__axonHostEnv` never arrived.
+- **Injection moved to page load**: `__axonHostEnv` and the `AXON_VERIFY` hook are injected in `on_page_load(Finished)` instead of `setup` (an eval against a window that then navigates is discarded).
+- The custom `axon` protocol stays as a fallback (still sends CORS headers).
+
+### Verification
+
+- `tauri-vue` template locally (xvfb + WebKitGTK) with `AXON_VERIFY=1` → `VERIFY PASS add=true`.
+- Other readings unchanged: web 76/76, pywebview 74/0/0, multi 32/0, resilience 20/0, media 11/0.
+
 ## 6.0.9
 
 ### Fixed

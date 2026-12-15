@@ -23,6 +23,7 @@ const PAGE_URL: &str = "http://axon.localhost/index.html";
 #[cfg(not(windows))]
 const PAGE_URL: &str = "axon://localhost/index.html";
 
+
 fn web_root() -> PathBuf {
     std::env::var("AXON_WEB_ROOT")
         .map(PathBuf::from)
@@ -149,6 +150,8 @@ const VERIFY_SCRIPT: &str = r#"(() => {
 })();"#;
 
 struct AppState {
+    caps: std::sync::Mutex<Vec<&'static str>>,
+
     host: Arc<Host>,
     cross: Arc<Cross>,
 }
@@ -207,6 +210,8 @@ pub fn builder(
         .manage(AppState {
             host,
             cross: Arc::clone(&cross),
+            caps: std::sync::Mutex::new(Vec::new()),
+
         })
         .register_uri_scheme_protocol("axon", move |_app, request| {
             let path = request.uri().path().trim_start_matches('/');
@@ -220,6 +225,7 @@ pub fn builder(
             let mime = mime(Path::new(path));
             tauri::http::Response::builder()
                 .header("content-type", mime)
+                .header("access-control-allow-origin", "*")
                 .body(body)
                 .unwrap()
         })
@@ -231,6 +237,26 @@ pub fn builder(
             axon_window_control,
             axon_window_state
         ])
+        .on_page_load(|webview, payload| {
+            if payload.event() != tauri::webview::PageLoadEvent::Finished {
+                return;
+            }
+            let app = webview.app_handle();
+            let caps = app.state::<AppState>().caps.lock().unwrap().clone();
+            let label = webview.label().to_string();
+            let env = serde_json::json!({
+                "web_name": label,
+                "host": "tauri",
+                "protocol_version": 2,
+                "caps": caps,
+                "supports_codec": true,
+                "supports_codec_ret": true,
+            });
+            let _ = webview.eval(&format!("window.__axonHostEnv = {env}"));
+            if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
+                let _ = webview.eval(VERIFY_SCRIPT);
+            }
+        })
         .setup(|app| {
             let tray_ok = tauri::tray::TrayIconBuilder::new()
                 .icon(tauri::image::Image::new_owned(
@@ -245,6 +271,7 @@ pub fn builder(
             } else {
                 vec!["codec", "window.control", "window.state"]
             };
+            *app.state::<AppState>().caps.lock().unwrap() = caps.clone();
             if std::env::var("AXON_TAURI_SECOND").as_deref() == Ok("1") {
                 let url = PAGE_URL.parse().expect("合法 URL");
                 let _ = tauri::WebviewWindowBuilder::new(
@@ -257,22 +284,16 @@ pub fn builder(
                 .build();
             }
             let state = app.state::<AppState>();
+            // Tauri 自带的 asset 协议（tauri://localhost）与 IPC 同源，ES module 能加载；
+            // 自定义 axon:// 在 WebKitGTK 下不加载 module 脚本，只作为兜底。
+            let url = "tauri://localhost/index.html".to_string();
+            for (l, window) in app.webview_windows() {
+                let _ = window.navigate(url.parse().expect("合法 URL"));
+                let _ = l;
+            }
             for (label, window) in app.webview_windows() {
                 state.cross.register_window(&label, window.clone());
-                let env = serde_json::json!({
-                    "web_name": label,
-                    "host": "tauri",
-                    "protocol_version": 2,
-                    "caps": caps.clone(),
-                    "supports_codec": true,
-                    "supports_codec_ret": true,
-                });
-                let _ = window.eval(&format!("window.__axonHostEnv = {env}"));
-                if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
-                    // 页面自己定义 `window.__axonVerify()`（返回 Promise<boolean>）；
-                    // 宿主只负责等它出现、调用、把结论变成进程退出码。
-                    let _ = window.eval(VERIFY_SCRIPT);
-                }
+                let _ = label;
                 if label == "main" {
                     let pusher_window = window.clone();
                     axon_controller::js::install(move |json: &str| {
