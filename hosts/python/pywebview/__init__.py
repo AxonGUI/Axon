@@ -24,7 +24,7 @@ from ...AxonCodec import decode as codec_decode
 from ...AxonCodec import encode as codec_encode
 
 if TYPE_CHECKING:
-    from ...host import EventCallback
+    from ..host import EventCallback
 
 # 与设计文档 caps 矩阵的 pywebview 列一致：没有 sync、没有 scheme.range。
 # window.frameless 用 pywebview 原生参数实现（frameless + easy_drag 整窗拖动）。

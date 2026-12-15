@@ -4,6 +4,6 @@
 就无法工作，因此归在 Qt 宿主里；这里只保留旧的导入路径。
 """
 
-from .hosts.pyside6.magicgui import AxonMagicGUI
+from .hosts.pyside6.magicgui import AxonMagicGUI  # pyright: ignore
 
 __all__ = ["AxonMagicGUI"]

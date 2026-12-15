@@ -18,9 +18,9 @@ Python 适配仍以 `axon.hosts.<框架>` 为公开导入路径——`core-py/py
 `package-dir` 把 `hosts/python/<框架>` 映射进 wheel，所以导入路径不变。
 `hosts/README.md` 是索引，别只改一个地方。
 
-类型检查：`axon/` 由 `mypy --strict` + pyright 查；`hosts/python/` 由
-`tools/typecheck_hosts.py`（把两个宿主目录拼进临时 `axon/` 树，按 `axon.hosts.<框架>`
-的真实模块路径运行同一套 mypy 参数）覆盖，CI 里是单独一步。
+类型检查：`tools/typecheck_hosts.py` 把 `core-py/axon` 与 `hosts/python` 拼进一棵
+临时树，按 `axon.hosts.<框架>` 的真实模块路径跑同一套 `mypy --strict` 参数
+（CI 的类型检查步骤就是它）；`axon/` 的其余部分另由 pyright 查未用导入/函数。
 
 ## 现状
 

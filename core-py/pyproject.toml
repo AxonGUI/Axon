@@ -30,6 +30,7 @@ packages = ["axon", "axon.hosts", "axon.hosts.pyside6", "axon.hosts.pywebview"]
 
 [tool.setuptools.package-dir]
 "" = "."
+"axon.hosts" = "../hosts/python"
 "axon.hosts.pyside6" = "../hosts/python/pyside6"
 "axon.hosts.pywebview" = "../hosts/python/pywebview"
 

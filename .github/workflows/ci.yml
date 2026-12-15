@@ -159,7 +159,7 @@ jobs:
           /tmp/noqt/bin/python - <<'PY'
           import sys
           sys.path.insert(0, ".")
-          from axon.host import AxonHost
+          from axon.hosts.host import AxonHost
           from axon.AxonKernel import AxonController, Kernel
 
           class Probe:
@@ -460,10 +460,9 @@ jobs:
       - name: 装 mypy（dev extra 里已钉住版本；装进项目 venv 才能看到 PySide6 的桩）
         working-directory: core-py
         run: uv sync --extra dev
-      - name: 类型检查
-        working-directory: core-py
-        run: uv run mypy --strict --ignore-missing-imports --python-version 3.12 axon/
-      - name: 宿主适配层的 mypy（hosts/python 拼进临时 axon/ 树，按真实模块路径检查）
+      # axon + hosts/python：宿主的源码在仓库根 hosts/python（运行期由 package-dir 映射成
+      # axon.hosts.*），mypy 没有 package-dir 概念，所以用脚本拼一棵临时树按真实模块路径查。
+      - name: 类型检查（axon + hosts/python，同一套严格参数）
         working-directory: core-py
         run: uv run python ../tools/typecheck_hosts.py
       - name: 运行期图形库（PySide6 导入需要 libEGL/libGL；runner 默认没装）

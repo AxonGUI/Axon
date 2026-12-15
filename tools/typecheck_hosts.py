@@ -25,8 +25,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         shutil.copytree(REPO / "core-py" / "axon", root / "axon")
-        for frame in ("pyside6", "pywebview"):
-            shutil.copytree(HOSTS / frame, root / "axon" / "hosts" / frame)
+        shutil.copytree(HOSTS, root / "axon" / "hosts")
         return subprocess.call(
             [
                 sys.executable,
