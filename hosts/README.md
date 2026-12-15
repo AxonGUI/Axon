@@ -9,19 +9,25 @@ codec、事件、跨窗口）与宿主无关，宿主只决定**窗口能力**�
 
 | 语言 | 位置 | 例子 |
 | --- | --- | --- |
-| Python（适配层） | `core-py/axon/hosts/<框架>/` | `qt/`、`pywebview/` |
+| Python（适配层） | `hosts/python/<框架>/` | `pyside6/`、`pywebview/` |
 | 前端传输 | `core-js/lib/hosts/<框架>.ts` | `qt.ts`、`pywebview.ts`、`tauri.ts` |
 | 原生宿主 | `hosts/<语言>/<框架>/` | `hosts/rust/tauri/` |
 
-Python 适配必须在包内（`axon.hosts.pyside6` 是公开导入路径），所以它不在本目录；
-本目录只放**非 Python** 的宿主实现。`hosts/README.md` 是索引，别只改一个地方。
+三种语言的宿主实现都在本目录：`hosts/python/` 与 `hosts/rust/<框架>/` 并列。
+Python 适配仍以 `axon.hosts.<框架>` 为公开导入路径——`core-py/pyproject.toml` 的
+`package-dir` 把 `hosts/python/<框架>` 映射进 wheel，所以导入路径不变。
+`hosts/README.md` 是索引，别只改一个地方。
+
+类型检查：`tools/typecheck_hosts.py` 把 `core-py/axon` 与 `hosts/python` 拼进一棵
+临时树，按 `axon.hosts.<框架>` 的真实模块路径跑同一套 `mypy --strict` 参数
+（CI 的类型检查步骤就是它）；`axon/` 的其余部分另由 pyright 查未用导入/函数。
 
 ## 现状
 
 | 宿主 | Python 适配 | 前端传输 | 原生宿主 | 能力（caps） |
 | --- | --- | --- | --- | --- |
-| Qt（PySide6） | `core-py/axon/hosts/pyside6/` | `core-js/lib/hosts/pyside6.ts` | —（随 PySide6 轮子） | `window.multi` `window.control` `window.screens` `scheme.range` `renderCrash` |
-| pywebview | `core-py/axon/hosts/pywebview/` | `core-js/lib/hosts/pywebview.ts` | — | `window.control` `window.multi` `window.screens` `window.frameless` |
+| Qt（PySide6） | `hosts/python/pyside6/` | `core-js/lib/hosts/pyside6.ts` | —（随 PySide6 轮子） | `window.multi` `window.control` `window.screens` `scheme.range` `renderCrash` |
+| pywebview | `hosts/python/pywebview/` | `core-js/lib/hosts/pywebview.ts` | — | `window.control` `window.multi` `window.screens` `window.frameless` |
 | Tauri 2 | —（宿主在 Rust 侧） | `core-js/lib/hosts/tauri.ts` | `hosts/rust/tauri/` | `codec` `window.control`（托盘可用时 `+tray`） |
 
 控制器 SDK（与宿主解耦，任意语言可当控制器）：`sdk/node`、`sdk/go`、`sdk/dotnet`、`sdk/rust`。

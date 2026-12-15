@@ -10,7 +10,7 @@ from concurrent.futures import Future
 from typing import Any, Callable, TypeVar
 
 from .AxonError import AxonNotConnectedError
-from .host import get_active_host
+from .hosts.host import get_active_host  # pyright: ignore
 
 T = TypeVar("T")
 
@@ -26,7 +26,7 @@ def ui_call(func: Callable[..., T], *args: Any, **kwargs: Any) -> Future[T]:
     if host is not None:
         return host.run_on_ui(func, *args, **kwargs)
     try:
-        from .hosts.pyside6.magicgui import AxonMagicGUI
+        from .hosts.pyside6.magicgui import AxonMagicGUI  # pyright: ignore
     except ModuleNotFoundError as exc:
         raise AxonNotConnectedError(
             "ui_call 需要宿主事件循环：先创建宿主（如 Pyside6Host），或在宿主实现里调用 host.run_on_ui"

@@ -13,7 +13,7 @@ from ...AxonError import AxonNotConnectedError
 from ...AxonEvent import AxonEvent
 from ...AxonGUI import AxonGUI, AxonGUIOptions
 from ...AxonJSCallHandler import AxonController
-from ...host import EventCallback, set_active_host
+from ..host import EventCallback, set_active_host
 
 from typing import Any
 

@@ -59,13 +59,13 @@ class AxonGUI(AxonWebEngineView):
         self, web_name: WebName, url: str, options: Optional[AxonGUIOptions] = None
     ) -> None:
         self.options = options or {}
-        from .host import get_active_host
+        from .hosts.host import get_active_host  # pyright: ignore
 
         _active = get_active_host()
         if _active is not None:
             self.host_caps = frozenset(_active.caps())
         else:
-            from .hosts.pyside6 import PYSIDE6_CAPS
+            from .hosts.pyside6 import PYSIDE6_CAPS  # pyright: ignore
 
             self.host_caps = PYSIDE6_CAPS
         super().__init__(
@@ -74,7 +74,7 @@ class AxonGUI(AxonWebEngineView):
             external_allow_hosts=self.options.get("external_allow_hosts", ()),
         )
         # UI 线程投递器：主线程创建，ui_call / AxonMagicGUI.run 共用
-        from .AxonMagicGUI import AxonMagicGUI
+        from .AxonMagicGUI import AxonMagicGUI  # pyright: ignore
 
         if AxonMagicGUI.instance is None:
             AxonMagicGUI()

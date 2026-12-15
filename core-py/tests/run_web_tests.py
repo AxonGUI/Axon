@@ -499,6 +499,12 @@ def main() -> int:
     url = f"http://127.0.0.1:{port}/{page}"
     if os.environ.get("AXON_REMOTE_MULTI"):
         url += "?multi=1"
+    # 不同宿主能力不同：把「本宿主必须声称/必须不声称的 caps」通过 URL 注入，
+    # 页面拿它当契约核对（断言：必有的都在、禁有的都不在）。
+    probe = QtBackend(url) if host_name == "qt" else PyWebviewBackend(url)
+    need, forbid = probe.expected_caps()
+    sep = "&" if "?" in url else "?"
+    url += f"{sep}caps_need=" + ",".join(need) + "&caps_forbid=" + ",".join(forbid)
 
     backend = QtBackend(url) if host_name == "qt" else PyWebviewBackend(url)
 

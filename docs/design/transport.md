@@ -70,7 +70,7 @@ QWebChannel 的 `send` 直接调 `AxonJSCallHandler.onCall`，`onSignal("reply")
   `evaluate_js("__axonSignal('reply', …)")` → 前端回调，断言 `Echo.add(2,3)=5`
   与未知控制器 reject（含 `not found`）。读数 `PASS 2/2`（2026-12-10，run 48505485000 之后那次）。
 
-Python 侧 `axon/hosts/pywebview.py` 的 `AxonBridge` 分派逻辑由
+Python 侧 `hosts/python/pywebview/__init__.py` 的 `AxonBridge` 分派逻辑由
 `tests/run_pywebview_host_tests.py`（5 条、无 GTK）覆盖，CI 的 mypy 作业里跑。
 
 **前端全链路（2026-12-10 已通）**：冒烟页面不再直接调 transport，而是走前端正常引导

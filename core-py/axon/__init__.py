@@ -1,7 +1,7 @@
 """AxonGUI 公共 API。
 
 装 Qt 的环境里行为与以前完全一致（全部立即导入）。**没装 PySide6** 时这个包
-仍可导入，只是不提供 Qt 相关名字——这样 ``axon.host`` / ``axon.AxonKernel``
+仍可导入，只是不提供 Qt 相关名字——这样 ``axon.hosts.host`` / ``axon.AxonKernel``
 可以在第二个宿主（pywebview 等）里单独使用，而不必先装 Qt。
 """
 
@@ -27,7 +27,7 @@ if TYPE_CHECKING or _HAS_QT:
     from .AxonEvent import AxonEvent
     from .AxonGUI import AxonGUI, AxonGUIOptions
     from .AxonJSCallHandler import AxonController
-    from .AxonMagicGUI import AxonMagicGUI
+    from .AxonMagicGUI import AxonMagicGUI  # pyright: ignore
     from .AxonPYCall import AxonCall
     from .AxonRemote import RemoteController, RemoteControllerError, RemoteControllers
     from .AxonStore import AxonStore
@@ -66,6 +66,6 @@ def __getattr__(name: str) -> Any:
     """无 Qt 环境下的说明性报错（装 Qt 时所有名字都已就位，不会走到这里）。"""
     if name in __all__:
         raise AttributeError(
-            f"axon.{name} 需要 PySide6；未安装 Qt 时只有 axon.host / axon.AxonKernel 可用"
+            f"axon.{name} 需要 PySide6；未安装 Qt 时只有 axon.hosts.host / axon.AxonKernel 可用"
         )
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

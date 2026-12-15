@@ -93,7 +93,7 @@ def pywebview_rejects_declared_unsupported_ops() -> None:
 
 
 def qt_registers_itself_and_declares_range() -> None:
-    from axon.host import get_active_host
+    from axon.hosts.host import get_active_host
 
     host = Pyside6Host()
     assert host.caps() == PYSIDE6_CAPS

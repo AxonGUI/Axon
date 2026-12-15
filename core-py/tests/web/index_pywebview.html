@@ -16,6 +16,7 @@
       window.__axonT0 = Date.now();
       window.onerror = function (m, s, l) { window.__axonErr = String(m) + " @" + l; };
       window.__axonWebName = "testWeb";
+      window.__axonRealHost = true;
       // tests.js 会先等这个 promise 再 AxonInit：等 pywebview 注入 api、换掉默认传输。
       window.__axonTransportPromise = new Promise(function (resolve) {
         function boot() {
@@ -30,6 +31,7 @@
         boot();
       });
     </script>
+    <script>window.__axonExpectedCaps=(function(q){return {need:(q.get("caps_need")||"window.control,scheme.range").split(",").filter(Boolean),forbid:(q.get("caps_forbid")||"sync").split(",").filter(Boolean)};})(new URLSearchParams(location.search));</script>
     <script src="axon.bundle.js"></script>
     <script src="tests.js"></script>
   </body>

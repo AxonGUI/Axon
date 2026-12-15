@@ -130,8 +130,17 @@
 
     // transport/pywebview_roundtrip（S4c-1）：用一个假 pywebview api 验证
     // 传输契约本身——合成的 AxonEnv、上行 send、下行 __axonSignal 回推。
-    // 真实 WebKitGTK 宿主在 CI 的 ubuntu-24.04 作业里跑（S4c-2）。
-    {
+    // 真 pywebview 宿主里跳过：它有自己的 api，且临时传输会重装全局回推入口，
+    // 与真实链路互相污染；真实链路由 pywebview 床的其余断言覆盖。
+    if (!window.__axonRealHost) {
+      // 别把真宿主的 window.pywebview 顶掉：pywebview 的 evaluate_js 包装脚本
+      // 会裸调 `pywebview.stringify(...)`，一旦删掉这个全局，宿主侧所有
+      // evaluate_js 都会抛 "Can't find variable: pywebview"（2026-12-15 实测）。
+      const savedPywebview = window.pywebview;
+      // 同理：PyWebviewTransport.install() 会重写 window.__axonSignal/__axonInbound，
+      // 这个临时传输用完必须把真宿主的回推入口还回去，否则后续调用的回包全进黑洞。
+      const savedSignal = window.__axonSignal;
+      const savedInbound = window.__axonInbound;
       window.pywebview = {
         api: {
           axon_handle: (json) => {
@@ -168,7 +177,12 @@
           target.AxonEnv === undefined,
         `reply=${JSON.stringify(got)}, env=${JSON.stringify({ w: env.web_name, codec: env.supports_codec })}`,
       );
-      delete window.pywebview;
+      if (savedPywebview === undefined) delete window.pywebview;
+      else window.pywebview = savedPywebview;
+      if (savedSignal === undefined) delete window.__axonSignal;
+      else window.__axonSignal = savedSignal;
+      if (savedInbound === undefined) delete window.__axonInbound;
+      else window.__axonInbound = savedInbound;
     }
     /* 1b. 摊开写法: fn(a, b) 等价于 fn([a, b]) */
     eq("js2py/call_spread", await Axon.TestController.add(1, 2), 3);
@@ -182,15 +196,14 @@
     eq("js2py/kwargs", await Axon.TestController.with_kwargs([1], { b: 2 }), 3);
     /* 2.5 宿主能力表要说实话：声明了的必须实现，没实现的不能出现。 */
     const caps = Axon.caps;
+    const expect = window.__axonExpectedCaps || { need: ["window.control", "scheme.range"], forbid: ["sync"] };
     record(
       "caps/honest",
-      caps.includes("window.control") &&
-        caps.includes("scheme.range") &&
-        !caps.includes("window.tray") &&
+      expect.need.every((c) => caps.includes(c)) &&
+        expect.forbid.every((c) => !caps.includes(c)) &&
         !caps.includes("window.drag") &&
-        !caps.includes("devtools") &&
-        !caps.includes("window.frameless"),
-      JSON.stringify(caps)
+        !caps.includes("devtools"),
+      JSON.stringify({ caps, expect })
     );
 
     /* 3. JS → PY 调用 async 方法 */
