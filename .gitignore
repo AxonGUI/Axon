@@ -26,3 +26,6 @@ hosts/rust/tauri/smoke.log
 # Python 缓存（hosts/python/ 也在仓库根）
 __pycache__/
 *.pyc
+
+# 根目录 Cargo 构建产物（此前误提交）
+target/
