@@ -663,6 +663,8 @@ jobs:
           ./core-js/node_modules/.bin/esbuild core-js/lib/index.ts --bundle --format=iife \
             --global-name=AxonLib --target=es2022 --log-level=warning \
             --outfile=core-py/tests/web/axon.bundle.js
+      - name: 构建远程控制器（Go echo）
+        run: go -C sdk/go build -o /tmp/axon-echo ./echo
       - name: 构建宿主
         run: cargo build --release -p axon-tauri-host
       - name: 跑同一份验证台
