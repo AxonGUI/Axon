@@ -16,11 +16,18 @@
   // 宿主可以先挂 __axonTransportPromise：等传输就绪再初始化（pywebview 需要）
   const initPromise = (window.__axonTransportPromise || Promise.resolve()).then(() => AxonInit());
 
-  function record(name, ok, detail) {
-    const item = { name, ok: !!ok, detail: detail === undefined ? "" : String(detail) };
+  function record(name, ok, detail, opts) {
+    const skipped = !!(opts && opts.skip);
+    const item = {
+      name,
+      ok: skipped ? null : !!ok,
+      skipped,
+      detail: detail === undefined ? "" : String(detail),
+    };
     results.push(item);
-    const cls = item.ok ? "ok" : "fail";
-    out.innerHTML += `\n<span class="${cls}">${item.ok ? "PASS" : "FAIL"} ${name}</span>  ${item.detail}`;
+    const cls = skipped ? "skip" : item.ok ? "ok" : "fail";
+    const tag = skipped ? "SKIP" : item.ok ? "PASS" : "FAIL";
+    out.innerHTML += `\n<span class="${cls}">${tag} ${name}</span>  ${item.detail}`;
   }
 
   function eq(name, actual, expected) {
@@ -422,7 +429,13 @@
     }
 
     /* 18c. 二进制走 axon:// URL：img / fetch / 文件 / 释放 */
-    {
+    if (!Axon.caps.includes("scheme.range")) {
+      /* 宿主没有自定义协议能力：不是"隐藏失败"，而是**显式跳过并计数**，
+         报告里必须看得到这四条为什么没跑（asset/* 依赖 axon:// 与 Range）。 */
+      for (const name of ["asset/img", "asset/fetch", "asset/file", "asset/release"]) {
+        record(name, null, "跳过：宿主未声明 scheme.range", { skip: true });
+      }
+    } else {
       const imgUrl = await Axon.TestController.asset_image();
       const img = new Image();
       const dims = await new Promise((resolve) => {

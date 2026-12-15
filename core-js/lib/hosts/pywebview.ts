@@ -81,6 +81,12 @@ export class PyWebviewTransport implements IAxonTransport {
   send(payload: unknown): void {
     const api = (window as any).pywebview?.api;
     if (!api || typeof api.axon_handle !== "function") return;
+    // 「同 tick 合并」的载荷在这里拆回单条：pywebview 的 api 一次只接一条，
+    // 回包走 `reply` 信号，前端按 call_id 各自 settle，不需要批回包的形状。
+    if (payload && typeof payload === "object" && Array.isArray((payload as any).batch)) {
+      for (const item of (payload as any).batch) this.send(item);
+      return;
+    }
     // pywebview 的 api 调用返回 Promise；结果从信号回来，这里只吞异常，
     // 不让它变成 unhandled rejection。
     Promise.resolve(api.axon_handle(JSON.stringify(payload))).catch((err: unknown) => {

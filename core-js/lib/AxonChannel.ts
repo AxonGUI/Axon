@@ -64,7 +64,17 @@ export function initChannels(): Promise<IAxonChannelStatus> {
     try {
       await transport.connect(AxonChannels as Record<string, any>);
       if (transport.envData) {
-        (AxonChannels as any).AxonEnv = createHostEnv(transport.envData);
+        (AxonChannels as any).AxonEnv = createHostEnv(transport.envData, (prop, args) => {
+        // 握手走同一条上行通道：宿主按 call_id 回一条 resolve 即可。
+        transport.send({
+          call_id: `env-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          controller_id: "AxonEnv",
+          type: "call",
+          prop,
+          args,
+          kwargs: {},
+        });
+      });
       }
       // 宿主能力：老后端没有 caps 属性（读到 undefined），缓存成空数组。
       setHostCaps((AxonChannels as any).AxonEnv?.caps);

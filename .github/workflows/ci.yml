@@ -49,7 +49,7 @@ jobs:
           fi
           # 宿主相关的重活（pywebview Linux/Windows）只在碰到宿主/传输/信道时跑：
           # 纯控制器或测试改动不需要每次两条各 ~8 分钟打包。
-          if echo "$files" | grep -Eq '^(hosts/python/|core-py/(pyproject\.toml|_build_backend\.py)|core-py/tests/run_pywebview|core-js/lib/(Pywebview|AxonTransport|AxonHostEnv|AxonChannel)|.github/workflows/ci\.yml)'; then
+          if echo "$files" | grep -Eq '^(hosts/python/|core-py/(pyproject\.toml|_build_backend\.py)|core-py/tests/(run_pywebview|run_web_tests|host_backend|web/)|core-js/lib/(hosts/|AxonTransport|AxonHostEnv|AxonChannel)|.github/workflows/ci\.yml)'; then
             echo "hosts=true" >> "$GITHUB_OUTPUT"
           else
             echo "hosts=false" >> "$GITHUB_OUTPUT"
@@ -520,6 +520,11 @@ jobs:
       - name: 真实窗口冒烟（xvfb）
         working-directory: core-py
         run: xvfb-run -a -s "-screen 0 1280x800x24" ../.venv-pw/bin/python tests/run_pywebview_smoke.py
+      # 同一份前端断言跑 pywebview 宿主：能力差异用显式 skip（asset/* 依赖
+      # scheme.range），未实现的能力不许靠不写断言来"通过"。
+      - name: 完整验证台（pywebview，76 条同一口径）
+        working-directory: core-py
+        run: timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" ../.venv-pw/bin/python tests/run_web_tests.py --host pywebview
 
   tauri-host:
     needs: changes

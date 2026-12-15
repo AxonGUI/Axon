@@ -12,7 +12,13 @@
   </head>
   <body>
     <pre id="out">booting…</pre>
-    <script>window.__axonExpectedCaps=(function(q){return {need:(q.get("caps_need")||"window.control,scheme.range").split(",").filter(Boolean),forbid:(q.get("caps_forbid")||"sync").split(",").filter(Boolean)};})(new URLSearchParams(location.search));</script>
+    <script>
+      (function () {
+        const q = new URLSearchParams(location.search);
+        const split = (key) => (q.get(key) || "").split(",").filter(Boolean);
+        window.__axonExpectedCaps = { need: split("caps_need"), forbid: split("caps_forbid") };
+      })();
+    </script>
     <script src="axon.bundle.js"></script>
     <script src="tests.js"></script>
   </body>
