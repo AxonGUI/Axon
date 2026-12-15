@@ -205,6 +205,17 @@ pub fn builder(
     controllers.push(Box::new(CrossServer(Arc::clone(&cross))));
     let host =
         Arc::new(Host::with_codec(controllers, true).expect("控制器注册失败（重名或空注册表）"));
+    // AXON_REMOTE="命令 参数…"：spawn 一个 stdio 控制器进程，请求按 controller 路由过去。
+    if let Ok(spec) = std::env::var("AXON_REMOTE") {
+        let mut parts = spec.split_whitespace();
+        if let Some(command) = parts.next() {
+            let args: Vec<String> = parts.map(str::to_string).collect();
+            match host.spawn_remote(command, &args, &[]) {
+                Ok(names) => eprintln!("[axon] 远程控制器已接入: {names}"),
+                Err(error) => eprintln!("[axon] 远程控制器启动失败: {error}"),
+            }
+        }
+    }
     tauri::Builder::default()
         .manage(AppState {
             host,

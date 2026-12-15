@@ -307,6 +307,12 @@ jobs:
           cargo clippy --manifest-path Cargo.toml -p axon-controller -p axon-controller-macros -p axon-echo -p axon-multi --all-targets -- -D warnings
       - name: 构建 echo / multi
         run: cargo build --release --locked -p axon-echo -p axon-multi --manifest-path Cargo.toml
+      - name: 远程控制器通道（宿主 spawn Go echo）
+        run: |
+          (cd sdk/go && go build -o /tmp/axon-echo ./echo)
+          cargo build --manifest-path Cargo.toml -p axon-controller --example remote_smoke
+          ./target/debug/examples/remote_smoke /tmp/axon-echo
+
       - name: 一致性套件（单控制器）
         run: AXON_CONFORMANCE_PROFILE=rust node sdk/node/conformance.mjs target/release/axon-echo
       - name: 一致性套件（多控制器）
