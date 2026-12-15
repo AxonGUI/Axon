@@ -96,26 +96,62 @@ impl Remote {
 
     /// 把一条请求转给远程进程并等回包（30s 超时）。返回 `{id, ok, value|error}`。
     pub fn request(&self, parsed: &Value) -> Result<Value, String> {
-        let id = {
-            let mut next = self.next_id.lock().unwrap();
-            *next += 1;
-            format!("r{}", *next)
-        };
+        // 用前端的 call_id 当远程 id：回包必须能被 JS 的 promise 认领，
+        // 换一个内部 id 会让前端每条调用都等不到回执。
+        let id = parsed
+            .get("call_id")
+            .or_else(|| parsed.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                let mut next = self.next_id.lock().unwrap();
+                *next += 1;
+                format!("r{}", *next)
+            });
         let (tx, rx): (Sender<Value>, Receiver<Value>) = channel();
         self.pending.lock().unwrap().insert(id.clone(), tx);
-        let mut message = Map::new();
-        message.insert("id".into(), Value::String(id.clone()));
-        // 宿主收到的 JS 形状是 `{type, name, prop}`；远程进程按规范认 `{op, name}`。
+        // 宿主收到的 JS 形状是 `{type, controller_id, func|prop}`；远程进程按规范
+        // 认 `{op, controller, name}`。字段名对不上时远程会回 method_not_found。
         let op = parsed
             .get("type")
             .or_else(|| parsed.get("op"))
             .and_then(Value::as_str)
             .unwrap_or("");
+        let controller = parsed
+            .get("controller_id")
+            .or_else(|| parsed.get("controller"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let name = parsed
+            .get("func")
+            .or_else(|| parsed.get("name"))
+            .or_else(|| parsed.get("prop"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let mut message = Map::new();
+        message.insert("id".into(), Value::String(id.clone()));
+        message.insert("controller".into(), Value::String(controller.into()));
         message.insert("op".into(), Value::String(op.into()));
-        for key in ["controller", "name", "prop", "args", "kwargs", "value"] {
+        message.insert("name".into(), Value::String(name.into()));
+        for key in ["args", "kwargs"] {
             if let Some(value) = parsed.get(key) {
                 message.insert(key.to_string(), value.clone());
             }
+        }
+        // 前端 set 的载荷是 `args:[value]`（与 call 同形），远程协议要的是 `value`。
+        let value = parsed.get("value").cloned().or_else(|| {
+            parsed
+                .get("args")
+                .and_then(Value::as_array)
+                .and_then(|args| args.first())
+                .cloned()
+        });
+        if op == "set" {
+            if let Some(value) = value {
+                message.insert("value".into(), value);
+            }
+        } else if let Some(value) = parsed.get("value") {
+            message.insert("value".into(), value.clone());
         }
         let line = serde_json::to_string(&Value::Object(message)).map_err(|e| e.to_string())?;
         {

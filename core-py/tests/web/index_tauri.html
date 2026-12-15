@@ -14,7 +14,7 @@
       window.__axonTransportPromise = Promise.resolve();
       // Rust 内核还没有的语义（store/asset/call_js/事件总线/窗口表），按前缀记 skip。
       window.__axonSkipPrefixes = [
-        "store/", "asset/", "call_js/", "event/", "windows/", "multi/", "cross/", "remote/",
+        "store/", "asset/", "call_js/", "event/", "windows/", "multi/", "cross/",
         // Rust 内核的协议错误文案还是内核风格（method_not_found），与 Python 的
         // RuntimeError 文案不同；先门控，等内核对齐再放开。
         "caps/", "js2py/error", "js2py/unknown", "py2js/", "codec/", "protocol/", "js2py/big_string", "py2js/big_string"
