@@ -23,7 +23,6 @@ const PAGE_URL: &str = "http://axon.localhost/index.html";
 #[cfg(not(windows))]
 const PAGE_URL: &str = "axon://localhost/index.html";
 
-
 fn web_root() -> PathBuf {
     std::env::var("AXON_WEB_ROOT")
         .map(PathBuf::from)
@@ -211,7 +210,6 @@ pub fn builder(
             host,
             cross: Arc::clone(&cross),
             caps: std::sync::Mutex::new(Vec::new()),
-
         })
         .register_uri_scheme_protocol("axon", move |_app, request| {
             let path = request.uri().path().trim_start_matches('/');
@@ -252,7 +250,7 @@ pub fn builder(
                 "supports_codec": true,
                 "supports_codec_ret": true,
             });
-            let _ = webview.eval(&format!("window.__axonHostEnv = {env}"));
+            let _ = webview.eval(format!("window.__axonHostEnv = {env}"));
             if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
                 let _ = webview.eval(VERIFY_SCRIPT);
             }
@@ -293,12 +291,20 @@ pub fn builder(
             }
             for (label, window) in app.webview_windows() {
                 state.cross.register_window(&label, window.clone());
-                let _ = label;
+                let env = serde_json::json!({
+                    "web_name": label,
+                    "host": "tauri",
+                    "protocol_version": 2,
+                    "caps": caps.clone(),
+                    "supports_codec": true,
+                    "supports_codec_ret": true,
+                });
+                let _ = window.eval(format!("window.__axonHostEnv = {env}"));
                 if label == "main" {
                     let pusher_window = window.clone();
                     axon_controller::js::install(move |json: &str| {
                         let literal = serde_json::to_string(json).unwrap_or_else(|_| "\"\"".into());
-                        let _ = pusher_window.eval(&format!(
+                        let _ = pusher_window.eval(format!(
                             "window.__axonInbound && window.__axonInbound({literal})"
                         ));
                     });
