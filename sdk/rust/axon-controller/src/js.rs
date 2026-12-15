@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 type Sender = mpsc::Sender<Result<Value, String>>;
 
@@ -54,6 +54,84 @@ pub fn call(
         "prop": prop,
         "args": args,
         "kwargs": {},
+    });
+    (bridge.pusher)(&serde_json::to_string(&request).unwrap_or_default());
+    match rx.recv_timeout(Duration::from_millis(timeout_ms)) {
+        Ok(result) => result,
+        Err(_) => {
+            if let Ok(mut pending) = bridge.pending.lock() {
+                pending.remove(&call_id);
+            }
+            Err(format!(
+                "前端 {controller_id}.{prop} 在 {timeout_ms}ms 内没有回包"
+            ))
+        }
+    }
+}
+
+/// 读前端对象属性。`type: "get"`。
+pub fn get(controller_id: &str, prop: &str, timeout_ms: u64) -> Result<Value, String> {
+    request(
+        controller_id,
+        "get",
+        prop,
+        Vec::new(),
+        Map::new(),
+        timeout_ms,
+    )
+}
+
+/// 写前端对象属性。`type: "set"`。
+pub fn set(
+    controller_id: &str,
+    prop: &str,
+    value: Value,
+    timeout_ms: u64,
+) -> Result<Value, String> {
+    request(
+        controller_id,
+        "set",
+        prop,
+        vec![value],
+        Map::new(),
+        timeout_ms,
+    )
+}
+
+/// 带 kwargs 的调用（前端约定：非空 kwargs 作为最后一个对象参数）。
+pub fn call_with_kwargs(
+    controller_id: &str,
+    prop: &str,
+    args: Vec<Value>,
+    kwargs: Map<String, Value>,
+    timeout_ms: u64,
+) -> Result<Value, String> {
+    request(controller_id, "call", prop, args, kwargs, timeout_ms)
+}
+
+fn request(
+    controller_id: &str,
+    kind: &str,
+    prop: &str,
+    args: Vec<Value>,
+    kwargs: Map<String, Value>,
+    timeout_ms: u64,
+) -> Result<Value, String> {
+    let Some(bridge) = BRIDGE.get() else {
+        return Err("JS 桥未安装（宿主没有调 install）".into());
+    };
+    let call_id = format!("js-{}", bridge.seq.fetch_add(1, Ordering::Relaxed));
+    let (tx, rx) = mpsc::channel();
+    if let Ok(mut pending) = bridge.pending.lock() {
+        pending.insert(call_id.clone(), tx);
+    }
+    let request = json!({
+        "call_id": call_id,
+        "controller_id": controller_id,
+        "type": kind,
+        "prop": prop,
+        "args": args,
+        "kwargs": kwargs,
     });
     (bridge.pusher)(&serde_json::to_string(&request).unwrap_or_default());
     match rx.recv_timeout(Duration::from_millis(timeout_ms)) {

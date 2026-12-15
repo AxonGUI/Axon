@@ -17,7 +17,7 @@
         "asset/", "call_js/", "windows/", "multi/", "cross/",
         // Rust 内核的协议错误文案还是内核风格（method_not_found），与 Python 的
         // RuntimeError 文案不同；先门控，等内核对齐再放开。
-        "caps/", "js2py/error", "js2py/unknown", "py2js/", "codec/", "protocol/", "js2py/big_string", "py2js/big_string"
+        "js2py/error", "js2py/unknown", "protocol/", "js2py/big_string", "py2js/big_string"
       ];
       window.__axonRecorded = (name, ok) => {
         try { window.__TAURI__.core.invoke("axon_verify_progress", { name, ok }); } catch (_) {}

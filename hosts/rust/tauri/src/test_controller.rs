@@ -147,6 +147,17 @@ pub fn take_store_inbound() -> Vec<serde_json::Value> {
         .collect()
 }
 
+fn hook(
+    method: &str,
+    args: Vec<serde_json::Value>,
+) -> Result<serde_json::Value, axon_controller::InvokeError> {
+    axon_controller::js::call("JSBridge", method, args, 5000).map_err(hook_error)
+}
+
+fn hook_error(error: String) -> axon_controller::InvokeError {
+    axon_controller::InvokeError::new("AxonInvokeError", error)
+}
+
 #[axon::controller]
 impl TestController {
     #[axon]
@@ -211,6 +222,44 @@ impl TestController {
     #[axon]
     fn boom(&self) -> Result<Value, axon::InvokeError> {
         Err(axon::InvokeError::typed("RangeError", "rust-boom"))
+    }
+
+    #[axon]
+    fn call_js_echo(&self, s: String) -> Result<serde_json::Value, axon_controller::InvokeError> {
+        hook("echo", vec![json!(s)])
+    }
+
+    #[axon]
+    fn call_js_async(&self, s: String) -> Result<serde_json::Value, axon_controller::InvokeError> {
+        hook("asyncEcho", vec![json!(s)])
+    }
+
+    #[axon]
+    fn read_js_value(&self) -> Result<serde_json::Value, axon_controller::InvokeError> {
+        axon_controller::js::get("JSBridge", "value", 5000).map_err(hook_error)
+    }
+
+    #[axon]
+    fn write_js_value(&self, value: i64) -> Result<bool, axon_controller::InvokeError> {
+        axon_controller::js::set("JSBridge", "value", json!(value), 5000).map_err(hook_error)?;
+        Ok(true)
+    }
+
+    #[axon]
+    fn call_js_boom(&self) -> Result<serde_json::Value, axon_controller::InvokeError> {
+        hook("boom", Vec::new())
+    }
+
+    #[axon]
+    fn call_js_kwargs(
+        &self,
+        a: i64,
+        b: i64,
+    ) -> Result<serde_json::Value, axon_controller::InvokeError> {
+        let mut kwargs = serde_json::Map::new();
+        kwargs.insert("b".into(), json!(b));
+        axon_controller::js::call_with_kwargs("JSBridge", "echo", vec![json!(a)], kwargs, 5000)
+            .map_err(hook_error)
     }
 
     #[axon]
