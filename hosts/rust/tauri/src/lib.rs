@@ -12,16 +12,30 @@ use std::sync::Arc;
 use axon_controller::Host;
 
 mod cross;
+pub mod test_controller;
 use cross::{Cross, CrossServer};
 use tauri::{Manager, WebviewWindow};
 
 /// 自定义协议在 Windows 上映射成 `http://<scheme>.localhost`，macOS/Linux 用 `scheme://localhost`。
 ///
 /// 模板/应用只需要 `builder(controllers, web_root).run(generate_context!())`。
-#[cfg(windows)]
-const PAGE_URL: &str = "http://axon.localhost/index.html";
-#[cfg(not(windows))]
-const PAGE_URL: &str = "axon://localhost/index.html";
+fn page_url() -> String {
+    let page = std::env::var("AXON_PAGE").unwrap_or_else(|_| "index.html".into());
+    #[cfg(windows)]
+    {
+        format!("http://axon.localhost/{page}")
+    }
+    #[cfg(not(windows))]
+    {
+        format!("axon://localhost/{page}")
+    }
+}
+
+fn codec_on() -> bool {
+    std::env::var("AXON_CODEC")
+        .map(|v| v != "0")
+        .unwrap_or(true)
+}
 
 fn web_root() -> PathBuf {
     std::env::var("AXON_WEB_ROOT")
@@ -72,63 +86,107 @@ fn axon_smoke_done(app: tauri::AppHandle, ok: bool, detail: String) {
 /// 开窗验收的收尾：页面里的 `window.__axonVerify()` 返回真值就 exit 0。
 /// 只给验证/模板 CI 用（`AXON_VERIFY=1`），正常运行不触发。
 #[tauri::command]
+fn axon_verify_progress(name: String, ok: serde_json::Value) {
+    println!("REC {name} {ok}");
+}
+
+#[tauri::command]
 fn axon_verify_done(app: tauri::AppHandle, ok: bool, detail: String) {
     println!("VERIFY {} {}", if ok { "PASS" } else { "FAIL" }, detail);
     app.exit(if ok { 0 } else { 1 });
 }
 
+/// 把内核的单条回执转成前端认识的 `[id, "resolve"|"reject", value]`。
+fn reply_tuple(response: &serde_json::Value) -> serde_json::Value {
+    let id = response
+        .get("id")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    if response
+        .get("ok")
+        .and_then(|ok| ok.as_bool())
+        .unwrap_or(false)
+    {
+        return serde_json::json!([
+            id,
+            "resolve",
+            response
+                .get("value")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null)
+        ]);
+    }
+    let error = response
+        .get("error")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let kind = error
+        .get("type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Error");
+    let message = error.get("message").and_then(|v| v.as_str()).unwrap_or("");
+    let traceback = error
+        .get("traceback")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let detail = if traceback.is_empty() {
+        format!("{kind}: {message}")
+    } else {
+        format!("{kind}: {message}\n{traceback}")
+    };
+    serde_json::json!([id, "reject", detail])
+}
+
 #[tauri::command]
-fn axon_handle(window: WebviewWindow, state: tauri::State<'_, AppState>, raw: String) -> String {
+fn axon_handle(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, AppState>,
+    raw: String,
+) -> String {
     // 分派放到工作线程：控制器里可能反过来等前端（`js::call`），
     // 若在 IPC 线程上阻塞，`axon_return` 会排在后面，直到超时才被处理。
     let host = Arc::clone(&state.host);
     std::thread::spawn(move || {
-        let response: serde_json::Value =
-            serde_json::from_str(&host.dispatch_line(&raw)).unwrap_or(serde_json::Value::Null);
-        let id = response
-            .get("id")
-            .cloned()
-            .unwrap_or(serde_json::Value::Null);
-        let reply = if response
-            .get("ok")
-            .and_then(|ok| ok.as_bool())
-            .unwrap_or(false)
-        {
-            serde_json::json!([
-                id,
-                "resolve",
-                response
-                    .get("value")
-                    .cloned()
-                    .unwrap_or(serde_json::Value::Null)
-            ])
-        } else {
-            let error = response
-                .get("error")
-                .cloned()
-                .unwrap_or(serde_json::Value::Null);
-            let kind = error
-                .get("type")
-                .and_then(|v| v.as_str())
-                .unwrap_or("Error");
-            let message = error.get("message").and_then(|v| v.as_str()).unwrap_or("");
-            let traceback = error
-                .get("traceback")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let detail = if traceback.is_empty() {
-                format!("{kind}: {message}")
-            } else {
-                format!("{kind}: {message}\n{traceback}")
-            };
-            serde_json::json!([id, "reject", detail])
+        let parsed: serde_json::Value =
+            serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null);
+        // 前端的同轮合并把多条调用装成 { batch: [...] }，回执必须走 'replyBatch'，
+        // 否则 JS 侧每条都等一个永远不来的单条回执。
+        let (signal, tuples) = match parsed.get("batch").and_then(|b| b.as_array()) {
+            Some(items) => {
+                let tuples: Vec<serde_json::Value> = items
+                    .iter()
+                    .map(|item| {
+                        let text = item.to_string();
+                        let response: serde_json::Value =
+                            serde_json::from_str(&host.dispatch_line(&text))
+                                .unwrap_or(serde_json::Value::Null);
+                        reply_tuple(&response)
+                    })
+                    .collect();
+                ("replyBatch", tuples)
+            }
+            None => {
+                let response: serde_json::Value = serde_json::from_str(&host.dispatch_line(&raw))
+                    .unwrap_or(serde_json::Value::Null);
+                ("reply", vec![reply_tuple(&response)])
+            }
         };
-        let reply_text = serde_json::to_string(&reply).unwrap_or_else(|_| "[]".into());
+        let payload = if signal == "replyBatch" {
+            serde_json::to_string(&tuples).unwrap_or_else(|_| "[]".into())
+        } else {
+            serde_json::to_string(&tuples[0]).unwrap_or_else(|_| "[]".into())
+        };
         let script = format!(
-            "window.__axonSignal && window.__axonSignal('reply', {})",
-            serde_json::to_string(&reply_text).unwrap_or_else(|_| "\"[]\"".into())
+            "window.__axonSignal && window.__axonSignal({}, {})",
+            serde_json::to_string(signal).unwrap_or_else(|_| "\"reply\"".into()),
+            serde_json::to_string(&payload).unwrap_or_else(|_| "\"[]\"".into())
         );
-        let _ = window.eval(&script);
+        // 回推必须落到主线程：WebKitGTK 下从工作线程直接 eval 会偶发丢失。
+        let w = window.clone();
+        let _ = app.run_on_main_thread(move || {
+            let _ = w.eval(&script);
+        });
     });
     "{}".into()
 }
@@ -203,8 +261,15 @@ pub fn builder(
     let cross = Arc::new(Cross::default());
     let mut controllers = controllers;
     controllers.push(Box::new(CrossServer(Arc::clone(&cross))));
-    let host =
-        Arc::new(Host::with_codec(controllers, true).expect("控制器注册失败（重名或空注册表）"));
+    let host = Arc::new(
+        Host::with_codec(
+            controllers,
+            std::env::var("AXON_CODEC")
+                .map(|v| v != "0")
+                .unwrap_or(true),
+        )
+        .expect("控制器注册失败（重名或空注册表）"),
+    );
     // AXON_REMOTE="命令 参数…"：spawn 一个 stdio 控制器进程，请求按 controller 路由过去。
     if let Ok(spec) = std::env::var("AXON_REMOTE") {
         let mut parts = spec.split_whitespace();
@@ -243,6 +308,7 @@ pub fn builder(
             axon_return,
             axon_smoke_done,
             axon_verify_done,
+            axon_verify_progress,
             axon_window_control,
             axon_window_state
         ])
@@ -258,8 +324,8 @@ pub fn builder(
                 "host": "tauri",
                 "protocol_version": 2,
                 "caps": caps,
-                "supports_codec": true,
-                "supports_codec_ret": true,
+                "supports_codec": codec_on(),
+                "supports_codec_ret": codec_on(),
             });
             let verify_flag = if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
                 "true"
@@ -283,13 +349,21 @@ pub fn builder(
                 .build(app)
                 .is_ok();
             let caps = if tray_ok {
-                vec!["codec", "window.control", "window.state", "tray"]
+                if codec_on() {
+                    vec!["codec", "window.control", "window.state", "tray"]
+                } else {
+                    vec!["window.control", "window.state", "tray"]
+                }
             } else {
-                vec!["codec", "window.control", "window.state"]
+                if codec_on() {
+                    vec!["codec", "window.control", "window.state"]
+                } else {
+                    vec!["window.control", "window.state"]
+                }
             };
             *app.state::<AppState>().caps.lock().unwrap() = caps.clone();
             if std::env::var("AXON_TAURI_SECOND").as_deref() == Ok("1") {
-                let url = PAGE_URL.parse().expect("合法 URL");
+                let url = page_url().parse().expect("合法 URL");
                 let _ = tauri::WebviewWindowBuilder::new(
                     app,
                     "second",
@@ -302,10 +376,20 @@ pub fn builder(
             let state = app.state::<AppState>();
             // Tauri 自带的 asset 协议（tauri://localhost）与 IPC 同源，ES module 能加载；
             // 自定义 axon:// 在 WebKitGTK 下不加载 module 脚本，只作为兜底。
-            #[cfg(windows)]
-            let url = "http://tauri.localhost/index.html".to_string();
-            #[cfg(not(windows))]
-            let url = "tauri://localhost/index.html".to_string();
+            // 验证台等场景用 AXON_PAGE 指定页面并走宿主自己的 axon://（服务 AXON_WEB_ROOT）；
+            // 常规应用走 Tauri 自带 asset 协议（ES module 需要它）。
+            let url = if std::env::var_os("AXON_PAGE").is_some() {
+                page_url()
+            } else {
+                #[cfg(windows)]
+                {
+                    "http://tauri.localhost/index.html".to_string()
+                }
+                #[cfg(not(windows))]
+                {
+                    "tauri://localhost/index.html".to_string()
+                }
+            };
             for (l, window) in app.webview_windows() {
                 let _ = window.navigate(url.parse().expect("合法 URL"));
                 let _ = l;
@@ -317,8 +401,8 @@ pub fn builder(
                     "host": "tauri",
                     "protocol_version": 2,
                     "caps": caps.clone(),
-                    "supports_codec": true,
-                    "supports_codec_ret": true,
+                    "supports_codec": codec_on(),
+                    "supports_codec_ret": codec_on(),
                 });
                 let verify_flag = if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
                     "true"

@@ -38,11 +38,22 @@ impl Greeter {
 }
 
 fn web_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("web")
+    std::env::var_os("AXON_WEB_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("web"))
 }
 
 fn main() {
-    builder(vec![Box::new(Greeter)], web_root())
+    let mut controllers: Vec<Box<dyn axon_controller::Server>> = vec![Box::new(Greeter)];
+    if std::env::var("AXON_TEST_CONTROLLER").as_deref() == Ok("1") {
+        controllers.push(Box::new(
+            axon_tauri_host::test_controller::TestController::default(),
+        ));
+        controllers.push(Box::new(
+            axon_tauri_host::test_controller::PYAxonStoreSyncManager,
+        ));
+    }
+    builder(controllers, web_root())
         .run(tauri::generate_context!())
         .expect("Tauri 启动失败");
 }
