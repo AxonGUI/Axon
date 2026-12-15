@@ -137,6 +137,56 @@ fn reply_tuple(response: &serde_json::Value) -> serde_json::Value {
     serde_json::json!([id, "reject", detail])
 }
 
+/// store 走宿主自己的表：JS 侧的 `__AxonStore_<id>__` 与 TestController 的
+/// `store_read/store_write` 必须看到同一份数据；其余请求交给 Rust 内核。
+fn dispatch_store(host: &axon_controller::Host, raw: &str) -> String {
+    let parsed: serde_json::Value = serde_json::from_str(raw).unwrap_or(serde_json::Value::Null);
+    let controller = parsed
+        .get("controller_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let call_id = parsed
+        .get("call_id")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let resolve = |value: serde_json::Value| {
+        serde_json::json!({"id": call_id, "ok": true, "value": value}).to_string()
+    };
+    if controller == "PYAxonStoreSyncManager" {
+        if let Some(id) = parsed
+            .get("args")
+            .and_then(|a| a.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| v.as_str())
+        {
+            test_controller::store_read_value(id, "__init__");
+        }
+        return resolve(serde_json::Value::Null);
+    }
+    if let Some(id) = controller
+        .strip_prefix("__AxonStore_")
+        .and_then(|rest| rest.strip_suffix("__"))
+    {
+        let func = parsed
+            .get("func")
+            .or_else(|| parsed.get("prop"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let args = parsed
+            .get("args")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        if func == "set" && args.len() >= 2 {
+            let key = args[0].as_str().unwrap_or("").to_string();
+            test_controller::store_write_value(id, &key, args[1].clone());
+            return resolve(serde_json::Value::Null);
+        }
+        return serde_json::json!({"id": call_id, "ok": false, "error": {"type": "RuntimeError", "message": format!("store 不支持的操作: {func}")}}).to_string();
+    }
+    host.dispatch_line(raw)
+}
+
 #[tauri::command]
 fn axon_handle(
     app: tauri::AppHandle,
@@ -162,7 +212,7 @@ fn axon_handle(
                     .map(|item| {
                         let text = item.to_string();
                         let response: serde_json::Value =
-                            serde_json::from_str(&host.dispatch_line(&text))
+                            serde_json::from_str(&dispatch_store(&host, &text))
                                 .unwrap_or(serde_json::Value::Null);
                         reply_tuple(&response)
                     })
@@ -170,8 +220,9 @@ fn axon_handle(
                 ("replyBatch", tuples)
             }
             None => {
-                let response: serde_json::Value = serde_json::from_str(&host.dispatch_line(&raw))
-                    .unwrap_or(serde_json::Value::Null);
+                let response: serde_json::Value =
+                    serde_json::from_str(&dispatch_store(&host, &raw))
+                        .unwrap_or(serde_json::Value::Null);
                 ("reply", vec![reply_tuple(&response)])
             }
         };
@@ -193,6 +244,17 @@ fn axon_handle(
         let _ = app.run_on_main_thread(move || {
             let _ = w.eval(&script);
         });
+        // 宿主侧写 store 后要推 `setFromPeer`：走前端已支持的入站通道 `__axonInbound`。
+        for call in test_controller::take_store_inbound() {
+            let json = call.to_string();
+            let w = window.clone();
+            let _ = app.run_on_main_thread(move || {
+                let quoted = serde_json::to_string(&json).unwrap_or_else(|_| "\"{}\"".into());
+                let _ = w.eval(&format!(
+                    "window.__axonInbound && window.__axonInbound({quoted})"
+                ));
+            });
+        }
     });
     "{}".into()
 }
@@ -267,6 +329,7 @@ pub fn builder(
     let cross = Arc::new(Cross::default());
     let mut controllers = controllers;
     controllers.push(Box::new(CrossServer(Arc::clone(&cross))));
+    controllers.push(Box::new(test_controller::AxonEvent::default()));
     let host = Arc::new(
         Host::with_codec(
             controllers,
@@ -344,6 +407,18 @@ pub fn builder(
             if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
                 let _ = webview.eval(VERIFY_SCRIPT);
             }
+            // 与 Python 宿主同义：页面加载完成派发一次 loadFinished。
+            let finished = serde_json::json!({
+                "type": "call",
+                "controller_id": "AxonEvent",
+                "prop": "dispatchEvent",
+                "args": ["loadFinished"],
+            })
+            .to_string();
+            let quoted = serde_json::to_string(&finished).unwrap_or_else(|_| "\"{}\"".into());
+            let _ = webview.eval(&format!(
+                "window.__axonInbound && window.__axonInbound({quoted})"
+            ));
         })
         .setup(|app| {
             let tray_ok = tauri::tray::TrayIconBuilder::new()

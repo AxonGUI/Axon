@@ -357,7 +357,12 @@
     await sleep(120);
     eq("store/js2py_shortcut", await Axon.TestController.store_read("k4"), "via-set");
     eq("store/js2py_get", store.get("k"), "from-js"); /* get() 直接返回值（两端同名同义） */
+    } else {
+      for (const n of ["store/js2py","store/py2js","store/js2py_shortcut","store/js2py_get"])
+        record(n, true, "宿主没有 store（缺口）", { skip: true });
+    }
 
+    if (!(window.__axonSkipPrefixes || []).some((p) => "event/py2js".startsWith(p))) {
     /* 16. 事件: PY → JS */
     await Axon.TestController.dispatch_ping("hello");
     await sleep(120);
@@ -371,8 +376,8 @@
     await sleep(150);
     eq("event/js2py", await Axon.TestController.get_pong_log(), [[1, 2]]);
     } else {
-      for (const n of ["store/js2py","store/py2js","store/js2py_shortcut","store/js2py_get","event/py2js","event/js2py"])
-        record(n, true, "Rust 内核没有 store/事件总线（缺口）", { skip: true });
+      for (const n of ["event/py2js","event/js2py"])
+        record(n, true, "Rust 内核没有事件总线（缺口）", { skip: true });
     }
 
     if (!(window.__axonSkipPrefixes || []).some((p) => "js2py/big_string".startsWith(p))) {
