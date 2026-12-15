@@ -20,4 +20,4 @@ export interface HostEnvData {
     /** 后端会把返回值也压缩。 */
     supports_codec_ret?: boolean;
 }
-export declare function createHostEnv(data: HostEnvData): Record<string, unknown>;
+export declare function createHostEnv(data: HostEnvData, send?: (prop: string, args: unknown[]) => void): Record<string, unknown>;
