@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from concurrent.futures import Future
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, TypeVar, cast
 
 from .AxonError import AxonNotConnectedError
 from .hosts.host import get_active_host  # pyright: ignore
@@ -24,7 +24,7 @@ def ui_call(func: Callable[..., T], *args: Any, **kwargs: Any) -> Future[T]:
     """
     host = get_active_host()
     if host is not None:
-        return host.run_on_ui(func, *args, **kwargs)
+        return cast("Future[T]", host.run_on_ui(func, *args, **kwargs))
     try:
         from .hosts.pyside6.magicgui import AxonMagicGUI  # pyright: ignore
     except ModuleNotFoundError as exc:
@@ -35,4 +35,4 @@ def ui_call(func: Callable[..., T], *args: Any, **kwargs: Any) -> Future[T]:
         raise AxonNotConnectedError(
             "ui_call 需要宿主 UI 线程：请先在主线程创建窗口（AxonGUI）或 AxonMagicGUI()"
         )
-    return AxonMagicGUI.run(func, *args, **kwargs)
+    return cast("Future[T]", AxonMagicGUI.run(func, *args, **kwargs))
