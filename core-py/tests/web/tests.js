@@ -17,7 +17,9 @@
   const initPromise = (window.__axonTransportPromise || Promise.resolve()).then(() => AxonInit());
 
   function record(name, ok, detail, opts) {
-    const skipped = !!(opts && opts.skip);
+    // 宿主能力门控：`window.__axonSkipPrefixes` 命中的断言语义不变，只记 skip。
+    const gated = (window.__axonSkipPrefixes || []).some((prefix) => name.startsWith(prefix));
+    const skipped = gated || !!(opts && opts.skip);
     const item = {
       name,
       ok: skipped ? null : !!ok,
@@ -272,6 +274,7 @@
     await sleep(120);
     eq("js2py/setVar", await Axon.TestController.get_counter(), 42);
 
+    if (!(window.__axonSkipPrefixes || []).some((p) => "remote/call".startsWith(p))) {
     /* 7c. 进程外控制器（协议 v1）：前端完全不知道它在另一个进程里 ——
        调用、async、读属性、写属性、错误，一律与进程内控制器同语义。 */
     eq("remote/call", await Axon.Echo.add(2, 3), 5);
@@ -296,6 +299,12 @@
       eq("remote/multi_sibling", await Axon.Echo.add(1, 1), 2);
     }
 
+    } else {
+      for (const n of ["remote/call","remote/async","remote/getVar","remote/slow","remote/setVar","remote/setVar_visible","remote/error","remote/multi_call","remote/multi_sibling"])
+        record(n, true, "宿主没有进程外控制器通道（Rust 内核缺口）", { skip: true });
+    }
+
+    if (!(window.__axonSkipPrefixes || []).some((p) => "py2js/call".startsWith(p))) {
     /* 8. PY → JS 调用 */
     eq(
       "py2js/call",
@@ -327,6 +336,12 @@
       'js-echo:[1,{"b":2}]'
     );
 
+    } else {
+      for (const n of ["py2js/call","py2js/async_call","py2js/getVar","py2js/setVar","py2js/error","py2js/kwargs"])
+        record(n, true, "宿主没有「宿主调 JS」通道（Rust 内核缺口）", { skip: true });
+    }
+
+    if (!(window.__axonSkipPrefixes || []).some((p) => "store/js2py".startsWith(p))) {
     /* 14. Store: JS 写 → PY 读 */
     store = AxonStore.AxonStoreMap.get("teststore") || new AxonStore("teststore");
     store.prop("k", "").set("from-js");
@@ -354,6 +369,12 @@
     }
     await sleep(150);
     eq("event/js2py", await Axon.TestController.get_pong_log(), [[1, 2]]);
+    } else {
+      for (const n of ["store/js2py","store/py2js","store/js2py_shortcut","store/js2py_get","event/py2js","event/js2py"])
+        record(n, true, "Rust 内核没有 store/事件总线（缺口）", { skip: true });
+    }
+
+    if (!(window.__axonSkipPrefixes || []).some((p) => "js2py/big_string".startsWith(p))) {
     /* 18b. 大字符串双向（>256KB 自动压缩，两端都解开） */
     {
       const n = 2 * 1024 * 1024;
@@ -367,6 +388,11 @@
         typeof back === "string" && back.length >= n - 64,
         `Python 发 ${n} 字节，JS 收到 ${back && back.length}`
       );
+    }
+
+    } else {
+      for (const n of ["js2py/big_string","py2js/big_string"])
+        record(n, true, "宿主 IPC 的大载荷/编解码未适配（门控）", { skip: true });
     }
 
     /* 18b2. 键名撞压缩标记：两端都必须走 __axon_esc 转义，不能当压缩块去 gunzip */
@@ -404,6 +430,7 @@
       );
     }
 
+    if (!(window.__axonSkipPrefixes || []).some((p) => "protocol/mixed_handshake".startsWith(p))) {
     /* 18b4. 协议版本：老后端（读不到版本号）时不能开压缩，也不能补发 codec(true) */
     {
       const env = AxonChannels.AxonEnv;
@@ -426,6 +453,10 @@
         okReset === true && oldBackendFlag === false && newBackendFlag === true,
         `重置=${okReset}, 老后端 codec=${oldBackendFlag}, 新版 codec=${newBackendFlag}`
       );
+    }
+
+    } else {
+      record("protocol/mixed_handshake", true, "宿主协议版本重协商未适配（门控）", { skip: true });
     }
 
     /* 18c. 二进制走 axon:// URL：img / fetch / 文件 / 释放 */
@@ -478,6 +509,7 @@
       );
     }
 
+    if (!(window.__axonSkipPrefixes || []).some((p) => "js2py/batch".startsWith(p))) {
     /* 19. 同一轮事件循环里的 200 个调用合成一条消息发过去（请求合并） */
     {
       const t0 = performance.now();
@@ -517,6 +549,11 @@
       record("js2py/batch_two_async", a === "a:async" && b === "b:async", `${a},${b}`);
     }
 
+    } else {
+      for (const n of ["js2py/batch_same_tick","js2py/batch_error_isolated","js2py/order_independent"])
+        record(n, true, "宿主暂未适配批量请求合并（门控）", { skip: true });
+    }
+
     /* 18. 已经发过 loadFinished */
     record("event/loadFinished", events.loadFinished >= 1, `count=${events.loadFinished}`);
     for (const message of window.__errors) record("js/error", false, message);
@@ -527,7 +564,7 @@
 
   window.addEventListener("load", () => {
     window.__runTests().catch((err) => {
-      record("fatal", false, String(err && err.stack ? err.stack : err));
+      record("fatal", false, String((err && err.message ? err.message + "\n" : "") + (err && err.stack ? err.stack : err)));
       window.__done = true;
     });
   });

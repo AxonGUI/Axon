@@ -12,16 +12,28 @@ use std::sync::Arc;
 use axon_controller::Host;
 
 mod cross;
+pub mod test_controller;
 use cross::{Cross, CrossServer};
 use tauri::{Manager, WebviewWindow};
 
 /// 自定义协议在 Windows 上映射成 `http://<scheme>.localhost`，macOS/Linux 用 `scheme://localhost`。
 ///
 /// 模板/应用只需要 `builder(controllers, web_root).run(generate_context!())`。
-#[cfg(windows)]
-const PAGE_URL: &str = "http://axon.localhost/index.html";
-#[cfg(not(windows))]
-const PAGE_URL: &str = "axon://localhost/index.html";
+fn page_url() -> String {
+    let page = std::env::var("AXON_PAGE").unwrap_or_else(|_| "index.html".into());
+    #[cfg(windows)]
+    {
+        format!("http://axon.localhost/{page}")
+    }
+    #[cfg(not(windows))]
+    {
+        format!("axon://localhost/{page}")
+    }
+}
+
+fn codec_on() -> bool {
+    std::env::var("AXON_CODEC").map(|v| v != "0").unwrap_or(true)
+}
 
 fn web_root() -> PathBuf {
     std::env::var("AXON_WEB_ROOT")
@@ -71,6 +83,11 @@ fn axon_smoke_done(app: tauri::AppHandle, ok: bool, detail: String) {
 
 /// 开窗验收的收尾：页面里的 `window.__axonVerify()` 返回真值就 exit 0。
 /// 只给验证/模板 CI 用（`AXON_VERIFY=1`），正常运行不触发。
+#[tauri::command]
+fn axon_verify_progress(name: String, ok: bool) {
+    println!("REC {name} {ok}");
+}
+
 #[tauri::command]
 fn axon_verify_done(app: tauri::AppHandle, ok: bool, detail: String) {
     println!("VERIFY {} {}", if ok { "PASS" } else { "FAIL" }, detail);
@@ -204,7 +221,11 @@ pub fn builder(
     let mut controllers = controllers;
     controllers.push(Box::new(CrossServer(Arc::clone(&cross))));
     let host =
-        Arc::new(Host::with_codec(controllers, true).expect("控制器注册失败（重名或空注册表）"));
+        Arc::new(Host::with_codec(
+        controllers,
+        std::env::var("AXON_CODEC").map(|v| v != "0").unwrap_or(true),
+    )
+    .expect("控制器注册失败（重名或空注册表）"));
     // AXON_REMOTE="命令 参数…"：spawn 一个 stdio 控制器进程，请求按 controller 路由过去。
     if let Ok(spec) = std::env::var("AXON_REMOTE") {
         let mut parts = spec.split_whitespace();
@@ -243,6 +264,7 @@ pub fn builder(
             axon_return,
             axon_smoke_done,
             axon_verify_done,
+            axon_verify_progress,
             axon_window_control,
             axon_window_state
         ])
@@ -258,8 +280,8 @@ pub fn builder(
                 "host": "tauri",
                 "protocol_version": 2,
                 "caps": caps,
-                "supports_codec": true,
-                "supports_codec_ret": true,
+                "supports_codec": codec_on(),
+                "supports_codec_ret": codec_on(),
             });
             let verify_flag = if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
                 "true"
@@ -283,13 +305,13 @@ pub fn builder(
                 .build(app)
                 .is_ok();
             let caps = if tray_ok {
-                vec!["codec", "window.control", "window.state", "tray"]
+                if codec_on() { vec!["codec", "window.control", "window.state", "tray"] } else { vec!["window.control", "window.state", "tray"] }
             } else {
-                vec!["codec", "window.control", "window.state"]
+                if codec_on() { vec!["codec", "window.control", "window.state"] } else { vec!["window.control", "window.state"] }
             };
             *app.state::<AppState>().caps.lock().unwrap() = caps.clone();
             if std::env::var("AXON_TAURI_SECOND").as_deref() == Ok("1") {
-                let url = PAGE_URL.parse().expect("合法 URL");
+                let url = page_url().parse().expect("合法 URL");
                 let _ = tauri::WebviewWindowBuilder::new(
                     app,
                     "second",
@@ -302,10 +324,16 @@ pub fn builder(
             let state = app.state::<AppState>();
             // Tauri 自带的 asset 协议（tauri://localhost）与 IPC 同源，ES module 能加载；
             // 自定义 axon:// 在 WebKitGTK 下不加载 module 脚本，只作为兜底。
-            #[cfg(windows)]
-            let url = "http://tauri.localhost/index.html".to_string();
-            #[cfg(not(windows))]
-            let url = "tauri://localhost/index.html".to_string();
+            // 验证台等场景用 AXON_PAGE 指定页面并走宿主自己的 axon://（服务 AXON_WEB_ROOT）；
+            // 常规应用走 Tauri 自带 asset 协议（ES module 需要它）。
+            let url = if std::env::var_os("AXON_PAGE").is_some() {
+                page_url()
+            } else {
+                #[cfg(windows)]
+                { "http://tauri.localhost/index.html".to_string() }
+                #[cfg(not(windows))]
+                { "tauri://localhost/index.html".to_string() }
+            };
             for (l, window) in app.webview_windows() {
                 let _ = window.navigate(url.parse().expect("合法 URL"));
                 let _ = l;
@@ -317,8 +345,8 @@ pub fn builder(
                     "host": "tauri",
                     "protocol_version": 2,
                     "caps": caps.clone(),
-                    "supports_codec": true,
-                    "supports_codec_ret": true,
+                    "supports_codec": codec_on(),
+                    "supports_codec_ret": codec_on(),
                 });
                 let verify_flag = if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
                     "true"

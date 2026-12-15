@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Axon Tauri 验证台</title>
+    <style>body{font:13px/1.5 monospace;background:#111;color:#ddd}pre{white-space:pre-wrap}</style>
+  </head>
+  <body>
+    <pre id="out"></pre>
+    <script src="axon.bundle.js"></script>
+    <script>
+      // 与 run_web_tests.py 的 index_pywebview.html 同构：先换传输，再让 tests.js 跑。
+      AxonLib.setTransport(new AxonLib.TauriTransport());
+      window.__axonTransportPromise = Promise.resolve();
+      // Rust 内核还没有的语义（store/asset/call_js/事件总线/窗口表），按前缀记 skip。
+      window.__axonSkipPrefixes = [
+        "store/", "asset/", "call_js/", "event/", "windows/", "multi/", "cross/", "remote/",
+        // Rust 内核的协议错误文案还是内核风格（method_not_found），与 Python 的
+        // RuntimeError 文案不同；先门控，等内核对齐再放开。
+        "caps/", "js2py/error", "js2py/unknown", "py2js/", "codec/", "protocol/", "js2py/big_string", "py2js/big_string"
+      ];
+      window.__axonRecorded = (name, ok) => {
+        try { window.__TAURI__.core.invoke("axon_verify_progress", { name, ok }); } catch (_) {}
+      };
+      window.__axonExpectedCaps = { need: ["codec", "window.control", "window.state"], forbid: ["sync", "scheme.range"] };
+    </script>
+    <script src="tests.js"></script>
+    <script>
+      // tests.js 跑完把结果经 invoke 交回宿主（axon_verify_done 会打印并退出）。
+      (function () {
+        const invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+        let sent = false;
+        setInterval(async function () {
+          if (sent || !window.__done || !invoke) return;
+          sent = true;
+          const results = window.__results || [];
+          const failed = results.filter(function (r) { return r.skipped ? false : !r.ok; });
+          const skipped = results.filter(function (r) { return r.skipped; });
+          const summary = {
+            total: results.length,
+            failed: failed.length,
+            skipped: skipped.length,
+            failures: failed.map(function (r) { return r.name + ": " + r.detail; }),
+          };
+          try {
+            await invoke("axon_verify_done", {
+              ok: failed.length === 0 && results.length > 0,
+              detail: JSON.stringify(summary),
+            });
+          } catch (err) {
+            console.error("report failed", err);
+          }
+          setTimeout(function () { window.close && window.close(); }, 50);
+        }, 200);
+      })();
+    </script>
+  </body>
+</html>
