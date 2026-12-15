@@ -69,6 +69,14 @@ fn axon_smoke_done(app: tauri::AppHandle, ok: bool, detail: String) {
     app.exit(if ok { 0 } else { 1 });
 }
 
+/// 开窗验收的收尾：页面里的 `window.__axonVerify()` 返回真值就 exit 0。
+/// 只给验证/模板 CI 用（`AXON_VERIFY=1`），正常运行不触发。
+#[tauri::command]
+fn axon_verify_done(app: tauri::AppHandle, ok: bool, detail: String) {
+    println!("VERIFY {} {}", if ok { "PASS" } else { "FAIL" }, detail);
+    app.exit(if ok { 0 } else { 1 });
+}
+
 #[tauri::command]
 fn axon_handle(window: WebviewWindow, state: tauri::State<'_, AppState>, raw: String) -> String {
     // 分派放到工作线程：控制器里可能反过来等前端（`js::call`），
@@ -124,6 +132,21 @@ fn axon_handle(window: WebviewWindow, state: tauri::State<'_, AppState>, raw: St
     });
     "{}".into()
 }
+
+const VERIFY_SCRIPT: &str = r#"(() => {
+  const t0 = Date.now();
+  const iv = setInterval(() => {
+    const fn = window.__axonVerify;
+    if (fn) {
+      clearInterval(iv);
+      Promise.resolve().then(fn).then((ok) => window.__TAURI__.core.invoke('axon_verify_done', { ok: !!ok, detail: JSON.stringify(ok) }))
+        .catch((e) => window.__TAURI__.core.invoke('axon_verify_done', { ok: false, detail: String(e) }));
+    } else if (Date.now() - t0 > 20000) {
+      clearInterval(iv);
+      window.__TAURI__.core.invoke('axon_verify_done', { ok: false, detail: 'no __axonVerify' });
+    }
+  }, 100);
+})();"#;
 
 struct AppState {
     host: Arc<Host>,
@@ -204,6 +227,7 @@ pub fn builder(
             axon_handle,
             axon_return,
             axon_smoke_done,
+            axon_verify_done,
             axon_window_control,
             axon_window_state
         ])
@@ -244,6 +268,11 @@ pub fn builder(
                     "supports_codec_ret": true,
                 });
                 let _ = window.eval(&format!("window.__axonHostEnv = {env}"));
+                if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
+                    // 页面自己定义 `window.__axonVerify()`（返回 Promise<boolean>）；
+                    // 宿主只负责等它出现、调用、把结论变成进程退出码。
+                    let _ = window.eval(VERIFY_SCRIPT);
+                }
                 if label == "main" {
                     let pusher_window = window.clone();
                     axon_controller::js::install(move |json: &str| {
