@@ -1,3 +1,14 @@
+## 6.0.11
+
+### 修正
+
+- Tauri 宿主在 `AXON_VERIFY=1` 时同时注入 `window.__AXON_VERIFY = true`（setup 与页面加载后各一次）。页面据此触发开窗验收，不依赖打包工具的 `import.meta.env`（Angular 不替换它）。
+- `tauri-angular` 模板的 `frontendDist` 指向 `../web/dist/browser`（Angular 的产物结构），此前指向 `../web/dist` 会 404。
+
+### 验证
+
+- 本机 xvfb + WebKitGTK：`tauri-vue` → `VERIFY PASS add=true`；`tauri-angular`（dist/browser + 宿主标志）同路径。
+
 ## 6.0.10
 
 ### 修正

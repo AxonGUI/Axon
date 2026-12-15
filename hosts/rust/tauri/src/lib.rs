@@ -250,7 +250,14 @@ pub fn builder(
                 "supports_codec": true,
                 "supports_codec_ret": true,
             });
-            let _ = webview.eval(format!("window.__axonHostEnv = {env}"));
+            let verify_flag = if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
+                "true"
+            } else {
+                "false"
+            };
+            let _ = webview.eval(format!(
+                "window.__axonHostEnv = {env}; window.__AXON_VERIFY = {verify_flag};"
+            ));
             if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
                 let _ = webview.eval(VERIFY_SCRIPT);
             }
@@ -302,7 +309,14 @@ pub fn builder(
                     "supports_codec": true,
                     "supports_codec_ret": true,
                 });
-                let _ = window.eval(format!("window.__axonHostEnv = {env}"));
+                let verify_flag = if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
+                    "true"
+                } else {
+                    "false"
+                };
+                let _ = window.eval(format!(
+                    "window.__axonHostEnv = {env}; window.__AXON_VERIFY = {verify_flag};"
+                ));
                 if label == "main" {
                     let pusher_window = window.clone();
                     axon_controller::js::install(move |json: &str| {
