@@ -27,6 +27,7 @@
       detail: detail === undefined ? "" : String(detail),
     };
     results.push(item);
+    try { window.__axonRecorded && window.__axonRecorded(name, item.skipped ? "skip" : item.ok); } catch (_) {}
     const cls = skipped ? "skip" : item.ok ? "ok" : "fail";
     const tag = skipped ? "SKIP" : item.ok ? "PASS" : "FAIL";
     out.innerHTML += `\n<span class="${cls}">${tag} ${name}</span>  ${item.detail}`;

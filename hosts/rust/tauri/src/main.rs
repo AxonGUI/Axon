@@ -46,7 +46,12 @@ fn web_root() -> PathBuf {
 fn main() {
     let mut controllers: Vec<Box<dyn axon_controller::Server>> = vec![Box::new(Greeter)];
     if std::env::var("AXON_TEST_CONTROLLER").as_deref() == Ok("1") {
-        controllers.push(Box::new(axon_tauri_host::test_controller::TestController::default()));
+        controllers.push(Box::new(
+            axon_tauri_host::test_controller::TestController::default(),
+        ));
+        controllers.push(Box::new(
+            axon_tauri_host::test_controller::PYAxonStoreSyncManager,
+        ));
     }
     builder(controllers, web_root())
         .run(tauri::generate_context!())

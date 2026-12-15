@@ -9,6 +9,22 @@ use serde_json::{json, Value};
 const GZ_THRESHOLD: usize = 256 * 1024;
 const TRAP_GZ_B64: &str = "H4sIAAAAAAACAwtx9A1wDXJ10XWK1HUNdnYMcAUAxb5bIxIAAAA=";
 
+/// store 同步管理器的空实现：编写台门控了 store/*，但 JS 建 store 时会无条件发
+/// createStore；没有这个控制器就会在 js/error 里留下一条 rejection。
+#[allow(non_camel_case_types)]
+pub struct PYAxonStoreSyncManager;
+
+#[axon::controller]
+impl PYAxonStoreSyncManager {
+    #[axon]
+    #[axon(name = "createStore")]
+    fn create_store(&self, _id: String, _web: String) {}
+
+    #[axon]
+    #[axon(name = "deleteStore")]
+    fn delete_store(&self, _id: String, _web: String) {}
+}
+
 pub struct TestController {
     counter: i64,
 }
