@@ -1,6 +1,7 @@
 [build-system]
 requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+build-backend = "_build_backend"
+backend-path = ["."]
 
 [project]
 name = "axon-gui"
@@ -26,7 +27,7 @@ dev = ["mypy>=2.4,<3"]
 [tool.setuptools]
 # 宿主适配层与 Rust 宿主并列放在仓库根的 hosts/ 下（hosts/python/<框架>/），
 # 但仍以 axon.hosts.<框架> 作为公开导入路径：这里把包目录映射过去。
-packages = ["axon", "axon.hosts", "axon.hosts.pyside6", "axon.hosts.pywebview"]
+packages = ["axon", "axon.typecodegen", "axon.hosts", "axon.hosts.pyside6", "axon.hosts.pywebview"]
 
 [tool.setuptools.package-dir]
 "" = "."

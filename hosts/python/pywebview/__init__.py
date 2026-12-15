@@ -19,7 +19,7 @@ import os
 import threading
 import traceback
 import uuid
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, cast
 
 from ...AxonCodec import decode as codec_decode
 from ...AxonCodec import encode as codec_encode
@@ -271,11 +271,14 @@ class AxonBridge:
             kwargs = codec_decode(kwargs)
         # 进程外控制器：属性读写也必须异步（getattr 只会拿到 invoke 的包装函数）。
         if getattr(controller, "__axon_remote__", False):
+            from ...AxonRemote import RemoteView
+
+            remote = cast(RemoteView, controller)
             if kind == "set":
-                return controller.set_prop_async(prop, args[0] if args else None)
+                return remote.set_prop_async(prop, args[0] if args else None)
             if kind == "get":
-                return controller.get_attr_async(prop)
-            return controller.invoke(prop, *args, **kwargs)
+                return remote.get_attr_async(prop)
+            return remote.invoke(prop, *args, **kwargs)
         if kind == "set":
             setattr(controller, prop, args[0] if args else None)
             return None
