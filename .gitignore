@@ -22,3 +22,7 @@ hosts/rust/tauri/target/
 hosts/rust/tauri/web/axon.umd.cjs
 hosts/rust/tauri/gen/
 hosts/rust/tauri/smoke.log
+
+# Python 缓存（hosts/python/ 也在仓库根）
+__pycache__/
+*.pyc

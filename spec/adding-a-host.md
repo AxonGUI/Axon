@@ -27,7 +27,7 @@
 
 | 语言 | 位置 |
 | --- | --- |
-| Python 适配层 | `core-py/axon/hosts/<框架>/`（`__init__.py` 导出 `Pyside6Host` 这类类） |
+| Python 适配层 | `hosts/python/<框架>/`（`__init__.py` 导出 `Pyside6Host` 这类类；wheel 里是 `axon.hosts.<框架>`） |
 | 前端传输 | `core-js/lib/hosts/<框架>.ts`（实现 `IAxonTransport`） |
 | 原生宿主 | `hosts/<语言>/<框架>/`（例如 `hosts/rust/tauri/`） |
 
@@ -35,7 +35,7 @@
 
 ### 2.2 Python 适配要满足的契约
 
-宿主只需要提供一个类，形状与 `axon/hosts/pyside6/`、`axon/hosts/pywebview/` 一致：
+宿主只需要提供一个类，形状与 `hosts/python/pyside6/`、`hosts/python/pywebview/` 一致：
 
 ```python
 class MyHost:

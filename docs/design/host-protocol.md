@@ -44,13 +44,13 @@ class AxonHost(Protocol):
 
 ### 2.2b Qt 专属能力的归位
 
-`AxonMagicGUI` 靠 Qt 主线程的 `runSignal` 把 Python 可调用对象投递过去（`AxonMagicGUI.py:5` import `QObject`/`Signal`/`Slot`，`run()` 走 `runSignal.emit`），没有 Qt 事件循环就无法工作，因此归 Qt 宿主，已从 `axon/AxonMagicGUI.py` 移到 `axon/hosts/qt_magicgui.py`（旧路径保留 shim，导入行为不变）。
+`AxonMagicGUI` 靠 Qt 主线程的 `runSignal` 把 Python 可调用对象投递过去（`AxonMagicGUI.py:5` import `QObject`/`Signal`/`Slot`，`run()` 走 `runSignal.emit`），没有 Qt 事件循环就无法工作，因此归 Qt 宿主，已从 `axon/AxonMagicGUI.py` 移到 `hosts/python/pyside6/magicgui.py`（旧路径保留 shim，导入行为不变）。
 
 `AxonCall`（`AxonPYCall.py`）同属 Qt 专属（QWebChannel 回程信号），但它是 `axon.Axon` 的模块级依赖，暂不移动；这也是「顶层 `import axon` 不需要 Qt、但 `axon.Axon` 需要」的边界。
 
 ### 2.1 Step 1a 的实现范围
 
-第一版只落 `open_window` / `close_window` / `windows` / `eval` / `on` / `off` / `caps` / `register_controller`（`axon/host.py` 的 `AxonHost`，`axon/hosts/qt.py` 的 `Pyside6Host`）。`register_scheme` / `serve` 留到 pywebview 接入时再收：Qt 的 `axon://` 是进程级注册（`AxonEngineView` 导入即注册），没有可抽象的对象；事件循环由应用自己起，宿主不接管。
+第一版只落 `open_window` / `close_window` / `windows` / `eval` / `on` / `off` / `caps` / `register_controller`（`axon/host.py` 的 `AxonHost`，`hosts/python/pyside6/__init__.py` 的 `Pyside6Host`）。`register_scheme` / `serve` 留到 pywebview 接入时再收：Qt 的 `axon://` 是进程级注册（`AxonEngineView` 导入即注册），没有可抽象的对象；事件循环由应用自己起，宿主不接管。
 
 约束：
 
