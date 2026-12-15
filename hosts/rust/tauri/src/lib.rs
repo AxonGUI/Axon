@@ -284,6 +284,9 @@ pub fn builder(
             let state = app.state::<AppState>();
             // Tauri 自带的 asset 协议（tauri://localhost）与 IPC 同源，ES module 能加载；
             // 自定义 axon:// 在 WebKitGTK 下不加载 module 脚本，只作为兜底。
+            #[cfg(windows)]
+            let url = "http://tauri.localhost/index.html".to_string();
+            #[cfg(not(windows))]
             let url = "tauri://localhost/index.html".to_string();
             for (l, window) in app.webview_windows() {
                 let _ = window.navigate(url.parse().expect("合法 URL"));
