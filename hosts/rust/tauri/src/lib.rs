@@ -32,7 +32,9 @@ fn page_url() -> String {
 }
 
 fn codec_on() -> bool {
-    std::env::var("AXON_CODEC").map(|v| v != "0").unwrap_or(true)
+    std::env::var("AXON_CODEC")
+        .map(|v| v != "0")
+        .unwrap_or(true)
 }
 
 fn web_root() -> PathBuf {
@@ -165,9 +167,8 @@ fn axon_handle(
                 ("replyBatch", tuples)
             }
             None => {
-                let response: serde_json::Value =
-                    serde_json::from_str(&host.dispatch_line(&raw))
-                        .unwrap_or(serde_json::Value::Null);
+                let response: serde_json::Value = serde_json::from_str(&host.dispatch_line(&raw))
+                    .unwrap_or(serde_json::Value::Null);
                 ("reply", vec![reply_tuple(&response)])
             }
         };
@@ -260,12 +261,15 @@ pub fn builder(
     let cross = Arc::new(Cross::default());
     let mut controllers = controllers;
     controllers.push(Box::new(CrossServer(Arc::clone(&cross))));
-    let host =
-        Arc::new(Host::with_codec(
-        controllers,
-        std::env::var("AXON_CODEC").map(|v| v != "0").unwrap_or(true),
-    )
-    .expect("控制器注册失败（重名或空注册表）"));
+    let host = Arc::new(
+        Host::with_codec(
+            controllers,
+            std::env::var("AXON_CODEC")
+                .map(|v| v != "0")
+                .unwrap_or(true),
+        )
+        .expect("控制器注册失败（重名或空注册表）"),
+    );
     // AXON_REMOTE="命令 参数…"：spawn 一个 stdio 控制器进程，请求按 controller 路由过去。
     if let Ok(spec) = std::env::var("AXON_REMOTE") {
         let mut parts = spec.split_whitespace();
@@ -345,9 +349,17 @@ pub fn builder(
                 .build(app)
                 .is_ok();
             let caps = if tray_ok {
-                if codec_on() { vec!["codec", "window.control", "window.state", "tray"] } else { vec!["window.control", "window.state", "tray"] }
+                if codec_on() {
+                    vec!["codec", "window.control", "window.state", "tray"]
+                } else {
+                    vec!["window.control", "window.state", "tray"]
+                }
             } else {
-                if codec_on() { vec!["codec", "window.control", "window.state"] } else { vec!["window.control", "window.state"] }
+                if codec_on() {
+                    vec!["codec", "window.control", "window.state"]
+                } else {
+                    vec!["window.control", "window.state"]
+                }
             };
             *app.state::<AppState>().caps.lock().unwrap() = caps.clone();
             if std::env::var("AXON_TAURI_SECOND").as_deref() == Ok("1") {
@@ -370,9 +382,13 @@ pub fn builder(
                 page_url()
             } else {
                 #[cfg(windows)]
-                { "http://tauri.localhost/index.html".to_string() }
+                {
+                    "http://tauri.localhost/index.html".to_string()
+                }
                 #[cfg(not(windows))]
-                { "tauri://localhost/index.html".to_string() }
+                {
+                    "tauri://localhost/index.html".to_string()
+                }
             };
             for (l, window) in app.webview_windows() {
                 let _ = window.navigate(url.parse().expect("合法 URL"));
