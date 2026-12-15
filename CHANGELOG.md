@@ -1,3 +1,16 @@
+## 6.0.9
+
+### 修正
+
+- **PyWebviewHost 资源与控制器**：`open_window` 现在做 `AxonKernel.auto_register` 并合并 `controllerDict`（此前 `PYAxonStoreSyncManager` 这类按类注册的控制器在 pywebview 宿主里不存在）；分派找不到时回退内核注册表。
+- **资产接口可移植**：`AxonAsset` 支持 URL 工厂与 `read(token)`；PyWebviewHost 用本机 HTTP 临时端口提供 `/__axon_asset/<token>/<name>`，`pyside6` 与 `pywebview` 的 caps 都声明 `asset`。验证台的资产断言按 `caps.asset` 门控，Linux 与 macOS WKWebView 都是 74/0/0。
+- **开窗验收钩子**：Tauri 宿主在 `AXON_VERIFY=1` 时调用页面的 `window.__axonVerify()` 并把结论变成 `VERIFY PASS/FAIL` 与退出码（模板 CI 用）。
+
+### 验证
+
+- 前端验证台：pyside6 **76/76**、pywebview **74/0/0**（Linux 与 macOS 各跑一份）、多窗口 39/0、崩溃断线 20/0、媒体 11/0。
+- PyWebview 宿主冒烟 15/15；caps 契约 `pyside6`（11 项）与 `pywebview`（9 项）全绿；Tauri invoke 冒烟 12/12。
+
 ## 6.0.8
 
 ### 破坏性变更：宿主命名与目录一次到位

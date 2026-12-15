@@ -1,3 +1,16 @@
+## 6.0.9
+
+### Fixed
+
+- **PyWebviewHost assets and controllers**: `open_window` now runs `AxonKernel.auto_register` and merges `controllerDict` (class-registered controllers such as `PYAxonStoreSyncManager` were missing in the pywebview host before); dispatch falls back to the kernel registry.
+- **Portable assets**: `AxonAsset` gained a URL factory and `read(token)`; PyWebviewHost serves `/__axon_asset/<token>/<name>` from a loopback HTTP server on an ephemeral port; both `pyside6` and `pywebview` declare `asset` in caps. Asset assertions in the verifier gate on `caps.asset` — Linux and macOS WKWebView both 74/0/0.
+- **Open-window verification hook**: the Tauri host calls `window.__axonVerify()` under `AXON_VERIFY=1` and turns the result into `VERIFY PASS/FAIL` plus an exit code (used by template CI).
+
+### Verification
+
+- Frontend verifier: pyside6 **76/76**, pywebview **74/0/0** (Linux and macOS), multi-window 39/0, resilience 20/0, media 11/0.
+- PyWebview host smoke 15/15; caps contract green for `pyside6` (11) and `pywebview` (9); Tauri invoke smoke 12/12.
+
 ## 6.0.8
 
 ### Breaking: host naming and layout unified
