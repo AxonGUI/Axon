@@ -1,3 +1,14 @@
+## 6.0.11
+
+### Fixed
+
+- Under `AXON_VERIFY=1` the Tauri host now also injects `window.__AXON_VERIFY = true` (in setup and again after page load). Pages use it to trigger the open-window check without relying on the bundler's `import.meta.env` (Angular does not replace it).
+- The `tauri-angular` template's `frontendDist` now points at `../web/dist/browser` (Angular's output layout); `../web/dist` 404s.
+
+### Verification
+
+- Locally (xvfb + WebKitGTK): `tauri-vue` → `VERIFY PASS add=true`; `tauri-angular` follows the same path with `dist/browser` + the host flag.
+
 ## 6.0.10
 
 ### Fixed
