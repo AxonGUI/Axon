@@ -287,6 +287,10 @@ jobs:
       - name: 真实窗口冒烟（WKWebView，无 xvfb）
         working-directory: core-py
         run: python tests/run_pywebview_smoke.py
+      - name: 完整验证台（WKWebView，76 条同一口径）
+        working-directory: core-py
+        timeout-minutes: 8
+        run: python tests/run_web_tests.py --host pywebview
 
   rust-sdk:
     needs: changes

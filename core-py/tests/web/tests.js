@@ -429,11 +429,11 @@
     }
 
     /* 18c. 二进制走 axon:// URL：img / fetch / 文件 / 释放 */
-    if (!Axon.caps.includes("scheme.range")) {
+    if (!Axon.caps.includes("asset")) {
       /* 宿主没有自定义协议能力：不是"隐藏失败"，而是**显式跳过并计数**，
          报告里必须看得到这四条为什么没跑（asset/* 依赖 axon:// 与 Range）。 */
       for (const name of ["asset/img", "asset/fetch", "asset/file", "asset/release"]) {
-        record(name, null, "跳过：宿主未声明 scheme.range", { skip: true });
+        record(name, null, "跳过：宿主未声明 asset", { skip: true });
       }
     } else {
       const imgUrl = await Axon.TestController.asset_image();

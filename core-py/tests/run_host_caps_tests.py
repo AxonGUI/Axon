@@ -30,6 +30,7 @@ VOCAB = frozenset(
         "window.frameless",
         "scheme.range",
         "renderCrash",
+        "asset",
     }
 )
 
@@ -37,9 +38,9 @@ VOCAB = frozenset(
 EXPECTED = {
     "pyside6": frozenset(
         {
+            "asset",
             "codec",
-            "codec",
-        "window.multi",
+            "window.multi",
             "window.control",
             "window.screens",
             "scheme.range",
@@ -47,7 +48,14 @@ EXPECTED = {
         }
     ),
     "pywebview": frozenset(
-        {"codec", "window.control", "window.multi", "window.screens", "window.frameless"}
+        {
+            "asset",
+            "codec",
+            "window.control",
+            "window.multi",
+            "window.screens",
+            "window.frameless",
+        }
     ),
 }
 

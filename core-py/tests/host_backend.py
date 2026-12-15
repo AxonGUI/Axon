@@ -178,7 +178,12 @@ class PyWebviewBackend(HostBackend):
     def run(self) -> None:
         worker = threading.Thread(target=self._wait_ready, daemon=True)
         worker.start()
-        self.host.start(gui="gtk")  # 阻塞在 GUI 循环里，直到窗口销毁
+        # gui 不写死：Linux 用 gtk、macOS 用 cocoa、Windows 用 edgechromium，均交给 pywebview 自动选；
+        # 需要强制时用 AXON_PYWEBVIEW_GUI 覆盖。
+        import os
+
+        gui = os.environ.get("AXON_PYWEBVIEW_GUI") or None
+        self.host.start(gui=gui)  # 阻塞在 GUI 循环里，直到窗口销毁
         self._done.set()
 
     def quit(self) -> None:
@@ -191,6 +196,6 @@ class PyWebviewBackend(HostBackend):
         # 与 hosts/python/pywebview 的 _PYWEBVIEW_CAPS 一致：有压缩、多窗口、窗口控制、
         # 无边框、屏幕信息；没有自定义协议（scheme.range）、没有托盘/同步。
         return (
-            ("codec", "window.control", "window.frameless", "window.multi", "window.screens"),
+            ("asset", "codec", "window.control", "window.frameless", "window.multi", "window.screens"),
             ("scheme.range", "window.tray", "devtools", "sync"),
         )
