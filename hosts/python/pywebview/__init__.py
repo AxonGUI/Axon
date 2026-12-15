@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import threading
@@ -164,14 +165,22 @@ class AxonBridge:
         except (TypeError, ValueError):
             return "{}"
         reply = self.handle_request(request)
-        self._push(self._web_name, "reply", reply)
+        if reply is not None:
+            self._push(self._web_name, "reply", reply)
         return "{}"
 
-    def handle_request(self, request: dict[str, Any]) -> str:
-        """分派一条请求，返回 `[call_id, "resolve"|"reject", data]` 的 JSON。"""
+    def handle_request(self, request: dict[str, Any]) -> str | None:
+        """分派一条请求，返回 `[call_id, "resolve"|"reject", data]` 的 JSON。
+
+        控制器方法是 `async def` 时返回 None：协程在 `AxonKernel.controller_loop`
+        上跑，结果出来后再推回（同步等会卡住宿主线程）。
+        """
         call_id = request.get("call_id")
         try:
             value = self._dispatch(request)
+            if inspect.isawaitable(value):
+                self._schedule_awaitable(call_id, value)
+                return None
             encoded = codec_encode(value)
             if encoded is not value:
                 self.stats["out_compressed"] = True
@@ -179,6 +188,21 @@ class AxonBridge:
         except Exception as exc:  # noqa: BLE001 - 任何异常都要变成 reject 回包
             payload = [call_id, "reject", self._reject_payload(exc)]
         return json.dumps(payload, ensure_ascii=False)
+
+    def _schedule_awaitable(self, call_id: Any, awaitable: Any) -> None:
+        """把 async 控制器方法丢到内核事件循环，完成后按普通回包推回。"""
+        import asyncio
+
+        from axon.AxonKernel import controller_loop
+
+        def done(fut: Any) -> None:
+            try:
+                payload: list[Any] = [call_id, "resolve", codec_encode(fut.result())]
+            except Exception as exc:  # noqa: BLE001 - 与同步路径一致
+                payload = [call_id, "reject", self._reject_payload(exc)]
+            self._push(self._web_name, "reply", json.dumps(payload, ensure_ascii=False))
+
+        asyncio.run_coroutine_threadsafe(awaitable, controller_loop).add_done_callback(done)
 
     def _dispatch(self, request: dict[str, Any]) -> Any:
         name = str(request.get("controller_id") or "")
@@ -245,12 +269,22 @@ class AxonBridge:
                 self.stats["in_compressed"] = True
             args = codec_decode(args)
             kwargs = codec_decode(kwargs)
+        # 进程外控制器：属性读写也必须异步（getattr 只会拿到 invoke 的包装函数）。
+        if getattr(controller, "__axon_remote__", False):
+            if kind == "set":
+                return controller.set_prop_async(prop, args[0] if args else None)
+            if kind == "get":
+                return controller.get_attr_async(prop)
+            return controller.invoke(prop, *args, **kwargs)
         if kind == "set":
             setattr(controller, prop, args[0] if args else None)
             return None
-        if kind == "get":
-            return getattr(controller, prop)
-        method = getattr(controller, prop)
+        try:
+            if kind == "get":
+                return getattr(controller, prop)
+            method = getattr(controller, prop)
+        except AttributeError:
+            raise RuntimeError(f"Property {prop} not found") from None
         return method(*args, **kwargs)
 
     def dispatch_cross(self, payload: dict[str, Any]) -> Any:

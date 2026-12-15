@@ -499,6 +499,13 @@ def main() -> int:
     url = f"http://127.0.0.1:{port}/{page}"
     if os.environ.get("AXON_REMOTE_MULTI"):
         url += "?multi=1"
+    # 不同宿主能力不同：把「本宿主应该声称的 caps」通过 URL 注入，页面拿它当契约核对。
+    need = (
+        ("window.control", "scheme.range")
+        if host_name == "qt"
+        else ("codec", "window.control", "window.frameless", "window.multi", "window.screens")
+    )
+    url += ("&" if "?" in url else "?") + "expected_caps=" + ",".join(need)
 
     backend = QtBackend(url) if host_name == "qt" else PyWebviewBackend(url)
 
