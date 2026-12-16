@@ -134,16 +134,28 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 | cap | 含义 | qt | pywebview |
 | --- | --- | --- | --- |
-| `sync` | 控制器调用可同步返回 | ✅ | ❌ |
 | `window.multi` | 多窗口 | ✅ | ✅ |
-| `window.frameless` | 无边框（pywebview 用 `frameless + easy_drag`）| ❌（暂不实现）| ✅ |
+| `window.frameless` | 无边框（Qt 用 `AxonGUIOptions.frameless`；pywebview 用 `frameless + easy_drag`）| ✅ | ✅ |
+| `window.drag` | 自绘标题栏的拖动区（`set_drag_regions`）| ✅ | ❌ |
+| `window.menu` | 原生菜单（`popup_menu` / `close_menu` / `system_menu`）| ✅ | ❌ |
 | `window.tray` | 系统托盘 | ❌（未实现，不声明）| ❌ |
-| `window.control` | 窗口控制与状态 | ✅（9 种操作）| ✅（5 种操作）|
-| `window.screens` | 屏幕信息 | ✅ | ✅ |
+| `window.control` | 窗口控制与状态 | ✅（27 种操作）| ✅（5 种操作）|
+| `window.screens` | 屏幕信息（含工作区）| ✅ | ✅ |
 | `scheme.range` | `axon://` 支持 Range | ✅ | ❌ |
 | `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ |
+| `asset` | 资产文件接口 | ✅ | ✅ |
+| `codec` | 编解码（gzip） | ✅ | ✅ |
 
-未实现的能力**不写进 caps**：`window.tray`、`devtools`、`window.drag` 目前在所有宿主里都没有实现，因此不出现在任何 caps 中（`set_drag_regions` 已从宿主契约删除，等有真实消费方再按 ADR 加回）。
+未实现的能力**不写进 caps**：`window.tray`、`devtools` 目前在所有宿主里都没有实现，因此不出现在任何 caps 中。`window.drag` 与 Qt 的 `window.frameless` 在 6.0.12 按 §10 的前提重新加回（消费方 AxonShell 0.5，断言语义见 §10）。
+
+壳事件（宿主 `on(event, cb)`；前端对应的控制器事件见 `ui-thread-and-shell.md`）：
+
+| 事件 | 载荷 | 语义 |
+| --- | --- | --- |
+| `windowState` | 宿主窗口状态（同 `window_state` 字段） | 位置/尺寸/最大化/全屏/焦点变化，60ms 合并后推一次 |
+| `windowCloseRequested` | `{webName}` | 关闭守卫拦截了这次关闭，等页面 `confirmClose()` |
+| `windowMenu` | `{webName, requestId, id}` | 原生菜单选中项；`id` 为 `null` 表示取消 |
+| `windowClosed` | `{webName}` | 窗口确实已关闭 |
 
 规则：
 
@@ -171,6 +183,12 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 `set_drag_regions` 一并删除。它们不是「永远不做」，而是**没有真实实现、也没有消费方**；
 等有应用真的需要时，按下面的方式作为可选配套加回，而不是先声明一个空能力。
 
+**6.0.12 已按本规则加回 Qt 的 `window.frameless` / `window.drag` / `window.menu`**：
+消费方是 AxonShell 0.5（`ShellWindow` 的壳原语），断言是 `run_multi_window_tests.py`
+的 `host/frameless-window`、`shell/drag-regions`、`shell/menu-event`、`shell/close-guard`、
+`shell/close-confirm` 与宿主 caps 契约 `run_host_caps_tests.py`；`window.tray` 与
+`devtools` 仍保持未实现、不声明。
+
 加回的统一前提（三项缺一不可）：
 
 1. **真实消费方**：至少一个仓库（templates / AxonShell / 应用仓）真的用它，且能写出验收；
@@ -181,8 +199,9 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 | --- | --- | --- | --- | --- |
 | `window.tray` | 托盘图标 + 菜单 + 点击行为 | `QSystemTrayIcon` + `QMenu`；事件走现有宿主信号 | pywebview 无托盘 API；Windows 可用 `pystray` 旁路，Linux/macOS 记不适用 | 出现需要常驻托盘的应用；先定「托盘属于宿主还是窗口」 |
 | `devtools` | 打开/关闭开发者工具 | `QWebEnginePage` 的 inspector（需在创建页面前启用 DevTools 属性） | pywebview `debug=True` 启动时自带；运行期打开需按后端实现 | 出现调试/诊断类消费方；注意 devtools 与本机安全边界（默认仅开发模式） |
-| `window.drag` / `set_drag_regions` | 在指定矩形区域拖动窗口（自绘标题栏） | `window.windowHandle().startSystemMove()` + 区域命中测试；或 nativeEvent 命中 | `easy_drag=True` 整窗拖动；区域化需要前端 `mousedown` 调宿主 | 无边框窗口 + 自绘标题栏在 Qt 上落地之后（见下） |
-| Qt `window.frameless` | 创建无边框窗口 | `AxonGUIOptions.frameless` → `Qt.FramelessWindowHint`；需要同时给标题栏/关闭/拖动方案 | 已有（`frameless + easy_drag`） | 先有 ADR：无边框窗口的关闭/最大化/拖动语义归谁 |
+| `window.drag` / `set_drag_regions` | 在指定矩形区域拖动窗口（自绘标题栏） | ✅ 6.0.12（`WM_NCHITTEST` → `HTCAPTION`） | ❌ | 已满足；pywebview/Tauri 待 S4/S5 |
+| Qt `window.frameless` | 创建无边框窗口 | ✅ 6.0.12（`AxonGUIOptions.frameless` → `Qt.FramelessWindowHint`）| 已有（`frameless + easy_drag`） | 已满足 |
+| `window.menu` / `popup_menu` | 原生右键/系统菜单 | ✅ 6.0.12（`QMenu`） | ❌ | 已满足；Tauri 待 S5 |
 
 设计取向：
 

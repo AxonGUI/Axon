@@ -96,6 +96,40 @@ def unsupported_window_control_raises() -> None:
         raise AssertionError("unsupported op 应该抛 AxonCapabilityError")
 
 
+def unsupported_shell_primitives_raise() -> None:
+    """没声明的壳原语必须抛 AxonCapabilityError，不能静默 no-op。"""
+    from axon.hosts.pywebview import PyWebviewHost
+    from axon.AxonError import AxonCapabilityError
+
+    host = PyWebviewHost()
+    for name, func in (
+        ("set_drag_regions", lambda: host.set_drag_regions("main", [])),
+        ("popup_menu", lambda: host.popup_menu("main", {}, "r1")),
+        ("close_menu", lambda: host.close_menu("main")),
+    ):
+        try:
+            func()
+        except AxonCapabilityError:
+            continue
+        raise AssertionError(f"{name} 没有抛 AxonCapabilityError")
+
+
+def per_window_controller_not_host_global() -> None:
+    """按窗口注册的控制器不进 host 级表（否则两个窗口会抢同一个 Window）。"""
+    from axon.hosts.pywebview import PyWebviewHost
+    from axon import AxonKernel
+
+    class _A:
+        pass
+
+    host = PyWebviewHost()
+    a = _A()
+    host.register_controller(a, "w1", "Window")
+    assert "Window" not in host._controllers, host._controllers
+    assert AxonKernel.get("w1", "Window") is a
+    AxonKernel.unregister("Window", "w1")
+
+
 def make() -> tuple[AxonBridge, list[tuple[str, str, str]]]:
     pushes: list[tuple[str, str, str]] = []
     bridge = AxonBridge(
@@ -381,6 +415,8 @@ CHECKS = [
     ("caps_and_frameless", caps_and_frameless),
     ("probe_and_last_load", probe_and_last_load),
     ("unsupported_window_control_raises", unsupported_window_control_raises),
+    ("unsupported_shell_primitives_raise", unsupported_shell_primitives_raise),
+    ("per_window_controller_not_host_global", per_window_controller_not_host_global),
     ("kernel_call_routes_to_window", kernel_call_routes_to_window),
 ]
 

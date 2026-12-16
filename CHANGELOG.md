@@ -1,3 +1,20 @@
+## 6.0.12
+
+### 新增：窗口壳原语（Qt 宿主）
+
+- **无边框窗口**：`AxonGUIOptions.frameless` 设 `FramelessWindowHint`，`resize_border` 设可缩放边框宽度；以前只有 pywebview 宿主能建无边框窗口。
+- **自绘标题栏拖动区**：`set_drag_regions` + Windows `WM_NCHITTEST`（`HTCAPTION`）；`window.drag` 回到 Qt 宿主 caps。
+- **原生菜单**：`popup_menu` / `close_menu` / `system_menu`（`QMenu`，选中项以 `windowMenu` 事件回传）；`window.menu` 回到 Qt 宿主 caps。
+- **`window_control` 扩到 27 种操作**（`set_title` / `set_min_size` / `set_max_size` / `set_resizable` / `show` / `hide` / `activate` / `center` / `set_bounds` / `move_to` / `resize_to` / `move_by` / `close_guard` / `confirm_close` / `begin_system_move` / `system_menu` 等），`window_state` 补 `alwaysOnTop` / `resizable`，`screens()` 补工作区（`workX` / `workY` / `workWidth` / `workHeight`）。
+- **宿主事件**：`windowState`（60ms 合并）、`windowCloseRequested`（关闭守卫拦截）、`windowMenu`（菜单选中）、`windowClosed`（窗口已关）。
+- `AxonHost.register_controller(controller, web_name="*", id=None)`：控制器可按窗口注册（`Axon.Window` 按 web_name 注册）。
+
+### 验证
+
+- 本机（Linux offscreen，真 WebEngine）：前端验证台 76/76、多窗口 37/37（新增 `host/frameless-window`、`shell/drag-regions`、`shell/menu-event`、`shell/close-guard`、`shell/close-confirm`）、崩溃断线 20/0、媒体 11/0。
+- 宿主 caps 契约 4/4；pywebview 宿主冒烟 15/15；`mypy --strict` 与 `pyright` 0 错。
+- `axon-shell` 0.5 的壳自检 24 条全绿（3 条新增：`hostwindow/state` / `hostwindow/maximize` / `hostwindow/close`）。
+
 ## 6.0.11
 
 ### 修正

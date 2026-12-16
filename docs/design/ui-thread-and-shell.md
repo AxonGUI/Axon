@@ -1,7 +1,7 @@
 # UI 线程与窗口壳（多宿主设计）
 
-> 状态：设计稿 v0.1 · 2026-12-10
-> 进度：S1、S2 已合入（#105、#106）；**S3（axon-shell 0.4）暂缓**——用户 2026-12-10 定：axon-shell 先作为独立功能，不随多宿主演进。
+> 状态：设计稿 v0.2 · 2026-12-16
+> 进度：S1、S2、S3 已合入（#105、#106；S3 在 axon-shell 0.5.0）；S4（pywebview 壳原语）、S5（Tauri）待做。
 > 读者：框架维护者；不是用户文档。
 > 关联：[host-protocol.md](host-protocol.md)、[language-matrix.md](language-matrix.md)
 
@@ -77,15 +77,18 @@ future.result(timeout=5)
 | 原语 | 语义 | caps |
 | --- | --- | --- |
 | `open_window(name, url, options)` | `options.frameless` / `transparent` / `resizable` | `window.frameless` |
-| `window_control(name, op, **kw)` | `minimize` / `maximize` / `restore` / `close` / `fullscreen` / `flash` / `set_opacity` / `always_on_top` / `skip_taskbar` | `window.control` |
-| `window_state(name)` | `{maximized, fullscreen, focused, visible, x, y, width, height}` | `window.control` |
-| `screens()` | `[{x, y, width, height, scale, primary}]` | `window.screens` |
-| `popup_menu(name, spec, request_id)` | 原生右键/系统菜单，选中项以 `window:menu` 事件回传 | `window.menu` |
-| `tray_set(icon, menu)` / `tray_remove()` | 托盘图标与菜单 | `window.tray` |
+| `window_control(name, op, **kw)` | `minimize` / `maximize` / `restore` / `close` / `fullscreen` / `flash` / `set_opacity` / `always_on_top` / `skip_taskbar` / `set_title` / `set_min_size` / `set_max_size` / `set_resizable` / `show` / `hide` / `activate` / `center` / `set_bounds` / `move_to` / `resize_to` / `move_by` / `close_guard` / `confirm_close` / `begin_system_move` / `system_menu` | `window.control` |
+| `window_state(name)` | `{visible, minimized, maximized, fullscreen, focused, alwaysOnTop, resizable, x, y, width, height}`（不可读的字段为 `None`） | `window.control` |
+| `screens()` | `[{x, y, width, height, scale, primary, workX?, workY?, workWidth?, workHeight?}]` | `window.screens` |
+| `set_drag_regions(name, regions)` | 页面上报可拖拽矩形（`{x, y, w, h}`），Qt 宿主用 `WM_NCHITTEST` 命中 | `window.drag` |
+| `popup_menu(name, spec, request_id)` / `close_menu(name)` | 原生右键/系统菜单，选中项以 `windowMenu` 事件回传 | `window.menu` |
+| `tray_set(icon, menu)` / `tray_remove()` | 托盘图标与菜单 | `window.tray`（暂不实现） |
+
+宿主事件（`host.on(event, cb)`）：`windowState`（状态变化，60ms 合并）、`windowCloseRequested`（关闭守卫拦截了这次关闭）、`windowMenu`（菜单项被选中）、`windowClosed`（窗口关闭）。
 
 不支持的原语：**抛具名错误**（`AxonCapabilityError`，`host-protocol.md` §5 规则），不静默降级。
 
-### 4.2 壳 API（axon-shell 0.4）
+### 4.2 壳 API（axon-shell 0.5）
 
 ```python
 from axon_shell import ShellWindow
@@ -94,10 +97,10 @@ win = ShellWindow(host, "main", "http://127.0.0.1:5173", title="Demo",
                   min_size=(760, 520), size=(1280, 840))
 ```
 
-- `ShellWindow`：纯 Python，只有 `host` 一个依赖；内部把 `Axon.Window.*` 控制器注册成普通控制器（`host.register_controller`），方法体直接调 `host.window_control` / `window_state`。
-- `AxonShellWindow(host=None, ...)`：Qt 兼容入口，等价于 `QtHost()` + `ShellWindow`；仍支持「不传 host 直接建窗口」的旧用法。
-- `WindowBridge` 不再作为公开类导出；保留一个版本的 shim，导入即给出迁移提示。
-- 前端皮肤一行不改：`titlebar.js` 调的仍是 `Axon.Window.minimize()` 等控制器方法。
+- `ShellWindow(host, web_name, url, ...)`：纯 Python，只有 `host` 一个依赖；内部把 `Axon.Window.*` 控制器注册成普通控制器（`host.register_controller`），方法体直接调 `host.window_control` / `window_state`。目前 Qt 宿主（`Pyside6Host`）的壳原语齐全；pywebview 只有 `window.control` / `window.frameless` 子集（S4 待做）。
+- `AxonShellWindow(web_name, url, ...)`：Qt 兼容入口（`host` 只能是 PySide6 宿主），仍支持「不传 host 直接建窗口」的旧用法；非 Qt 宿主传进来会 `TypeError` 指向 `ShellWindow`。
+- `WindowBridge` 不再作为公开类导出；`axon_shell.__getattr__` 保留一个版本的 shim，导入即给出 `DeprecationWarning` 指向 `WindowController`。
+- 前端皮肤一行不改：`shell.js` 调的仍是 `Axon.Window.minimize()` 等控制器方法。
 
 ### 4.3 平台差异（只进 caps，不进 API 形状）
 
@@ -127,13 +130,13 @@ win = ShellWindow(host, "main", "http://127.0.0.1:5173", title="Demo",
 | --- | --- | --- |
 | S1 | `host.run_on_ui` + `ui_call`；`AxonMagicGUI.run` 委托 | 旧应用不改代码；新增「非 UI 线程投递到 UI 线程」断言 |
 | S2 | 壳原语进 `AxonHost` + `QtHost` | Qt 上壳断言 6/6，行为与现状一致 |
-| S3 | `axon-shell` 0.4：`ShellWindow` 纯 Python + `AxonShellWindow` 兼容 | **暂缓**（用户 2026-12-10）；壳原语已在 S2 就位，S3 可随时接上 |
+| S3 | `axon-shell` 0.5：`ShellWindow` 纯 Python + `AxonShellWindow` 兼容 | 已合入（0.5.0，2026-12-16）；壳断言 9 条；`WindowBridge` 退出公开面 |
 | S4 | pywebview 宿主实现壳原语 | caps 子集全绿；`sync=false` 文档 |
 | S5 | Tauri 宿主 | 壳断言 + 崩溃/load/scheme |
 
 ## 6. 风险
 
 1. **拖动/缩放的手感差异大**：只承诺状态语义，手感进 caps；文档不写「体验一致」。
-2. **壳 0.4 是破坏性内部重构**：`WindowBridge` 撤出公开面；中英 README/CHANGELOG 要写清迁移。
+2. **壳 0.5 是破坏性内部重构**：`WindowBridge` 撤出公开面；中英 README/CHANGELOG 要写清迁移。
 3. **托盘缺失的宿主**：应用必须能在没有托盘的环境运行（caps 检查 + 文档）。
 4. **ui_call 的过渡回退**（无宿主时回退 Qt）是临时缝：第二个宿主落地后删除，避免语义分叉。

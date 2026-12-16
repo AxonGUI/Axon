@@ -477,8 +477,50 @@ class PyWebviewHost:
     def caps(self) -> frozenset[str]:
         return _PYWEBVIEW_CAPS
 
-    def register_controller(self, controller: object) -> None:
-        self._controllers[type(controller).__name__] = controller
+    def register_controller(
+        self,
+        controller: object,
+        web_name: str = "*",
+        id: str | None = None,
+    ) -> None:
+        from ... import AxonKernel
+
+        AxonKernel.register(controller, web_name, id)
+        if web_name != "*":
+            # 按窗口归属的控制器不进 host 级表：它在 AxonKernel.controllerDict
+            # 里，由 AxonBridge._dispatch 的 kernel 兜底按 web_name 找到。
+            return
+        linked = getattr(controller, "__axon_controller_ids__", None)
+        if isinstance(linked, dict) and linked:
+            for cid, view in linked.items():
+                self._controllers[cid] = view
+            return
+        self._controllers[
+            id
+            or getattr(controller, "__axon_controller_id__", None)
+            or type(controller).__name__
+        ] = controller
+
+    def set_drag_regions(self, name: str, regions: Any) -> None:
+        from ...AxonError import AxonCapabilityError
+
+        raise AxonCapabilityError(
+            "pywebview 不支持 set_drag_regions；caps 里没有 window.drag（壳用 enableFallback 手动拖）"
+        )
+
+    def popup_menu(self, name: str, spec: dict[str, Any], request_id: str) -> None:
+        from ...AxonError import AxonCapabilityError
+
+        raise AxonCapabilityError(
+            "pywebview 不支持 popup_menu；caps 里没有 window.menu"
+        )
+
+    def close_menu(self, name: str) -> None:
+        from ...AxonError import AxonCapabilityError
+
+        raise AxonCapabilityError(
+            "pywebview 不支持 close_menu；caps 里没有 window.menu"
+        )
 
     def open_window(self, name: str, url: str, options: Any = None) -> Any:
         import webview  # pyright: ignore[reportMissingImports]  # 可选依赖，延迟导入

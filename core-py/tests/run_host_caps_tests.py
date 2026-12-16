@@ -28,6 +28,8 @@ VOCAB = frozenset(
         "window.control",
         "window.screens",
         "window.frameless",
+        "window.drag",
+        "window.menu",
         "scheme.range",
         "renderCrash",
         "asset",
@@ -43,6 +45,9 @@ EXPECTED = {
             "window.multi",
             "window.control",
             "window.screens",
+            "window.frameless",
+            "window.drag",
+            "window.menu",
             "scheme.range",
             "renderCrash",
         }

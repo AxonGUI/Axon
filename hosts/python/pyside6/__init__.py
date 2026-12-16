@@ -15,7 +15,7 @@ from ...AxonGUI import AxonGUI, AxonGUIOptions
 from ...AxonJSCallHandler import AxonController
 from ..host import EventCallback, set_active_host
 
-from typing import Any
+from typing import cast, Any
 
 # 与设计文档 caps 矩阵的 qt 列一致。
 PYSIDE6_CAPS = frozenset(
@@ -24,6 +24,9 @@ PYSIDE6_CAPS = frozenset(
         "window.multi",
         "window.control",
         "window.screens",
+        "window.frameless",
+        "window.drag",
+        "window.menu",
         "scheme.range",
         "asset",
         "renderCrash",
@@ -63,11 +66,18 @@ class Pyside6Host:
     def off(self, event: str, callback: EventCallback) -> None:
         AxonEvent.remove_listener(event, callback)
 
-    def register_controller(self, controller: object) -> None:
-        AxonController.register(controller)
+    def register_controller(
+        self,
+        controller: object,
+        web_name: str = "*",
+        id: str | None = None,
+    ) -> None:
+        AxonController.register(controller, web_name, id)
 
-    def window_control(self, name: str, op: str, **kwargs: Any) -> None:
-        from PySide6.QtCore import Qt
+    def window_control(self, name: str, op: str, **kwargs: Any) -> Any:
+        return self.run_on_ui(self._control_ui, name, op, kwargs).result(5.0)
+
+    def _control_ui(self, name: str, op: str, kwargs: dict[str, Any]) -> Any:
         from PySide6.QtWidgets import QApplication
 
         window = self._window(name)
@@ -79,61 +89,95 @@ class Pyside6Host:
             window.showNormal()
         elif op == "close":
             window.close()
+        elif op == "toggle_maximize":
+            if window.isMaximized():
+                window.showNormal()
+            else:
+                window.showMaximized()
+            return window.isMaximized()
+        elif op == "toggle_fullscreen":
+            if window.isFullScreen():
+                window.showNormal()
+            else:
+                window.showFullScreen()
         elif op == "fullscreen":
             if bool(kwargs.get("on", True)):
                 window.showFullScreen()
             else:
                 window.showNormal()
         elif op == "flash":
-            QApplication.alert(window, int(kwargs.get("msec", 0)))
+            return bool(QApplication.alert(window, int(kwargs.get("msec", 0))))
         elif op == "set_opacity":
-            window.setWindowOpacity(float(kwargs.get("value", 1.0)))
+            window.set_opacity_value(float(kwargs.get("value", 1.0)))
         elif op == "always_on_top":
-            window.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, bool(kwargs.get("on", True)))
-            window.show()
+            window.set_always_on_top(bool(kwargs.get("on", True)))
         elif op == "skip_taskbar":
-            flag = Qt.WindowType.Tool
-            on = bool(kwargs.get("on", True))
-            window.setWindowFlag(flag, on)
+            window.apply_skip_taskbar(bool(kwargs.get("on", True)))
+        elif op == "set_title":
+            window.setWindowTitle(str(kwargs.get("title", "")))
+        elif op == "set_min_size":
+            window.set_min_size(int(kwargs.get("width", 0)), int(kwargs.get("height", 0)))
+        elif op == "set_max_size":
+            window.set_max_size(int(kwargs.get("width", 0)), int(kwargs.get("height", 0)))
+        elif op == "set_resizable":
+            window.set_resizable(bool(kwargs.get("on", True)))
+        elif op == "show":
             window.show()
+        elif op == "hide":
+            window.hide()
+        elif op == "activate":
+            window.show()
+            window.raise_()
+            window.activateWindow()
+        elif op == "center":
+            window.center_on_current_screen()
+        elif op == "set_bounds":
+            window.set_bounds(
+                int(kwargs.get("x", window.x())),
+                int(kwargs.get("y", window.y())),
+                int(kwargs.get("width", window.width())),
+                int(kwargs.get("height", window.height())),
+            )
+        elif op == "move_to":
+            window.move_to(int(kwargs.get("x", window.x())), int(kwargs.get("y", window.y())))
+        elif op == "resize_to":
+            window.resize_to(
+                int(kwargs.get("width", window.width())),
+                int(kwargs.get("height", window.height())),
+            )
+        elif op == "move_by":
+            window.move_by(int(kwargs.get("dx", 0)), int(kwargs.get("dy", 0)))
+        elif op == "close_guard":
+            window.set_close_guard(bool(kwargs.get("on", True)))
+        elif op == "confirm_close":
+            window.confirm_close()
+        elif op == "begin_system_move":
+            return bool(window.begin_system_move())
+        elif op == "system_menu":
+            return bool(window.system_menu(kwargs.get("x"), kwargs.get("y")))
         else:
             from ...AxonError import AxonCapabilityError
 
             raise AxonCapabilityError(f"Qt 宿主不支持窗口操作: {op}")
+        return None
 
     def window_state(self, name: str) -> dict[str, object]:
-        window = self._window(name)
-        geometry = window.geometry()
-        return {
-            "visible": window.isVisible(),
-            "minimized": window.isMinimized(),
-            "maximized": window.isMaximized(),
-            "fullscreen": window.isFullScreen(),
-            "focused": window.isActiveWindow(),
-            "x": geometry.x(),
-            "y": geometry.y(),
-            "width": geometry.width(),
-            "height": geometry.height(),
-        }
+        return cast(dict[str, object], self.run_on_ui(self._state_ui, name).result(5.0))
+
+    def _state_ui(self, name: str) -> dict[str, object]:
+        return self._window(name).host_window_state()
 
     def screens(self) -> list[dict[str, object]]:
-        from PySide6.QtGui import QGuiApplication
+        return list(cast(list[dict[str, object]], self.run_on_ui(AxonGUI.screens_info).result(5.0)))
 
-        primary = QGuiApplication.primaryScreen()
-        info: list[dict[str, object]] = []
-        for screen in QGuiApplication.screens():
-            geometry = screen.geometry()
-            info.append(
-                {
-                    "x": geometry.x(),
-                    "y": geometry.y(),
-                    "width": geometry.width(),
-                    "height": geometry.height(),
-                    "scale": screen.devicePixelRatio(),
-                    "primary": screen is primary,
-                }
-            )
-        return info
+    def set_drag_regions(self, name: str, regions: Any) -> None:
+        self.run_on_ui(self._window(name).set_drag_regions, regions).result(5.0)
+
+    def popup_menu(self, name: str, spec: dict[str, Any], request_id: str) -> None:
+        self.run_on_ui(self._window(name).popup_menu, spec, request_id).result(5.0)
+
+    def close_menu(self, name: str) -> None:
+        self.run_on_ui(self._window(name).close_menu).result(5.0)
 
     def run_on_ui(
         self, func: EventCallback, *args: object, **kwargs: object
