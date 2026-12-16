@@ -1,3 +1,20 @@
+## 6.0.12
+
+### New: window shell primitives (Qt host)
+
+- **Frameless windows**: `AxonGUIOptions.frameless` sets `FramelessWindowHint`; `resize_border` sets the resize border width. Before this only the pywebview host could open frameless windows.
+- **Self-drawn titlebar drag regions**: `set_drag_regions` + Windows `WM_NCHITTEST` (`HTCAPTION`); `window.drag` is back in the Qt host caps.
+- **Native menus**: `popup_menu` / `close_menu` / `system_menu` (`QMenu`, selection comes back as a `windowMenu` event); `window.menu` is back in the Qt host caps.
+- **`window_control` now has 27 ops** (`set_title` / `set_min_size` / `set_max_size` / `set_resizable` / `show` / `hide` / `activate` / `center` / `set_bounds` / `move_to` / `resize_to` / `move_by` / `close_guard` / `confirm_close` / `begin_system_move` / `system_menu` …); `window_state` gained `alwaysOnTop` / `resizable`; `screens()` gained the work area (`workX` / `workY` / `workWidth` / `workHeight`).
+- **Host events**: `windowState` (60ms coalesced), `windowCloseRequested` (close guard blocked the close), `windowMenu` (menu selection), `windowClosed` (window really closed).
+- `AxonHost.register_controller(controller, web_name="*", id=None)`: controllers can be registered per window (`Axon.Window` is registered by web_name).
+
+### Verification
+
+- Locally (Linux offscreen, real WebEngine): web suite 76/76, multi-window 37/37 (new: `host/frameless-window`, `shell/drag-regions`, `shell/menu-event`, `shell/close-guard`, `shell/close-confirm`), resilience 20/0, media 11/0.
+- Host caps contract 4/4; pywebview host smoke 15/15; `mypy --strict` and `pyright` clean.
+- `axon-shell` 0.5 self-verify: 24 pass (3 new: `hostwindow/state`, `hostwindow/maximize`, `hostwindow/close`).
+
 ## 6.0.11
 
 ### Fixed

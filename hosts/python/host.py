@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from concurrent.futures import Future
-from typing import Any, Callable, Protocol, runtime_checkable
+from typing import Any, Callable, Protocol, Sequence, runtime_checkable
 
 EventCallback = Callable[..., Any]
 
@@ -60,19 +60,41 @@ class AxonHost(Protocol):
         """宿主能力集（``sync`` / ``window.frameless`` / ``renderCrash`` …）。"""
         ...
 
-    def register_controller(self, controller: object) -> None:
-        """把一个控制器实例注册到宿主内核。"""
+    def register_controller(
+        self,
+        controller: object,
+        web_name: str = "*",
+        id: str | None = None,
+    ) -> None:
+        """把一个控制器实例注册到宿主内核（按 ``web_name`` 限定归属窗口）。
+
+        ``web_name="*"`` 是对所有窗口可见的全局控制器（AxonEvent / AxonStore 这类）；
+        指定窗口名的只在该窗口的调用里可见 —— 窗口壳的 ``Axon.Window`` 就是按窗口注册的。
+        """
         ...
 
-    def window_control(self, name: str, op: str, **kwargs: Any) -> None:
-        """窗口控制：minimize / maximize / restore / close / fullscreen / flash /
-        set_opacity / always_on_top / skip_taskbar。不支持的操作抛
-        ``AxonCapabilityError``。
+    def window_control(self, name: str, op: str, **kwargs: Any) -> Any:
+        """窗口控制（`window.control`）；不支持的操作抛 ``AxonCapabilityError``。
+
+        操作与参数（只有 ``window.control`` 声明了才保证可用）：
+        ``minimize`` / ``maximize`` / ``restore`` / ``close`` /
+        ``fullscreen`` (on=True) / ``toggle_maximize`` → bool / ``toggle_fullscreen`` /
+        ``flash`` (msec=0) → bool / ``set_opacity`` (value) /
+        ``always_on_top`` (on=True) / ``skip_taskbar`` (on=True) /
+        ``set_title`` (title) / ``set_min_size`` (width, height) /
+        ``set_max_size`` (width, height) / ``set_resizable`` (on=True) /
+        ``show`` / ``hide`` / ``activate`` / ``center`` /
+        ``set_bounds`` (x, y, width, height) / ``move_to`` (x, y) /
+        ``resize_to`` (width, height) / ``move_by`` (dx, dy) /
+        ``close_guard`` (on=True) / ``confirm_close`` /
+        ``begin_system_move`` → bool / ``system_menu`` (x, y) → bool。
+        窗口存在与否该不该报错：窗口不存在抛 ``AxonNotConnectedError``（与 ``eval`` 一致）。
         """
         ...
 
     def window_state(self, name: str) -> dict[str, Any]:
-        """窗口状态：visible / minimized / maximized / fullscreen / focused / x / y / width / height。
+        """窗口状态：visible / minimized / maximized / fullscreen / focused /
+        alwaysOnTop / resizable / x / y / width / height。
 
         后端观测不到的状态字段返回 ``None``（不要用 False 冒充「没最小化」）。
         Qt 全可读；pywebview 只有 x/y/width/height/on_top 可读，其余为 None。
@@ -80,7 +102,29 @@ class AxonHost(Protocol):
         ...
 
     def screens(self) -> list[dict[str, Any]]:
-        """屏幕列表：x / y / width / height / scale / primary。"""
+        """屏幕列表：x / y / width / height / scale / primary，可选给工作区
+        （``workX`` / ``workY`` / ``workWidth`` / ``workHeight``，扣掉任务栏）。
+        """
+        ...
+
+    def set_drag_regions(
+        self, name: str, regions: Sequence[dict[str, float]]
+    ) -> None:
+        """网页上报可拖拽区域（窗口坐标系 CSS 像素 ``{x, y, w, h}``）。
+
+        需要 ``window.drag`` 声明；没声明抛 ``AxonCapabilityError``。
+        """
+        ...
+
+    def popup_menu(self, name: str, spec: dict[str, Any], request_id: str) -> None:
+        """弹原生菜单（不阻塞）。选中项以宿主事件 ``windowMenu`` 回传：
+        ``{"webName": name, "requestId": request_id, "id": item_id|None}``。
+        需要 ``window.menu`` 声明；没声明抛 ``AxonCapabilityError``。
+        """
+        ...
+
+    def close_menu(self, name: str) -> None:
+        """关掉该窗口当前打开的原生菜单。需要 ``window.menu`` 声明。"""
         ...
 
     def run_on_ui(

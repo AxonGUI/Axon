@@ -211,8 +211,8 @@
       "caps/honest",
       expect.need.every((c) => caps.includes(c)) &&
         expect.forbid.every((c) => !caps.includes(c)) &&
-        !caps.includes("window.drag") &&
-        !caps.includes("devtools"),
+        !caps.includes("devtools") &&
+        !caps.includes("window.tray"),
       JSON.stringify({ caps, expect })
     );
 
