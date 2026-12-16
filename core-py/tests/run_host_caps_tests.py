@@ -14,7 +14,7 @@ from __future__ import annotations
 import sys
 import traceback
 
-from axon.AxonError import AxonCapabilityError
+from axon.AxonError import AxonCapabilityError, AxonNotConnectedError
 from axon.hosts.pywebview import PyWebviewHost
 from axon.hosts.pywebview import _PYWEBVIEW_CAPS  # noqa: PLC2701 - 就是要盯住这份常量
 from axon.hosts.pyside6 import PYSIDE6_CAPS, Pyside6Host
@@ -96,8 +96,13 @@ def caps_exactly_match_documented_matrix() -> None:
 
 def pywebview_rejects_declared_unsupported_ops() -> None:
     host = PyWebviewHost()
-    # 窗口不存在：无副作用
-    host.window_control("nope", "flash")
+    # 窗口不存在抛 AxonNotConnectedError（host-protocol 契约，与 eval 一致）
+    try:
+        host.window_control("nope", "flash")
+    except AxonNotConnectedError:
+        pass
+    else:  # pragma: no cover
+        raise AssertionError("未知窗口的 window_control 应抛 AxonNotConnectedError")
     host._windows["w"] = _fake_window()  # noqa: SLF001 - 测的就是宿主内部字典
     try:
         host.window_control("w", "flash")

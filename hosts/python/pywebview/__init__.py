@@ -17,6 +17,7 @@ import inspect
 import json
 import os
 import threading
+import time
 import traceback
 import uuid
 from typing import TYPE_CHECKING, Any, Callable, cast
@@ -86,6 +87,11 @@ def _ensure_asset_server() -> str:
     _asset_base = f"http://127.0.0.1:{server.server_address[1]}"
     AxonAsset.set_url_factory(lambda token, name: f"{_asset_base}/__axon_asset/{token}/{name}")
     return _asset_base
+
+
+# 当前线程在不在 pywebview 的 api 调用里（关窗要等回包，见 PyWebviewHost._close_window）。
+# bridge 的 axon_handle 打标、host 的 window_control 读，两者同线程、分属两个类。
+_API_CALL = threading.local()
 
 
 class AxonBridge:
@@ -213,7 +219,11 @@ class AxonBridge:
             request = json.loads(raw)
         except (TypeError, ValueError):
             return "{}"
-        reply = self.handle_request(request)
+        _API_CALL.in_call = True
+        try:
+            reply = self.handle_request(request)
+        finally:
+            _API_CALL.in_call = False
         if reply is not None:
             self._push(self._web_name, "reply", reply)
         return "{}"
@@ -459,6 +469,66 @@ class PywebviewWeb:
         return self._bridge.call_js(*args, **kwargs)
 
 
+class _WindowTrack:
+    """壳原语需要的窗口状态（pywebview 的 Window 没有可读的 visible/minimized 等属性）。
+
+    - ``visible``/``minimized``/``maximized``/``fullscreen`` 由 pywebview 的窗口事件
+      （shown/minimized/maximized/restored）与宿主自己的 window_control 维护；
+      ``shown`` 之前 ``visible`` 是 ``None``（还没显示过，不拿 False 冒充）。
+    - ``guard``/``allowed`` 是关闭守卫：有守卫时关闭请求被拦下，先发
+      ``windowCloseRequested``，网页调 ``confirm_close`` 才放行。
+    - ``queued`` 是 ``webview.start()`` 之前的窗口控制调用：pywebview 的窗口方法
+      要等 shown 之后才可用（``_shown_call`` 会等 20s 抛错），所以先排队、shown 后补。
+    """
+
+    __slots__ = (
+        "visible",
+        "minimized",
+        "maximized",
+        "fullscreen",
+        "guard",
+        "allowed",
+        "shown",
+        "queued",
+        "geom",
+        "closing",
+    )
+
+    def __init__(self) -> None:
+        self.visible: bool | None = None
+        self.minimized = False
+        self.maximized = False
+        self.fullscreen = False
+        self.guard = False
+        self.allowed = False
+        self.shown = False
+        self.queued: list[tuple[str, dict[str, Any]]] = []
+        self.geom: dict[str, int] = {"x": 0, "y": 0, "width": 800, "height": 600}
+        # 窗口正在关（closing 已放行 / 我们调了 destroy）：此后不再往这个窗口推 JS 信号
+        self.closing = False
+
+
+def _native_window_flags(window: Any) -> dict[str, bool] | None:
+    """GTK 上从 Gdk 窗口状态读回 minimized/maximized/fullscreen（事件之外的复核）。
+
+    其他后端没有不依赖平台绑定的读回入口，返回 ``None``（用事件 + 控制操作跟踪的值）。
+    """
+    native = getattr(window, "native", None)
+    get_window = getattr(native, "get_window", None)
+    if not callable(get_window):
+        return None
+    try:
+        from gi.repository import Gdk  # pyright: ignore[reportMissingImports]
+        state = get_window().get_state()
+        return {
+            "minimized": bool(state & Gdk.WindowState.ICONIFIED),
+            "maximized": bool(state & Gdk.WindowState.MAXIMIZED),
+            "fullscreen": bool(state & Gdk.WindowState.FULLSCREEN),
+        }
+    except Exception:  # noqa: BLE001 - 非 GTK 后端 / 窗口还没建出来
+        return None
+
+
 class PyWebviewHost:
     """`AxonHost` 的 pywebview 实现（MVP：开窗 + 调用分派）。"""
 
@@ -473,6 +543,12 @@ class PyWebviewHost:
         self._controllers: dict[str, object] = {}
         self._listeners: dict[str, list[EventCallback]] = {}
         self._started = False
+        # 壳原语：每窗口的跟踪状态 + windowState 的 60ms 合并
+        self._tracks: dict[str, _WindowTrack] = {}
+        self._state_lock = threading.Lock()
+        self._state_pending: set[str] = set()
+        # webview.start() 的调用线程 = UI 线程（run_on_ui 判定用）
+        self._ui_thread: threading.Thread | None = None
 
     def caps(self) -> frozenset[str]:
         return _PYWEBVIEW_CAPS
@@ -543,20 +619,39 @@ class PyWebviewHost:
             caps=self.caps(),
         )
         opts = options if isinstance(options, dict) else {}
-        window = webview.create_window(
-            title=name,
+        track = _WindowTrack()
+        create_kwargs: dict[str, Any] = dict(
+            title=str(opts.get("title") or name),
             url=url,
             js_api=bridge,
             frameless=bool(opts.get("frameless", False)),
             easy_drag=bool(opts.get("frameless", False)),
         )
+        size = opts.get("size")
+        if isinstance(size, (list, tuple)) and len(size) == 2:
+            create_kwargs["width"] = int(size[0])
+            create_kwargs["height"] = int(size[1])
+        min_size = opts.get("min_size")
+        if isinstance(min_size, (list, tuple)) and len(min_size) == 2:
+            create_kwargs["min_size"] = (int(min_size[0]), int(min_size[1]))
+        if "resizable" in opts:
+            create_kwargs["resizable"] = bool(opts["resizable"])
+        for key in ("x", "y"):
+            if isinstance(opts.get(key), (int, float)):
+                create_kwargs[key] = int(opts[key])
+        track.geom = {
+            "x": int(create_kwargs.get("x", 0)),
+            "y": int(create_kwargs.get("y", 0)),
+            "width": int(create_kwargs.get("width", 800)),
+            "height": int(create_kwargs.get("height", 600)),
+        }
+        window = webview.create_window(**create_kwargs)
         bridge.attach_window(window)
         self._windows[name] = window
+        self._tracks[name] = track
         reachable = self._probe(url)
         self._last_load[name] = {"ok": None if reachable else False, "url": url}
-        loaded = getattr(getattr(window, "events", None), "loaded", None)
-        if loaded is not None:
-            loaded += lambda: self._on_loaded(name)
+        self._wire_window_events(name, window)
         self._bridges[name] = bridge
         from ...AxonGUI import AxonGUI  # 局部导入：避免循环依赖
 
@@ -565,12 +660,204 @@ class PyWebviewHost:
         AxonGUI.instance_dict[name] = shim  # type: ignore[assignment]
         for peer in self._bridges.values():
             peer.peers = {k: b for k, b in self._bridges.items() if k != peer._web_name}
-        closed = getattr(getattr(window, "events", None), "closed", None)
-        if closed is not None:
-            closed += lambda: self._safe_broadcast(
-                name, "windowClosed", {"web_name": name}
-            )
         return window
+
+    def _wire_window_events(self, name: str, window: Any) -> None:
+        """把 pywebview 的窗口事件接到壳的宿主事件（windowState 等）。
+
+        没有事件对象（测试里的假窗口）就跳过——回调本身就是可选的。
+        """
+        events = getattr(window, "events", None)
+        if events is None:
+            return
+
+        def hook(event_name: str, callback: Callable[..., Any]) -> None:
+            event = getattr(events, event_name, None)
+            if event is None:
+                return
+            try:
+                event += callback
+            except Exception:  # noqa: BLE001 - 事件对象形状不对时不挡开窗
+                pass
+
+        hook("loaded", lambda: self._on_loaded(name))
+        hook("shown", lambda: self._on_shown(name))
+        hook("minimized", lambda: self._on_minimized(name))
+        hook("maximized", lambda: self._on_maximized(name))
+        hook("restored", lambda: self._on_restored(name))
+        hook("resized", lambda *args: self._schedule_state(name))
+        hook("moved", lambda *args: self._schedule_state(name))
+        hook("closing", lambda: self._on_closing(name))
+        hook("closed", lambda: self._on_closed(name))
+
+    def _window(self, name: str) -> Any:
+        window = self._windows.get(name)
+        if window is None:
+            from ...AxonError import AxonNotConnectedError
+
+            raise AxonNotConnectedError(f"窗口不存在: {name}")
+        return window
+
+    def _track(self, name: str) -> _WindowTrack:
+        track = self._tracks.get(name)
+        if track is None:
+            track = _WindowTrack()
+            self._tracks[name] = track
+        return track
+
+    # ---------------------------------------------------------------- 事件派发
+    def _dispatch(self, event: str, payload: dict[str, Any]) -> None:
+        """调用 ``host.on(event, cb)`` 登记的回调（监听器异常不影响别的事件）。"""
+        for cb in list(self._listeners.get(event, [])):
+            try:
+                cb(payload)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _dispatch_async(self, event: str, payload: dict[str, Any]) -> None:
+        """从 GTK 主线程派发事件要另起线程：主线程里 evaluate_js 会等自己而死锁。"""
+        threading.Thread(
+            target=self._dispatch, args=(event, payload), daemon=True
+        ).start()
+
+    def _schedule_state(self, name: str) -> None:
+        """windowState 事件 60ms 合并后派发（与 Qt 宿主同口径）。"""
+        with self._state_lock:
+            if name in self._state_pending:
+                return
+            self._state_pending.add(name)
+
+        def flush() -> None:
+            with self._state_lock:
+                self._state_pending.discard(name)
+            if name not in self._windows:
+                return
+            try:
+                state = self.window_state(name)
+            except Exception:  # noqa: BLE001 - 窗口刚好关掉
+                return
+            self._dispatch("windowState", {"webName": name, "state": state})
+
+        timer = threading.Timer(0.06, flush)
+        timer.daemon = True
+        timer.start()
+
+    def _on_shown(self, name: str) -> None:
+        track = self._tracks.get(name)
+        if track is None:
+            return
+        track.shown = True
+        track.visible = True
+        queued, track.queued = track.queued, []
+        for op, kwargs in queued:
+            try:
+                self.window_control(name, op, **kwargs)
+            except Exception:  # noqa: BLE001 - 排队操作失败不挡窗口已显示
+                pass
+        self._schedule_state(name)
+
+    def _on_minimized(self, name: str) -> None:
+        track = self._track(name)
+        track.minimized = True
+        self._schedule_state(name)
+
+    def _on_maximized(self, name: str) -> None:
+        track = self._track(name)
+        track.maximized = True
+        track.minimized = False
+        self._schedule_state(name)
+
+    def _on_restored(self, name: str) -> None:
+        track = self._track(name)
+        window = self._windows.get(name)
+        flags = _native_window_flags(window) if window is not None else None
+        if flags is not None:
+            track.minimized = flags["minimized"]
+            track.maximized = flags["maximized"]
+            track.fullscreen = flags["fullscreen"]
+        else:
+            # Windows: restore() 把窗口设回 Normal；macOS: restore()=deminiaturize。
+            track.minimized = False
+            track.maximized = False
+        self._schedule_state(name)
+
+    def _close_window(self, name: str, window: Any, track: _WindowTrack) -> None:
+        """放行关闭后销毁窗口。
+
+        pywebview 的 ``js_bridge_call`` 在自己的线程里跑完 api 函数后，还要
+        ``window.evaluate_js(...)`` 回一次 Promise 结果。我们若在 api 调用
+        （``axon_handle``）里同步 ``window.destroy()``，GTK 主循环会先处理销毁
+        那个 idle（最后一个窗口一关 GApplication 就退出），回包的 evaluate_js
+        就永远等不到回调、线程永久阻塞（非 daemon，进程也退不掉）。
+        所以在 api 线程里延后销毁：等前端 ``api.axon_handle`` 的 Promise settle
+        （JS 侧把次数记在 ``window.__axonHandleReplies``）后再 destroy。
+        """
+        track.closing = True
+        if not getattr(_API_CALL, "in_call", False):
+            try:
+                window.destroy()
+            except Exception:  # noqa: BLE001 - 窗口已经没了
+                pass
+            return
+
+        def _late_destroy() -> None:
+            deadline = time.time() + 3.0
+            try:
+                baseline = window.evaluate_js("window.__axonHandleReplies || 0")
+                baseline = int(baseline) if isinstance(baseline, (int, float)) else 0
+                while time.time() < deadline:
+                    got = window.evaluate_js("window.__axonHandleReplies || 0")
+                    if isinstance(got, (int, float)) and int(got) > baseline:
+                        break
+                    time.sleep(0.01)
+            except Exception:  # noqa: BLE001 - 窗口已经没了/主循环 уже退出
+                pass
+            try:
+                window.destroy()
+            except Exception:  # noqa: BLE001 - 窗口已经没了
+                pass
+
+        threading.Thread(target=_late_destroy, daemon=True).start()
+
+    def _on_closing(self, name: str) -> bool | None:
+        """窗口要关了（pywebview ``closing``）：有守卫就拦下并发 windowCloseRequested。
+
+        返回 ``False`` 取消关闭（pywebview ``Event.set`` 的约定）；``None`` 放行。
+        """
+        track = self._tracks.get(name)
+        if track is None:
+            return None
+        if not track.guard or track.allowed:
+            # 放行关闭：后面 pywebview 会真的 destroy，别再往这个窗口推 JS 信号
+            track.closing = True
+            return None
+        # 这个回调在 GTK 主线程（closing 是 should_lock 事件）里跑：
+        # 不能直接同步发事件（evaluate_js 会等主循环 → 死锁）。
+        self._dispatch_async("windowCloseRequested", {"webName": name})
+        return False
+
+    def _on_closed(self, name: str) -> None:
+        if name not in self._windows and name not in self._tracks:
+            return
+        self._forget_window(name)
+
+    def _forget_window(self, name: str) -> None:
+        """窗口真的关了：摘掉注册表、了结在飞调用、发 windowClosed。"""
+        self._windows.pop(name, None)
+        self._tracks.pop(name, None)
+        self._bridges.pop(name, None)
+        from ...AxonError import AxonNotConnectedError
+        from ...AxonGUI import AxonGUI  # 局部导入：避免循环依赖
+        from ...AxonPYCall import fail_pending_for
+
+        shim = AxonGUI.instance_dict.get(name)
+        if isinstance(shim, PywebviewWeb):
+            AxonGUI.instance_dict.pop(name, None)
+        fail_pending_for(
+            name, f"web `{name}` 已经关闭", AxonNotConnectedError
+        )
+        self._dispatch("windowClosed", {"webName": name})
+        self._safe_broadcast(name, "windowClosed", {"webName": name})
 
     def _on_loaded(self, name: str) -> None:
         """页面加载事件：预检失败就别把 ok 洗成 True（加载的是错误页）。"""
@@ -641,17 +928,17 @@ class PyWebviewHost:
                 continue
 
     def close_window(self, name: str) -> None:
-        window = self._windows.pop(name, None)
-        if window is not None:
-            window.destroy()
+        """关窗（与 Qt 一致：走关闭守卫，有守卫时先发 windowCloseRequested）。"""
+        window = self._windows.get(name)
+        if window is None:
+            return
+        self.window_control(name, "close")
 
     def windows(self) -> list[str]:
         return list(self._windows)
 
     def eval(self, name: str, js: str) -> None:
-        window = self._windows.get(name)
-        if window is not None:
-            window.evaluate_js(js)
+        self._window(name).evaluate_js(js)
 
     def on(self, event: str, callback: EventCallback) -> None:
         self._listeners.setdefault(event, []).append(callback)
@@ -661,51 +948,278 @@ class PyWebviewHost:
         if callback in handlers:
             handlers.remove(callback)
 
-    def window_control(self, name: str, op: str, **kwargs: Any) -> None:
-        window = self._windows.get(name)
-        if window is None:
-            return
+    def window_control(self, name: str, op: str, **kwargs: Any) -> Any:
+        from ...AxonError import AxonCapabilityError
+
+        window = self._window(name)
+        track = self._track(name)
+        if op == "flash":
+            raise AxonCapabilityError("pywebview 不支持 window_control(op=flash)")
+        if op == "skip_taskbar":
+            raise AxonCapabilityError("pywebview 不支持 window_control(op=skip_taskbar)")
+        if op == "set_max_size":
+            raise AxonCapabilityError("pywebview 不支持 window_control(op=set_max_size)")
+        if op in ("begin_system_move", "system_menu"):
+            return False  # 没有原生拖窗/系统菜单：壳自己兜底（moveTo）
+        if not track.shown:
+            # start() 之前：pywebview 的窗口方法要等 shown（_shown_call 等 20s），先排队
+            if op == "toggle_maximize":
+                track.maximized = not track.maximized
+                track.queued.append(("maximize" if track.maximized else "restore", {}))
+                return track.maximized
+            if op == "toggle_fullscreen":
+                track.fullscreen = not track.fullscreen
+                track.queued.append(("fullscreen", {"on": track.fullscreen}))
+                return None
+            if op == "fullscreen":
+                track.fullscreen = bool(kwargs.get("on", True))
+                track.queued.append((op, dict(kwargs)))
+                return None
+            if op == "close":
+                if track.guard and not track.allowed:
+                    self._dispatch_async("windowCloseRequested", {"webName": name})
+                    return None
+                track.queued.append(("close", {}))
+                return None
+            track.queued.append((op, dict(kwargs)))
+            return None
         if op == "minimize":
             window.minimize()
+            track.minimized = True
         elif op == "maximize":
             window.maximize()
+            track.maximized = True
+            track.minimized = False
         elif op == "restore":
-            window.restore()
+            self._restore_window(window, track)
+        elif op == "toggle_maximize":
+            if track.maximized:
+                self._restore_window(window, track)
+                self._schedule_state(name)
+                return False
+            window.maximize()
+            track.maximized = True
+            track.minimized = False
+            self._schedule_state(name)
+            return True
         elif op == "fullscreen":
+            on = bool(kwargs.get("on", True))
+            if on != track.fullscreen:
+                window.toggle_fullscreen()
+                track.fullscreen = on
+        elif op == "toggle_fullscreen":
             window.toggle_fullscreen()
+            track.fullscreen = not track.fullscreen
         elif op == "close":
-            window.destroy()
-        else:
-            from ...AxonError import AxonCapabilityError
-
-            raise AxonCapabilityError(
-                f"pywebview 不支持 window_control(op={op})；caps 里只有 5 种操作"
+            if track.guard and not track.allowed:
+                self._dispatch_async("windowCloseRequested", {"webName": name})
+                return None
+            self._close_window(name, window, track)
+            return None
+        elif op == "close_guard":
+            track.guard = bool(kwargs.get("on", True))
+            if not track.guard:
+                track.allowed = False
+            return None
+        elif op == "confirm_close":
+            track.allowed = True
+            self._close_window(name, window, track)
+            return None
+        elif op == "always_on_top":
+            window.on_top = bool(kwargs.get("on", True))
+        elif op == "set_title":
+            window.title = str(kwargs.get("title", ""))
+        elif op == "show":
+            window.show()
+            track.visible = True
+        elif op == "hide":
+            window.hide()
+            track.visible = False
+        elif op == "move_to":
+            window.move(int(kwargs.get("x", 0)), int(kwargs.get("y", 0)))
+        elif op == "resize_to":
+            window.resize(
+                int(kwargs.get("width", 800)), int(kwargs.get("height", 600))
             )
+        elif op == "move_by":
+            window.move(
+                int(window.x) + int(kwargs.get("dx", 0)),
+                int(window.y) + int(kwargs.get("dy", 0)),
+            )
+        elif op == "set_bounds":
+            window.resize(
+                int(kwargs.get("width", 800)), int(kwargs.get("height", 600))
+            )
+            window.move(int(kwargs.get("x", 0)), int(kwargs.get("y", 0)))
+        elif op == "center":
+            self._center_window(window)
+        elif op == "activate":
+            self._activate_window(window)
+        elif op == "set_min_size":
+            self._set_min_size(
+                window, int(kwargs.get("width", 0)), int(kwargs.get("height", 0))
+            )
+        elif op == "set_resizable":
+            self._set_resizable(window, bool(kwargs.get("on", True)))
+        elif op == "set_opacity":
+            self._set_opacity(window, float(kwargs.get("value", 1.0)))
+        else:
+            raise AxonCapabilityError(f"pywebview 不支持 window_control(op={op})")
+        self._schedule_state(name)
+        return None
+
+    @staticmethod
+    def _restore_window(window: Any, track: _WindowTrack) -> None:
+        """restore 要把「最大化 + 最小化」都解开（pywebview 的 restore 只管最小化）。"""
+        if track.maximized:
+            native = getattr(window, "native", None)
+            unmaximize = getattr(native, "unmaximize", None)
+            if callable(unmaximize):
+                try:
+                    unmaximize()
+                except Exception:  # noqa: BLE001 - 交给 restore 兜底（Windows/macOS）
+                    pass
+        window.restore()
+        track.maximized = False
+        track.minimized = False
+
+    def _center_window(self, window: Any) -> None:
+        screens = self.screens()
+        screen = next((s for s in screens if s.get("primary")), screens[0] if screens else None)
+        if screen is None:
+            return
+        width = int(getattr(window, "width", 0) or 0)
+        height = int(getattr(window, "height", 0) or 0)
+        x = int(screen.get("x", 0)) + (int(screen.get("width", 0)) - width) // 2
+        y = int(screen.get("y", 0)) + (int(screen.get("height", 0)) - height) // 2
+        window.move(x, y)
+
+    @staticmethod
+    def _activate_window(window: Any) -> None:
+        native = getattr(window, "native", None)
+        present = getattr(native, "present", None)  # GTK
+        if callable(present):
+            present()
+            return
+        activate = getattr(native, "Activate", None)  # WinForms
+        if callable(activate):
+            activate()
+            return
+        make_key = getattr(native, "makeKeyAndOrderFront_", None)  # Cocoa
+        if callable(make_key):
+            make_key(None)
+            return
+        window.show()
+
+    @staticmethod
+    def _set_min_size(window: Any, width: int, height: int) -> None:
+        from ...AxonError import AxonCapabilityError
+
+        native = getattr(window, "native", None)
+        set_request = getattr(native, "set_size_request", None)  # GTK
+        if callable(set_request):
+            set_request(width, height)
+            return
+        try:  # WinForms
+            from System.Drawing import Size  # pyright: ignore[reportMissingImports]
+
+            if native is not None:
+                native.MinimumSize = Size(width, height)
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        set_content = getattr(native, "setContentMinSize_", None)  # Cocoa
+        if callable(set_content):
+            set_content((width, height))
+            return
+        raise AxonCapabilityError(
+            f"pywebview 宿主在当前平台不支持 window_control(op=set_min_size)"
+        )
+
+    @staticmethod
+    def _set_resizable(window: Any, on: bool) -> None:
+        from ...AxonError import AxonCapabilityError
+
+        native = getattr(window, "native", None)
+        set_resizable = getattr(native, "set_resizable", None)  # GTK
+        if callable(set_resizable):
+            set_resizable(on)
+            window.resizable = on
+            return
+        try:  # WinForms
+            from System.Windows.Forms import FormBorderStyle  # pyright: ignore[reportMissingImports]
+
+            if native is not None:
+                native.FormBorderStyle = (
+                    FormBorderStyle.Sizable if on else FormBorderStyle.FixedSingle
+                )
+                window.resizable = on
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        raise AxonCapabilityError(
+            "pywebview 宿主在当前平台不支持 window_control(op=set_resizable)"
+        )
+
+    @staticmethod
+    def _set_opacity(window: Any, value: float) -> None:
+        from ...AxonError import AxonCapabilityError
+
+        native = getattr(window, "native", None)
+        set_opacity = getattr(native, "set_opacity", None)  # GTK
+        if callable(set_opacity):
+            set_opacity(value)
+            return
+        try:  # WinForms
+            if native is not None:
+                native.Opacity = value
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        set_alpha = getattr(native, "setAlphaValue_", None)  # Cocoa
+        if callable(set_alpha):
+            set_alpha(value)
+            return
+        raise AxonCapabilityError(
+            "pywebview 宿主在当前平台不支持 window_control(op=set_opacity)"
+        )
 
     def window_state(self, name: str) -> dict[str, Any]:
-        window = self._windows.get(name)
-        if window is None:
-            from ...AxonError import AxonNotConnectedError
-
-            raise AxonNotConnectedError(f"窗口不存在: {name}")
-        # pywebview 的 Window 只保证 x / y / width / height / resizable / on_top 可读
-        # （window.py:91-138）。最小化/最大化/全屏只有构造参数与**事件**
-        # （events.minimized 等），没有可读回的状态；visible/focused 连属性都没有。
-        # 这些字段返回 None = 「该后端不报告」，不拿 False 冒充「没最小化」。
-        # 字段名与 Qt/Tauri 宿主一致（alwaysOnTop / resizable），见
+        window = self._window(name)
+        track = self._track(name)
+        flags = _native_window_flags(window)
+        if flags is not None:
+            track.minimized = flags["minimized"]
+            track.maximized = flags["maximized"]
+            track.fullscreen = flags["fullscreen"]
+        geom = dict(track.geom)
+        if track.shown:
+            try:
+                geom = {
+                    "x": int(window.x),
+                    "y": int(window.y),
+                    "width": int(window.width),
+                    "height": int(window.height),
+                }
+                track.geom = geom
+            except Exception:  # noqa: BLE001 - 正在关闭时读不到，用上次值
+                pass
+        # 字段名与 Qt / Tauri 宿主一致（alwaysOnTop / resizable），见
         # docs/design/ui-thread-and-shell.md 的 window_state 形状。
+        # focused 没有可读入口（pywebview Window 没有焦点属性/事件）→ None；
+        # visible/minimized/maximized/fullscreen 由事件 + 控制操作跟踪。
         return {
-            "visible": None,
+            "visible": track.visible,
             "focused": None,
-            "minimized": None,
-            "maximized": None,
-            "fullscreen": None,
+            "minimized": track.minimized,
+            "maximized": track.maximized,
+            "fullscreen": track.fullscreen,
             "alwaysOnTop": bool(getattr(window, "on_top", False)),
             "resizable": bool(getattr(window, "resizable", True)),
-            "x": int(getattr(window, "x", 0) or 0),
-            "y": int(getattr(window, "y", 0) or 0),
-            "width": int(getattr(window, "width", 0) or 0),
-            "height": int(getattr(window, "height", 0) or 0),
+            "x": geom["x"],
+            "y": geom["y"],
+            "width": geom["width"],
+            "height": geom["height"],
         }
 
     def screens(self) -> list[dict[str, Any]]:
@@ -734,18 +1248,68 @@ class PyWebviewHost:
             return []
 
     def run_on_ui(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
-        # pywebview 的 API 调用本身在主线程；MVP 直接执行
-        return func(*args, **kwargs)
+        """把调用投递到 UI 线程（webview.start() 所在线程）。
+
+        pywebview 没有公开的事件循环投递入口：GTK 用 ``GLib.idle_add``，
+        WinForms 用 ``native.BeginInvoke``；别的情况（未 start / 无入口）抛
+        ``AxonNotConnectedError``，不假装在 UI 线程上执行了。
+        """
+        from concurrent.futures import Future
+
+        from ...AxonError import AxonNotConnectedError
+
+        future: Future[Any] = Future()
+
+        def run() -> None:
+            try:
+                future.set_result(func(*args, **kwargs))
+            except Exception as exc:  # noqa: BLE001 - 语义：异常进 Future
+                future.set_exception(exc)
+
+        if self._ui_thread is None or threading.current_thread() is self._ui_thread:
+            run()
+            return future
+        try:
+            from gi.repository import GLib  # pyright: ignore[reportMissingImports]
+
+            def tick() -> bool:
+                run()
+                return False
+
+            GLib.idle_add(tick)
+            return future
+        except Exception:  # noqa: BLE001 - 没有 GTK
+            pass
+        window = next(iter(self._windows.values()), None)
+        native = getattr(window, "native", None) if window is not None else None
+        begin_invoke = getattr(native, "BeginInvoke", None)
+        if callable(begin_invoke):
+            try:
+                import System  # pyright: ignore[reportMissingImports]
+
+                begin_invoke(System.Action(run))
+                return future
+            except Exception:  # noqa: BLE001
+                pass
+        raise AxonNotConnectedError(
+            "pywebview 宿主在当前平台没有 UI 线程投递入口（只有 GTK / WinForms 实现）"
+        )
 
     def start(self, **kwargs: Any) -> None:
         import webview  # pyright: ignore[reportMissingImports]
 
+        self._ui_thread = threading.current_thread()
         self._started = True
         webview.start(**kwargs)
 
     def _push(self, web_name: str, kind: str, payload: str) -> None:
         window = self._windows.get(web_name)
         if window is None:
+            return
+        track = self._tracks.get(web_name)
+        if track is not None and track.closing:
+            # 窗口正在关：pywebview 的 evaluate_js 会无限等主循环回调
+            # （GTK 窗口销毁后 _evaluate_js 永不执行），推一条就把进程挂死。
             return
         # 参数必须是「JS 字符串字面量」：json.dumps 两次
         try:

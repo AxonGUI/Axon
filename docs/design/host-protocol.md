@@ -141,7 +141,7 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 | `window.drag` | 自绘标题栏的拖动区（`set_drag_regions`）| ✅ | ❌ | ❌ |
 | `window.menu` | 原生菜单（`popup_menu` / `close_menu` / `system_menu`）| ✅ | ❌ | ❌ |
 | `tray` | 系统托盘（真实创建成功才声明）| ❌ | ❌ | ⚠ 条件声明 |
-| `window.control` | 窗口控制与状态（`window_control` / `window_state`；Qt 27 种操作、pywebview 5 种、Tauri 9 种）| ✅ | ✅ | ✅ |
+| `window.control` | 窗口控制与状态（`window_control` / `window_state`；Qt 27 种操作、pywebview 24 种、Tauri 9 种）| ✅ | ✅ | ✅ |
 | `window.screens` | 屏幕信息（Qt 含工作区）| ✅ | ✅ | ✅（有显示器时）|
 | `scheme.range` | `axon://` 支持 Range | ✅ | ❌ | ✅ |
 | `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ | ❌ |
@@ -150,7 +150,7 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 未实现的能力**不写进 caps**：`devtools` 在所有宿主里都没有实现，不出现在任何 caps 中；托盘只有 Tauri 宿主实现，且只在 `TrayIconBuilder::build` 成功后才声明 `tray`（Qt/pywebview 不声明）。`window.drag` 与 Qt 的 `window.frameless` 在 6.0.12 按 §10 的前提重新加回（消费方 AxonShell 0.5，断言语义见 §10）。Tauri 早期多声明了一个 `window.state`（与 `window.control` 重叠、无消费方、不在词表），6.0.14 起删除——窗口控制与状态统一由 `window.control` 覆盖。
 
-`window_state(name)` 的字段三宿主一致（见 `ui-thread-and-shell.md`）：`visible` / `minimized` / `maximized` / `fullscreen` / `focused` / `alwaysOnTop` / `resizable` / `x` / `y` / `width` / `height`；后端观测不到的字段为 `None`（不拿 `False` 冒充「没有最小化」），未知窗口抛 `AxonNotConnectedError`（Tauri 侧是同样语义的错误串）。`screens()` 的字段：`x` / `y` / `width` / `height` / `scale` / `primary`，Qt 另给工作区四字段（`workX` / `workY` / `workWidth` / `workHeight`）。
+`window_state(name)` 的字段三宿主一致（见 `ui-thread-and-shell.md`）：`visible` / `minimized` / `maximized` / `fullscreen` / `focused` / `alwaysOnTop` / `resizable` / `x` / `y` / `width` / `height`；后端观测不到的字段为 `None`（不拿 `False` 冒充「没有最小化」），未知窗口抛 `AxonNotConnectedError`（Tauri 侧是同样语义的错误串）。Qt 全可读；pywebview 的 `focused` 恒为 `None`（后端没有焦点读回），`visible` / `minimized` / `maximized` / `fullscreen` 由 GTK 状态读回（其他后端用事件 + 控制操作跟踪），`alwaysOnTop` / `resizable` / 几何读窗口属性。`screens()` 的字段：`x` / `y` / `width` / `height` / `scale` / `primary`，Qt 另给工作区四字段（`workX` / `workY` / `workWidth` / `workHeight`）。
 
 壳事件（宿主 `on(event, cb)`；前端对应的控制器事件见 `ui-thread-and-shell.md`）：
 
@@ -202,9 +202,11 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 | --- | --- | --- | --- | --- |
 | `tray` | 托盘图标 + 菜单 + 点击行为 | `QSystemTrayIcon` + `QMenu`；事件走现有宿主信号 | pywebview 无托盘 API；Windows 可用 `pystray` 旁路，Linux/macOS 记不适用 | 已由 Tauri 宿主实现（`TrayIconBuilder`，创建成功才声明）；Qt/pywebview 等常驻托盘消费方再按三前提加回 |
 | `devtools` | 打开/关闭开发者工具 | `QWebEnginePage` 的 inspector（需在创建页面前启用 DevTools 属性） | pywebview `debug=True` 启动时自带；运行期打开需按后端实现 | 出现调试/诊断类消费方；注意 devtools 与本机安全边界（默认仅开发模式） |
-| `window.drag` / `set_drag_regions` | 在指定矩形区域拖动窗口（自绘标题栏） | ✅ 6.0.12（`WM_NCHITTEST` → `HTCAPTION`） | ❌ | 已满足；pywebview/Tauri 待 S4/S5 |
+| `window.drag` / `set_drag_regions` | 在指定矩形区域拖动窗口（自绘标题栏） | ✅ 6.0.12（`WM_NCHITTEST` → `HTCAPTION`） | ❌ | 已满足（Qt）；pywebview 不声明（6.0.15 壳用 `enableFallback` 手动拖窗）；Tauri 待 S5 |
 | Qt `window.frameless` | 创建无边框窗口 | ✅ 6.0.12（`AxonGUIOptions.frameless` → `Qt.FramelessWindowHint`）| 已有（`frameless + easy_drag`） | 已满足 |
-| `window.menu` / `popup_menu` | 原生右键/系统菜单 | ✅ 6.0.12（`QMenu`） | ❌ | 已满足；Tauri 待 S5 |
+| `window.menu` / `popup_menu` | 原生右键/系统菜单 | ✅ 6.0.12（`QMenu`） | ❌ | 已满足（Qt）；pywebview 不声明（6.0.15）；Tauri 待 S5 |
+
+**6.0.15（S4）**：pywebview 宿主补齐壳原语——`window_control` 从 5 种操作扩到 24 种（`flash` / `skip_taskbar` / `set_max_size` 仍不支持，抛 `AxonCapabilityError`；`begin_system_move` / `system_menu` 返回 `False` 让壳走 JS 兜底）、`window_state` 11 字段同形（`focused` 恒 `None`）、`windowState` / `windowCloseRequested` / `windowClosed` 宿主事件；`window.drag` / `window.menu` / `tray` 不声明。验收：`AxonShell/tests/verify_pywebview.py` 29 条。
 
 设计取向：
 

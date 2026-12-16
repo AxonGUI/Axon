@@ -1,3 +1,20 @@
+## 6.0.15
+
+### New: pywebview host gains the window-shell primitives (S4)
+
+- **Window control**: `window_control` grows from 5 operations to 24 (`minimize` / `maximize` / `restore` / `toggle_maximize` / `fullscreen` / `toggle_fullscreen` / `close` / `close_guard` / `confirm_close` / `always_on_top` / `set_title` / `show` / `hide` / `move_to` / `resize_to` / `move_by` / `set_bounds` / `center` / `activate` / `set_min_size` / `set_resizable` / `set_opacity` / `begin_system_move` / `system_menu`). `flash` / `skip_taskbar` / `set_max_size` raise `AxonCapabilityError`; `begin_system_move` / `system_menu` return `False` (the shell falls back to its JS path). `window.drag` / `window.menu` / `tray` are not declared; caps stay at six entries.
+- **Window state**: `window_state` has the same 11 fields; on GTK `minimized` / `maximized` / `fullscreen` are read from Gdk state (other backends track events + control calls); `focused` is always `None` (no focus read-back); `window_control` on an unknown window now raises `AxonNotConnectedError` instead of returning silently.
+- **Host events**: `windowState` (coalesced at 60ms), `windowCloseRequested` (blocked by the close guard), `windowClosed`; `close_guard` / `confirm_close` now work on pywebview.
+- **`run_on_ui`**: GTK via `GLib.idle_add`, WinForms via `native.BeginInvoke`, inline on the UI thread; platforms with no dispatch entry (e.g. Cocoa) raise `AxonNotConnectedError` from other threads.
+- **Fixed pywebview close hang**: the `js_bridge_call` thread still calls `evaluate_js` to deliver the reply after the api callback returns, and that call never returns once the GTK window is destroyed. The host now waits in the close sequence until the front-end api Promise settles (the `window.__axonHandleReplies` counter) before `window.destroy()`, and `_push` skips `evaluate_js` while closing.
+- **Design docs**: `docs/design/host-protocol.md` §7/§10, `docs/design/ui-thread-and-shell.md` (S4 progress) and `docs/design/transport.md` updated; `hosts/python/host.py` notes the pywebview observation semantics.
+
+### Verification
+
+- Local (Linux offscreen, real WebEngine): front-end verifier Qt 76/76, pywebview 74/74 (`py/magic_gui*` is Qt-only and not run on pywebview); multi-window 37/37; resilience 20/0; media 11/0; host caps contract 4/0; pywebview host dispatch 18/0; pywebview real-window smoke 15/15.
+- `AxonShell`: Qt `tests/verify.py` 24 checks (1 native-menu SKIP outside Windows); new `tests/verify_pywebview.py` 29/29 (real WebKitGTK + openbox).
+- `mypy --strict` 26 files clean, `tools/typecheck_hosts.py` 31 files clean, `pyright` 0 errors, `tsc --noEmit` clean.
+
 ## 6.0.14
 
 ### Fixed: host capability declarations and `window_state` aligned across the three hosts

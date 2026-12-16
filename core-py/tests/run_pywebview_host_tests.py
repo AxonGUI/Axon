@@ -8,7 +8,10 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
+import time
 import traceback
+import types
 
 from axon.hosts.pywebview import AxonBridge, PyWebviewHost
 
@@ -23,6 +26,98 @@ class Echo:
 
     def boom(self) -> None:
         raise ValueError("boom")
+
+
+class _FakeEvent:
+    """pywebview ``Event`` 的最小替身：``+=`` 登记、``set()`` 同步跑回调。"""
+
+    def __init__(self) -> None:
+        self._handlers: list = []
+
+    def __iadd__(self, handler):
+        self._handlers.append(handler)
+        return self
+
+    def set(self, *args, **kwargs) -> bool:
+        cancel = False
+        for handler in list(self._handlers):
+            if handler(*args, **kwargs) is False:
+                cancel = True
+        return cancel
+
+
+class _FakeWindow:
+    """假 pywebview 窗口：``destroy()`` 走 closing（可取消）→ closed，顺序同真实后端。"""
+
+    def __init__(self, **kwargs: object) -> None:
+        self.kwargs = dict(kwargs)
+        self.title = str(kwargs.get("title", ""))
+        self.events = types.SimpleNamespace(
+            loaded=_FakeEvent(),
+            shown=_FakeEvent(),
+            minimized=_FakeEvent(),
+            maximized=_FakeEvent(),
+            restored=_FakeEvent(),
+            resized=_FakeEvent(),
+            moved=_FakeEvent(),
+            closing=_FakeEvent(),
+            closed=_FakeEvent(),
+        )
+        self.x = int(kwargs.get("x") or 0)
+        self.y = int(kwargs.get("y") or 0)
+        self.width = int(kwargs.get("width") or 800)
+        self.height = int(kwargs.get("height") or 600)
+        self.on_top = False
+        self.resizable = bool(kwargs.get("resizable", True))
+        self.destroyed = False
+
+    def destroy(self) -> None:
+        if self.events.closing.set():
+            return
+        self.destroyed = True
+        self.events.closed.set()
+
+    def show(self) -> None:
+        self.events.shown.set()
+
+    def hide(self) -> None:
+        pass
+
+    def move(self, x: int, y: int) -> None:
+        self.x, self.y = int(x), int(y)
+
+    def resize(self, width: int, height: int) -> None:
+        self.width, self.height = int(width), int(height)
+
+    def minimize(self) -> None:
+        self.events.minimized.set()
+
+    def maximize(self) -> None:
+        self.events.maximized.set()
+
+    def restore(self) -> None:
+        self.events.restored.set()
+
+
+class _FakeWebviewModule(types.ModuleType):
+    """装了 create_window 的假 ``webview`` 模块；窗口记录在 ``windows``。"""
+
+    def __init__(self) -> None:
+        super().__init__("webview")
+        self.windows: list[_FakeWindow] = []
+
+    def create_window(self, **kwargs: object) -> _FakeWindow:
+        window = _FakeWindow(**kwargs)
+        self.windows.append(window)
+        return window
+
+
+def fake_webview() -> _FakeWebviewModule:
+    module = _FakeWebviewModule()
+    module.screens = lambda: [  # type: ignore[attr-defined]
+        types.SimpleNamespace(x=0, y=0, width=1920, height=1080, scale=1.0)
+    ]
+    return module
 
 
 def env_reports_caps() -> None:
@@ -76,9 +171,11 @@ def caps_and_frameless() -> None:
         "height",
     }, state
     assert state["alwaysOnTop"] is False and state["resizable"] is True, state
-    # 不可观测的状态字段必须是 None（不拿 False/True 冒充事实）
-    for key in ("visible", "focused", "minimized", "maximized", "fullscreen"):
-        assert state[key] is None, (key, state)
+    # 还没 shown：visible 不可观测（None），focused 没有可读入口（None）；
+    # minimized/maximized/fullscreen 是宿主自己跟踪的初始值（False）。
+    assert state["visible"] is None and state["focused"] is None, state
+    for key in ("minimized", "maximized", "fullscreen"):
+        assert state[key] is False, (key, state)
     assert screens and screens[0]["width"] == 1920, screens
     # 未知窗口抛具名错误，与 Qt / Tauri 宿主一致（不是返回 {"exists": False}）
     from axon.AxonError import AxonNotConnectedError
@@ -111,9 +208,9 @@ def unsupported_window_control_raises() -> None:
     host = PyWebviewHost()
     host._windows["main"] = _Win()
     try:
-        host.window_control("main", "activate")
+        host.window_control("main", "flash")
     except AxonCapabilityError as exc:
-        assert "window_control(op=activate)" in str(exc), exc
+        assert "window_control(op=flash)" in str(exc), exc
     else:  # pragma: no cover
         raise AssertionError("unsupported op 应该抛 AxonCapabilityError")
 
@@ -286,10 +383,7 @@ def multi_window_registry() -> None:
 
     from axon.hosts.pywebview import PyWebviewHost
 
-    fake = types.ModuleType("webview")
-    fake.create_window = lambda **kw: types.SimpleNamespace(
-        destroy=lambda: None, title=kw.get("title")
-    )  # type: ignore[attr-defined]
+    fake = fake_webview()
     saved = sys.modules.get("webview")
     sys.modules["webview"] = fake
     try:
@@ -297,8 +391,10 @@ def multi_window_registry() -> None:
         host.open_window("main", "http://127.0.0.1/")
         host.open_window("second", "http://127.0.0.1/2")
         assert host.windows() == ["main", "second"], host.windows()
+        fake.windows[1].events.shown.set()  # shown 之后 close 才直接销毁（start 前只能排队）
         host.close_window("second")
         assert host.windows() == ["main"], host.windows()
+        assert fake.windows[1].destroyed, "close_window 应真的销毁窗口"
     finally:
         if saved is None:
             del sys.modules["webview"]
@@ -424,6 +520,96 @@ def kernel_call_routes_to_window() -> None:
             sys.modules["webview"] = saved
 
 
+
+def shell_primitives_state_and_events() -> None:
+    """S4：pywebview 宿主跟踪窗口状态、shown 前排队、windowState 60ms 合并。"""
+    from axon.hosts.pywebview import PyWebviewHost
+
+    fake = fake_webview()
+    saved = sys.modules.get("webview")
+    sys.modules["webview"] = fake
+    events: list[tuple[str, dict]] = []
+    try:
+        host = PyWebviewHost()
+        host.on("windowState", lambda payload: events.append(("windowState", payload)))
+        host.open_window("main", "http://127.0.0.1/", {"size": (900, 600), "title": "T"})
+        window = fake.windows[0]
+        assert window.kwargs.get("width") == 900 and window.kwargs.get("height") == 600
+        # shown 之前：标题/最小尺寸/缩放排队，不直接调 pywebview（_shown_call 会等 20s）
+        host.window_control("main", "set_title", title="New")
+        host.window_control("main", "resize_to", width=1000, height=700)
+        assert window.title == "T", window.title
+        window.show()  # shown 事件 → 队列按序补做
+        assert window.title == "New", window.title
+        assert (window.width, window.height) == (1000, 700), (window.width, window.height)
+        state = host.window_state("main")
+        assert state["visible"] is True and state["width"] == 1000, state
+        # 最大化 / 还原
+        host.window_control("main", "maximize")
+        assert host.window_state("main")["maximized"] is True
+        assert host.window_control("main", "toggle_maximize") is False
+        state = host.window_state("main")
+        assert state["maximized"] is False and state["width"] == 1000, state
+        # 事件合并：等 60ms 定时器 flush
+        deadline = time.time() + 2
+        while time.time() < deadline and not any(e[0] == "windowState" for e in events):
+            time.sleep(0.02)
+        assert any(e[0] == "windowState" for e in events), events
+        last = [e for e in events if e[0] == "windowState"][-1][1]
+        assert last["webName"] == "main" and last["state"]["width"] == 1000, last
+    finally:
+        if saved is None:
+            del sys.modules["webview"]
+        else:
+            sys.modules["webview"] = saved
+
+
+def shell_close_guard_and_window_closed() -> None:
+    """S4：关闭守卫拦下关闭并异步发 windowCloseRequested；放行后发 windowClosed。"""
+    from axon.hosts.pywebview import PyWebviewHost
+
+    fake = fake_webview()
+    saved = sys.modules.get("webview")
+    sys.modules["webview"] = fake
+    events: list[tuple[str, dict]] = []
+    try:
+        host = PyWebviewHost()
+        for ev in ("windowCloseRequested", "windowClosed"):
+            host.on(ev, lambda payload, ev=ev: events.append((ev, payload)))
+        host.open_window("main", "http://127.0.0.1/")
+        window = fake.windows[0]
+        window.show()
+        host.window_control("main", "close_guard", on=True)
+        host.window_control("main", "close")
+        assert not window.destroyed, "有守卫时关闭应被拦下"
+        deadline = time.time() + 2
+        while time.time() < deadline and not events:
+            time.sleep(0.02)
+        assert ("windowCloseRequested", {"webName": "main"}) in events, events
+        host.window_control("main", "confirm_close")
+        deadline = time.time() + 2
+        while time.time() < deadline and not any(e[0] == "windowClosed" for e in events):
+            time.sleep(0.02)
+        assert window.destroyed, "confirm_close 应真的销毁窗口"
+        assert ("windowClosed", {"webName": "main"}) in events, events
+        assert host.windows() == [], host.windows()
+    finally:
+        if saved is None:
+            del sys.modules["webview"]
+        else:
+            sys.modules["webview"] = saved
+
+
+def shell_run_on_ui_same_thread() -> None:
+    """S4：run_on_ui 在 UI 线程（或尚未 start）时立即执行并返回完成的 Future。"""
+    from axon.hosts.pywebview import PyWebviewHost
+
+    host = PyWebviewHost()
+    host._ui_thread = threading.current_thread()
+    future = host.run_on_ui(lambda v: v * 2, 21)
+    assert future.result(timeout=2) == 42
+
+
 CHECKS = [
     ("call_roundtrip", call_roundtrip),
     ("get_and_set", get_and_set),
@@ -440,6 +626,9 @@ CHECKS = [
     ("unsupported_shell_primitives_raise", unsupported_shell_primitives_raise),
     ("per_window_controller_not_host_global", per_window_controller_not_host_global),
     ("kernel_call_routes_to_window", kernel_call_routes_to_window),
+    ("shell_primitives_state_and_events", shell_primitives_state_and_events),
+    ("shell_close_guard_and_window_closed", shell_close_guard_and_window_closed),
+    ("shell_run_on_ui_same_thread", shell_run_on_ui_same_thread),
 ]
 
 

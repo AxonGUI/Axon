@@ -1083,12 +1083,18 @@ var Te = class {
 	}
 	send(e) {
 		let t = window.pywebview?.api;
-		if (t && typeof t.axon_handle == "function") {
-			if (e && typeof e == "object" && Array.isArray(e.batch)) for (let t of e.batch) this.send(t);
-			else Promise.resolve(t.axon_handle(JSON.stringify(e))).catch((e) => {
-				typeof console < "u" && console.warn && console.warn("[axon] pywebview 发送失败:", e);
-			});
+		if (!t || typeof t.axon_handle != "function") return;
+		if (e && typeof e == "object" && Array.isArray(e.batch)) {
+			for (let t of e.batch) this.send(t);
+			return;
 		}
+		let n = () => {
+			let e = window;
+			e.__axonHandleReplies = (e.__axonHandleReplies || 0) + 1;
+		};
+		Promise.resolve(t.axon_handle(JSON.stringify(e))).then(n, (e) => {
+			n(), typeof console < "u" && console.warn && console.warn("[axon] pywebview 发送失败:", e);
+		});
 	}
 	onInbound(e) {
 		return this.install(), this.inbound.push(e), () => {

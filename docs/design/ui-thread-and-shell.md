@@ -1,7 +1,7 @@
 # UI 线程与窗口壳（多宿主设计）
 
 > 状态：设计稿 v0.2 · 2026-12-16
-> 进度：S1、S2、S3 已合入（#105、#106；S3 在 axon-shell 0.5.0）；S4（pywebview 壳原语）、S5（Tauri）待做。
+> 进度：S1、S2、S3 已合入（#105、#106；S3 在 axon-shell 0.5.0）；S4 已合入（pywebview 壳原语，6.0.15）；S5（Tauri）待做。
 > 读者：框架维护者；不是用户文档。
 > 关联：[host-protocol.md](host-protocol.md)、[language-matrix.md](language-matrix.md)
 
@@ -62,7 +62,7 @@ future.result(timeout=5)
 ### 3.3 宿主实现
 
 - **Qt**：`QtHost.run_on_ui` 判断当前线程是否为主线程；是→内联，否→`AxonMagicGUI` 的 `runSignal`（queued）。`QtHost` 构造时登记为活跃宿主。
-- **pywebview**：`loop.call_soon_threadsafe`；UI 线程判定 `threading.current_thread() is self._ui_thread`；loop 已关闭→`AxonNotConnectedError`。
+- **pywebview**：GTK 用 `GLib.idle_add`、WinForms 用 `native.BeginInvoke`（Cocoa 没有投递入口，跨线程调用抛 `AxonNotConnectedError`）；UI 线程判定 `threading.current_thread() is self._ui_thread`（`start()` 时记）；未 `start` 时内联执行。
 - **Tauri/C++**：内核自己的事件循环投递（Rust：`tao` 事件代理；C++：`QMetaObject::invokeMethod(Qt::QueuedConnection)` 或等价）。
 
 ### 3.4 不做什么
@@ -97,7 +97,7 @@ win = ShellWindow(host, "main", "http://127.0.0.1:5173", title="Demo",
                   min_size=(760, 520), size=(1280, 840))
 ```
 
-- `ShellWindow(host, web_name, url, ...)`：纯 Python，只有 `host` 一个依赖；内部把 `Axon.Window.*` 控制器注册成普通控制器（`host.register_controller`），方法体直接调 `host.window_control` / `window_state`。目前 Qt 宿主（`Pyside6Host`）的壳原语齐全；pywebview 只有 `window.control` / `window.frameless` 子集（S4 待做）。
+- `ShellWindow(host, web_name, url, ...)`：纯 Python，只有 `host` 一个依赖；内部把 `Axon.Window.*` 控制器注册成普通控制器（`host.register_controller`），方法体直接调 `host.window_control` / `window_state`。Qt 与 pywebview 宿主的壳原语齐全（pywebview 6.0.15 起：几何/状态/控制、关闭守卫与 `windowState` / `windowCloseRequested` / `windowClosed` 事件；`window.drag` / `window.menu` / `tray` 不声明，壳用 `enableFallback` 手动拖窗）。
 - `AxonShellWindow(web_name, url, ...)`：Qt 兼容入口（`host` 只能是 PySide6 宿主），仍支持「不传 host 直接建窗口」的旧用法；非 Qt 宿主传进来会 `TypeError` 指向 `ShellWindow`。
 - `WindowBridge` 不再作为公开类导出；`axon_shell.__getattr__` 保留一个版本的 shim，导入即给出 `DeprecationWarning` 指向 `WindowController`。
 - 前端皮肤一行不改：`shell.js` 调的仍是 `Axon.Window.minimize()` 等控制器方法。
@@ -131,7 +131,7 @@ win = ShellWindow(host, "main", "http://127.0.0.1:5173", title="Demo",
 | S1 | `host.run_on_ui` + `ui_call`；`AxonMagicGUI.run` 委托 | 旧应用不改代码；新增「非 UI 线程投递到 UI 线程」断言 |
 | S2 | 壳原语进 `AxonHost` + `QtHost` | Qt 上壳断言 6/6，行为与现状一致 |
 | S3 | `axon-shell` 0.5：`ShellWindow` 纯 Python + `AxonShellWindow` 兼容 | 已合入（0.5.0，2026-12-16）；壳断言 9 条；`WindowBridge` 退出公开面 |
-| S4 | pywebview 宿主实现壳原语 | caps 子集全绿；`sync=false` 文档 |
+| S4 | pywebview 宿主实现壳原语 | 已合入（6.0.15）：`AxonShell/tests/verify_pywebview.py` 29 条（状态/控制/置顶/关闭守卫/事件，`window.drag`/`window.menu`/`tray` 按 caps 断言不支持）；`sync=false` 文档 |
 | S5 | Tauri 宿主 | 壳断言 + 崩溃/load/scheme |
 
 ## 6. 风险
