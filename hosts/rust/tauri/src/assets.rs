@@ -125,10 +125,9 @@ fn parse_range(header: &str, size: u64) -> Option<Result<(u64, u64), ()>> {
 }
 
 /// 取资产。返回 (状态码, 附加头, 响应体)。
-pub fn serve(
-    url: &str,
-    range_header: Option<&str>,
-) -> Option<(u16, Vec<(String, String)>, Vec<u8>)> {
+pub type AssetResponse = (u16, Vec<(String, String)>, Vec<u8>);
+
+pub fn serve(url: &str, range_header: Option<&str>) -> Option<AssetResponse> {
     let token = token_from_url(url)?;
     let asset = with(|map| {
         map.get(&token).map(|a| {

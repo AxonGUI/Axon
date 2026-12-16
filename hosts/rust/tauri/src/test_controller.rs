@@ -26,14 +26,9 @@ impl PYAxonStoreSyncManager {
     fn delete_store(&self, _id: String, _web: String) {}
 }
 
+#[derive(Default)]
 pub struct TestController {
     counter: i64,
-}
-
-impl Default for TestController {
-    fn default() -> Self {
-        Self { counter: 0 }
-    }
 }
 
 static STORES: OnceLock<

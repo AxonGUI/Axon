@@ -269,7 +269,7 @@ fn axon_handle(
             let w = window.clone();
             let _ = app.run_on_main_thread(move || {
                 let quoted = serde_json::to_string(&json).unwrap_or_else(|_| "\"{}\"".into());
-                let _ = w.eval(&format!(
+                let _ = w.eval(format!(
                     "window.__axonInbound && window.__axonInbound({quoted})"
                 ));
             });
@@ -398,7 +398,7 @@ pub fn builder(
     let cross = Arc::new(Cross::default());
     let mut controllers = controllers;
     controllers.push(Box::new(CrossServer(Arc::clone(&cross))));
-    controllers.push(Box::new(test_controller::AxonEvent::default()));
+    controllers.push(Box::new(test_controller::AxonEvent));
     let host = Arc::new(
         Host::with_codec(
             controllers,
@@ -542,7 +542,7 @@ pub fn builder(
             };
             let quoted =
                 serde_json::to_string(&event.to_string()).unwrap_or_else(|_| "\"{}\"".into());
-            let _ = webview.eval(&format!(
+            let _ = webview.eval(format!(
                 "window.__axonInbound && window.__axonInbound({quoted})"
             ));
         })
