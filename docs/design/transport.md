@@ -57,8 +57,9 @@ QWebChannel 的 `send` 直接调 `AxonJSCallHandler.onCall`，`onSignal("reply")
   由前端补一个普通对象（`window.__axonWebName` / `window.__axonCaps` 由宿主注入）；
 - **一条通道两个方向**：上行 `window.pywebview.api.axon_handle(json)`，下行
   `window.__axonSignal(kind, json)`（宿主 `evaluate_js` 推）；
-- **MVP 显式 `supports_codec: false`**：宿主侧还没实现压缩，声明 true 会让前端发
-  压缩块、宿主当 JSON 解析直接炸。
+- **编解码（6.0.12 起接通）**：宿主 `AxonBridge` 解入站参数、压出站结果，前端声明
+  `supports_codec` / `supports_codec_ret` 均为 true；`AxonPYCall.returnReceiver` 走
+  `api.axon_return`。
 
 验证分两层：
 
@@ -71,22 +72,22 @@ QWebChannel 的 `send` 直接调 `AxonJSCallHandler.onCall`，`onSignal("reply")
   与未知控制器 reject（含 `not found`）。读数 `PASS 2/2`（2026-12-10，run 48505485000 之后那次）。
 
 Python 侧 `hosts/python/pywebview/__init__.py` 的 `AxonBridge` 分派逻辑由
-`tests/run_pywebview_host_tests.py`（5 条、无 GTK）覆盖，CI 的 mypy 作业里跑。
+`tests/run_pywebview_host_tests.py`（18 条、无 GTK）覆盖，CI 的 mypy 作业里跑。
 
 **前端全链路（2026-12-10 已通）**：冒烟页面不再直接调 transport，而是走前端正常引导
 `setTransport(new PyWebviewTransport())` → `AxonInit()` → `Axon.Ctl.add(2,3)` / 属性读 /
 未知控制器 rejection。`Axon.Ctl` 代理不查 Qt 对象表（按 controller_id 发调用），所以
 不需要控制器字典；`AxonInit` 需要的 `AxonPYCall`/`AxonJSCallHandler` 两个 Qt 对象由
-transport 用空壳顶上（回包走 `onSignal("reply")`，`returnReceiver` 暂不实现）。
+transport 用空壳顶上（回包走 `onSignal("reply")`，`returnReceiver` 走 `api.axon_return`）。
 
 **Windows 打包（2026-12-10 已通）**：CI 作业 `windows-pywebview` 用 PyInstaller
 `--onefile` 打包冒烟（`--paths core-py`、`--add-data web`、hidden imports
 `webview.platforms.edgechromium`/`winforms`），在 windows-latest 上跑真实 WebView2 窗口，
 读数 `PASS 4/4`。
 
-**还没接的**：Python → JS 调用（`AxonCall`）在 pywebview 下没有回程通道；
-codec 仍关（`supports_codec: false`），大载荷不压缩；多窗口/窗口 API 只有分派层，
-没有在真实窗口里跑过。
+**6.0.15 状态（S4）**：上面「还没接的」均已接通——Python → JS 调用走 `axon_return`
+回程；codec 开；多窗口与壳原语在 pywebview 上由 `AxonShell/tests/verify_pywebview.py`
+（29 条，`hosts/python/pywebview` + `ShellWindow`）在真实窗口验证，CI 作业 `verify-pywebview` 跑。
 
 ## 2. 信号通道
 

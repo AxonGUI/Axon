@@ -1,3 +1,20 @@
+## 6.0.15
+
+### 新增：pywebview 宿主补齐窗口壳原语（S4）
+
+- **窗口控制**：`window_control` 从 5 种操作扩到 24 种（`minimize` / `maximize` / `restore` / `toggle_maximize` / `fullscreen` / `toggle_fullscreen` / `close` / `close_guard` / `confirm_close` / `always_on_top` / `set_title` / `show` / `hide` / `move_to` / `resize_to` / `move_by` / `set_bounds` / `center` / `activate` / `set_min_size` / `set_resizable` / `set_opacity` / `begin_system_move` / `system_menu`）。`flash` / `skip_taskbar` / `set_max_size` 抛 `AxonCapabilityError`；`begin_system_move` / `system_menu` 返回 `False`（壳走 JS 兜底）。`window.drag` / `window.menu` / `tray` 不声明，caps 仍为 6 项。
+- **窗口状态**：`window_state` 11 字段同形；GTK 上 `minimized` / `maximized` / `fullscreen` 由 Gdk 状态读回，其他后端用事件 + 控制操作跟踪；`focused` 恒为 `None`（后端没有焦点读回）；未知窗口的 `window_control` 也抛 `AxonNotConnectedError`（此前静默返回）。
+- **宿主事件**：`windowState`（60ms 合并）、`windowCloseRequested`（关闭守卫拦截）、`windowClosed`；`close_guard` / `confirm_close` 在 pywebview 上生效。
+- **`run_on_ui`**：GTK 走 `GLib.idle_add`、WinForms 走 `native.BeginInvoke`，UI 线程内联；Cocoa 等没有投递入口的平台跨线程调用抛 `AxonNotConnectedError`。
+- **修 pywebview 关窗挂死**：`js_bridge_call` 的线程在 api 回调返回后还要 `evaluate_js` 回包，GTK 窗口销毁后该调用永不返回。现在宿主在关闭序列里等前端 api Promise settle（`window.__axonHandleReplies` 计数）再 `window.destroy()`，关窗期间 `_push` 跳过 `evaluate_js`。
+- **设计文档**：`docs/design/host-protocol.md` §7/§10、`docs/design/ui-thread-and-shell.md`（S4 进度）、`docs/design/transport.md` 更新；`hosts/python/host.py` 注明 pywebview 的观测口径。
+
+### 验证
+
+- 本机（Linux offscreen，真 WebEngine）：前端验证台 Qt 76/76、pywebview 74/74（`py/magic_gui*` 是 Qt 专属，不在 pywebview 跑）；多窗口 37/37；崩溃断线 20/0；媒体 11/0；宿主 caps 契约 4/0；pywebview 宿主分派 18/0；pywebview 真实窗口冒烟 15/15。
+- `AxonShell`：Qt `tests/verify.py` 24 条（原生菜单 1 条 SKIP：非 Windows）；新增 `tests/verify_pywebview.py` 29/29（真实 WebKitGTK + openbox）。
+- `mypy --strict` 26 文件净、`tools/typecheck_hosts.py` 31 文件净、`pyright` 0 errors、`tsc --noEmit` 净。
+
 ## 6.0.14
 
 ### 修正：宿主能力声明与 `window_state` 对齐（三宿主）

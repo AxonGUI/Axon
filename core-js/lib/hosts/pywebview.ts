@@ -89,7 +89,15 @@ export class PyWebviewTransport implements IAxonTransport {
     }
     // pywebview 的 api 调用返回 Promise；结果从信号回来，这里只吞异常，
     // 不让它变成 unhandled rejection。
-    Promise.resolve(api.axon_handle(JSON.stringify(payload))).catch((err: unknown) => {
+    // 回包 settle 的次数记在 `window.__axonHandleReplies`：Python 侧关窗时要等
+    // 这一次 api 回包（pywebview 自己还会 evaluate_js 送回来）走完再 destroy，
+    // 否则主循环先退出、回包的 evaluate_js 永远等不到回调（见 host._close_window）。
+    const bump = (): void => {
+      const w = window as any;
+      w.__axonHandleReplies = (w.__axonHandleReplies || 0) + 1;
+    };
+    Promise.resolve(api.axon_handle(JSON.stringify(payload))).then(bump, (err: unknown) => {
+      bump();
       if (typeof console !== "undefined" && console.warn) {
         console.warn("[axon] pywebview 发送失败:", err);
       }
