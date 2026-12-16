@@ -1,3 +1,19 @@
+## 6.0.14
+
+### Fixed: host capability declarations and `window_state` aligned across the three hosts
+
+- **Removed the Tauri `window.state` cap**: it overlapped `window.control`, had no consumer and was not in the caps vocabulary; window control and state are covered by `window.control` alone. The Tauri verifier expectation set follows (`need` no longer lists it).
+- **`window_state` is the same shape on all three hosts**: fields are `visible` / `minimized` / `maximized` / `fullscreen` / `focused` / `alwaysOnTop` / `resizable` / `x` / `y` / `width` / `height`; fields a backend cannot observe are `None`; an unknown window raises `AxonNotConnectedError`.
+  - pywebview: removed the non-contract `exists`, renamed `on_top` to `alwaysOnTop`, added `resizable`; an unknown window now raises `AxonNotConnectedError` instead of returning `{"exists": False}`.
+  - Tauri: renamed `on_top` to `alwaysOnTop`, added `resizable`, dropped the redundant `scale` (the scale factor is given by `screens()`).
+- **Caps vocabulary**: `tray` is now in the fixed vocabulary (11 words); Qt / pywebview do not declare it (the caps contract test and the pywebview host smoke assert `"tray" not in caps`). Tauri's conditional `tray` declaration is unchanged.
+- Design doc `docs/design/host-protocol.md` §7 expanded into a three-host (Qt / pywebview / Tauri 2) capability matrix with the `window_state` / `screens()` field shapes; `spec/adding-a-host.md` vocabulary updated; the tray token in `ui-thread-and-shell.md` is now `tray`.
+
+### Verification
+
+- Local (Linux offscreen, real WebEngine, `axon-gui` 6.0.14): front-end verifier 76/76, multi-window 37/37, resilience 20/0, media 11/0, caps contract 4/4, pywebview host 15/15; `mypy --strict` 31 files clean.
+- Tauri host verifier (Linux xvfb): 53/53, 0 skipped (`window/state_geometry` now asserts `alwaysOnTop` / `resizable`; `__axonExpectedCaps` drops `window.state` and widens `forbid` to frameless/drag/menu/renderCrash); `cargo build --release` clean.
+
 ## 6.0.13
 
 ### New: Tauri host aligned with the Python host

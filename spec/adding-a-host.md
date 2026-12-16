@@ -70,8 +70,11 @@ onSignal(kind, cb): () => void;              // 下行：reply / ready
 
 ### 2.4 能力声明（caps）
 
-- 只列**已经实现并有断言**的能力，词表固定：`window.multi`、`window.control`、
-  `window.screens`、`window.frameless`、`scheme.range`、`renderCrash`（`tray` 条件声明）；
+- 只列**已经实现并有断言**的能力。词表固定 11 个（单一真相源：`core-py/tests/run_host_caps_tests.py`
+  的 `VOCAB`）：`asset`、`codec`、`renderCrash`、`scheme.range`、`tray`、`window.control`、
+  `window.drag`、`window.frameless`、`window.menu`、`window.multi`、`window.screens`；
+  其中 `tray` 只在托盘**真正创建成功**时条件声明（能力名是 `tray`，不是 `window.tray`）；
+  `sync` 与 `devtools` 不在词表里，任何宿主都不许声明；
 - 在 `core-py/tests/run_host_caps_tests.py` 的 `EXPECTED` 里加你的集合——不加，
   CI 会红；加了但不实现，是你在骗自己；
 - 文档矩阵 `AxonDocs/web/guide/hosts.md`（中英）同步；

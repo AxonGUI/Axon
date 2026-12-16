@@ -1,3 +1,19 @@
+## 6.0.14
+
+### 修正：宿主能力声明与 `window_state` 对齐（三宿主）
+
+- **删除 Tauri 的 `window.state` cap**：它与 `window.control` 重叠、无消费方、不在 caps 词表里；窗口控制与状态统一由 `window.control` 覆盖。Tauri 验证台的期望集同步（`need` 不再含它）。
+- **`window_state` 三宿主同形**：字段统一为 `visible` / `minimized` / `maximized` / `fullscreen` / `focused` / `alwaysOnTop` / `resizable` / `x` / `y` / `width` / `height`，观测不到的为 `None`；未知窗口抛 `AxonNotConnectedError`。
+  - pywebview：去掉非契约的 `exists`、`on_top` 改名 `alwaysOnTop`、补 `resizable`；未知窗口从返回 `{"exists": False}` 改为抛 `AxonNotConnectedError`。
+  - Tauri：`on_top` 改名 `alwaysOnTop`、补 `resizable`、去掉冗余的 `scale`（缩放倍数在 `screens()` 里给）。
+- **caps 词表**：`tray` 进固定词表（11 个）；Qt / pywebview 不声明它（caps 契约测试与 pywebview 宿主冒烟断言 `"tray" not in caps`）。Tauri 的条件声明 `tray` 不变。
+- 设计文档 `docs/design/host-protocol.md` §7 扩成三宿主（Qt / pywebview / Tauri 2）能力矩阵并写清 `window_state` / `screens()` 字段；`spec/adding-a-host.md` 词表同步；`ui-thread-and-shell.md` 的托盘 token 改为 `tray`。
+
+### 验证
+
+- 本机（Linux offscreen，真 WebEngine，`axon-gui` 6.0.14）：前端验证台 76/76、多窗口 37/37、崩溃断线 20/0、媒体 11/0、caps 契约 4/4、pywebview 宿主 15/15；`mypy --strict` 31 files 净。
+- Tauri 宿主验证台（Linux xvfb）：53/53、0 跳过（`window/state_geometry` 改断言 `alwaysOnTop` / `resizable`，`__axonExpectedCaps` 去掉 `window.state`、`forbid` 扩为 frameless/drag/menu/renderCrash）；`cargo build --release` 净。
+
 ## 6.0.13
 
 ### 新增：Tauri 宿主对齐 Python 宿主

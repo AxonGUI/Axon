@@ -33,6 +33,7 @@ VOCAB = frozenset(
         "scheme.range",
         "renderCrash",
         "asset",
+        "tray",
     }
 )
 

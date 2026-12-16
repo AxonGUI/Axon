@@ -407,12 +407,14 @@ fn axon_window_state(app: tauri::AppHandle, label: String) -> Result<serde_json:
         "maximized": window.is_maximized().map_err(err)?,
         "fullscreen": window.is_fullscreen().map_err(err)?,
         "focused": window.is_focused().map_err(err)?,
-        "on_top": window.is_always_on_top().map_err(err)?,
+        // 字段形状与 Python 宿主一致（docs/design/ui-thread-and-shell.md「window_state」）：
+        // alwaysOnTop / resizable，几何用逻辑坐标；缩放倍数在 screens() 里给。
+        "alwaysOnTop": window.is_always_on_top().map_err(err)?,
+        "resizable": window.is_resizable().map_err(err)?,
         "x": logical(outer.x as f64),
         "y": logical(outer.y as f64),
         "width": logical(inner.width as f64),
         "height": logical(inner.height as f64),
-        "scale": scale,
     }))
 }
 
@@ -618,7 +620,7 @@ pub fn builder(
                 ))
                 .build(app)
                 .is_ok();
-            let mut caps = vec!["window.control", "window.state", "asset", "scheme.range"];
+            let mut caps = vec!["window.control", "asset", "scheme.range"];
             if codec_on() {
                 caps.push("codec");
             }

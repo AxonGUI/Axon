@@ -20,7 +20,7 @@
       window.__axonRecorded = (name, ok) => {
         try { window.__TAURI__.core.invoke("axon_verify_progress", { name, ok }); } catch (_) {}
       };
-      window.__axonExpectedCaps = { need: ["codec", "window.control", "window.state", "window.screens", "asset", "scheme.range"], forbid: ["sync"] };
+      window.__axonExpectedCaps = { need: ["codec", "window.control", "window.screens", "asset", "scheme.range"], forbid: ["sync", "window.frameless", "window.drag", "window.menu", "renderCrash"] };
 
       // Tauri 宿主自己的能力：屏幕列表 / 窗口几何 / 最近一次加载结果。
       window.__axonHostChecks = async function () {
@@ -49,7 +49,10 @@
           const ok = !!st && typeof st.x === "number" && typeof st.y === "number" &&
             typeof st.width === "number" && st.width > 0 &&
             typeof st.height === "number" && st.height > 0 &&
-            typeof st.visible === "boolean";
+            typeof st.visible === "boolean" &&
+            typeof st.alwaysOnTop === "boolean" && typeof st.resizable === "boolean" &&
+            typeof st.on_top === "undefined" && typeof st.scale === "undefined" &&
+            ["visible", "minimized", "maximized", "fullscreen", "focused", "alwaysOnTop", "resizable", "x", "y", "width", "height"].every((k) => k in st);
           return { ok, detail: JSON.stringify(st) };
         });
         await guard("load/last_load", async () => {
