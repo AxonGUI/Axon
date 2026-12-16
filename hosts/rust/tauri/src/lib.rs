@@ -203,7 +203,67 @@ fn dispatch_store(host: &axon_controller::Host, raw: &str) -> String {
         }
         return serde_json::json!({"id": call_id, "ok": false, "error": {"type": "RuntimeError", "message": format!("store 不支持的操作: {func}")}}).to_string();
     }
-    host.dispatch_line(raw)
+    python_compat(&parsed, host.dispatch_line(raw))
+}
+
+/// 把内核风格的协议错误（`method_not_found: nope`）翻成与 Python 宿主同样的文案：
+/// `RuntimeError: Property nope of Controller X of Web Y not found`。
+/// 前端 `AxonRemoteError` 只把首行当 `message`、traceback 进 `detail`，两端一致
+/// 才是同一语义。SDK 的协议错误保持内核原文（conformance 依赖它），这一翻译只放在
+/// 宿主的分派出口。
+fn python_compat(parsed: &serde_json::Value, response: String) -> String {
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&response) else {
+        return response;
+    };
+    if value
+        .get("ok")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        return response;
+    }
+    let web = parsed
+        .get("web_name")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let controller = parsed
+        .get("controller_id")
+        .or_else(|| parsed.get("controller"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let Some(error) = value.get_mut("error") else {
+        return response;
+    };
+    let kind = error
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let message = error
+        .get("message")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let text = if let Some(prop) = message
+        .strip_prefix("method_not_found: ")
+        .or_else(|| message.strip_prefix("property_not_found: "))
+    {
+        format!("Property {prop} of Controller {controller} of Web {web} not found")
+    } else if let Some(rest) = message.strip_prefix("unknown_controller: ") {
+        if rest.is_empty() || rest.starts_with("未指定") {
+            return response;
+        }
+        format!("Controller {rest} of Web {web} not found")
+    } else {
+        return response;
+    };
+    let traceback = format!(
+        "Traceback (most recent call last):\n  File \"<rust host>\", line 0, in dispatch\nRuntimeError: {text}"
+    );
+    *error = serde_json::json!({
+        "type": "RuntimeError",
+        "message": text,
+        "traceback": traceback,
+    });
+    serde_json::to_string(&value).unwrap_or(response)
 }
 
 #[tauri::command]
