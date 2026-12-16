@@ -40,6 +40,7 @@ def caps_and_frameless() -> None:
     host = PyWebviewHost()
     assert "window.frameless" in host.caps(), host.caps()
     assert "window.tray" not in host.caps()
+    assert "tray" not in host.caps()
     assert "window.drag" not in host.caps()
 
     seen: dict[str, object] = {}
@@ -60,13 +61,34 @@ def caps_and_frameless() -> None:
         sys.modules.pop("webview", None)
     assert seen.get("frameless") is True, seen
     assert seen.get("easy_drag") is True, seen
-    assert state.get("exists") is True, state
-    for key in ("width", "height", "x", "y", "on_top"):
-        assert key in state, (key, state)
+    # window_state 字段名与 Qt / Tauri 宿主一致（docs/design/ui-thread-and-shell.md）
+    assert set(state) == {
+        "visible",
+        "minimized",
+        "maximized",
+        "fullscreen",
+        "focused",
+        "alwaysOnTop",
+        "resizable",
+        "x",
+        "y",
+        "width",
+        "height",
+    }, state
+    assert state["alwaysOnTop"] is False and state["resizable"] is True, state
     # 不可观测的状态字段必须是 None（不拿 False/True 冒充事实）
     for key in ("visible", "focused", "minimized", "maximized", "fullscreen"):
         assert state[key] is None, (key, state)
     assert screens and screens[0]["width"] == 1920, screens
+    # 未知窗口抛具名错误，与 Qt / Tauri 宿主一致（不是返回 {"exists": False}）
+    from axon.AxonError import AxonNotConnectedError
+
+    try:
+        host.window_state("nope")
+    except AxonNotConnectedError:
+        pass
+    else:
+        raise AssertionError("未知窗口的 window_state 应抛 AxonNotConnectedError")
 
 
 def probe_and_last_load(tmp: str = "") -> None:

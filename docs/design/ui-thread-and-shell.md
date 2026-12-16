@@ -82,7 +82,7 @@ future.result(timeout=5)
 | `screens()` | `[{x, y, width, height, scale, primary, workX?, workY?, workWidth?, workHeight?}]` | `window.screens` |
 | `set_drag_regions(name, regions)` | 页面上报可拖拽矩形（`{x, y, w, h}`），Qt 宿主用 `WM_NCHITTEST` 命中 | `window.drag` |
 | `popup_menu(name, spec, request_id)` / `close_menu(name)` | 原生右键/系统菜单，选中项以 `windowMenu` 事件回传 | `window.menu` |
-| `tray_set(icon, menu)` / `tray_remove()` | 托盘图标与菜单 | `window.tray`（暂不实现） |
+| `tray_set(icon, menu)` / `tray_remove()` | 托盘图标与菜单 | `tray`（Tauri 宿主已实现并条件声明；Qt/pywebview 暂不实现） |
 
 宿主事件（`host.on(event, cb)`）：`windowState`（状态变化，60ms 合并）、`windowCloseRequested`（关闭守卫拦截了这次关闭）、`windowMenu`（菜单项被选中）、`windowClosed`（窗口关闭）。
 
@@ -108,7 +108,7 @@ win = ShellWindow(host, "main", "http://127.0.0.1:5173", title="Demo",
 | --- | --- |
 | Windows 原生缩放边框（`WM_NCHITTEST`） | Qt/C++ 宿主实现为 `window.nativeResize`；pywebview/Tauri 用 JS 拖边或宿主 API，caps 声明 |
 | macOS 无边框与交通灯 | 宿主负责；壳不假设按钮位置 |
-| 托盘 | 暂不实现：所有宿主都不声明 `window.tray`；壳在 caps 缺失时抛 `AxonCapabilityError`，不静默降级 |
+| 托盘 | Qt/pywebview 不声明 `tray`；Tauri 在托盘真正创建成功时声明 `tray`；壳在 caps 缺失时抛 `AxonCapabilityError`，不静默降级 |
 | 系统菜单 | Windows/Linux 有，macOS 无原生系统菜单 → `window.menu` 按平台细分 |
 
 手感不承诺一致（拖动、缩放曲线、动画），**状态语义承诺一致**：`window_state` 的字段与事件时序在所有宿主相同。

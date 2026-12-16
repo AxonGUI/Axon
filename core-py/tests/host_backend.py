@@ -91,7 +91,7 @@ class QtBackend(HostBackend):
     def expected_caps(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return (
             ("window.control", "scheme.range", "window.frameless", "window.drag", "window.menu"),
-            ("sync", "window.tray", "devtools"),
+            ("sync", "window.tray", "devtools", "tray"),
         )
 
 
@@ -200,5 +200,5 @@ class PyWebviewBackend(HostBackend):
         # 无边框、屏幕信息；没有自定义协议（scheme.range）、没有托盘/同步。
         return (
             ("asset", "codec", "window.control", "window.frameless", "window.multi", "window.screens"),
-            ("scheme.range", "window.tray", "devtools", "sync"),
+            ("scheme.range", "window.tray", "tray", "devtools", "sync"),
         )

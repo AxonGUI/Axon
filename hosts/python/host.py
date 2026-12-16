@@ -97,7 +97,8 @@ class AxonHost(Protocol):
         alwaysOnTop / resizable / x / y / width / height。
 
         后端观测不到的状态字段返回 ``None``（不要用 False 冒充「没最小化」）。
-        Qt 全可读；pywebview 只有 x/y/width/height/on_top 可读，其余为 None。
+        Qt 全可读；pywebview 只有 x/y/width/height/resizable/alwaysOnTop 可读，其余为 None。
+        窗口不存在抛 ``AxonNotConnectedError``（与 ``eval`` 一致）。
         """
         ...
 

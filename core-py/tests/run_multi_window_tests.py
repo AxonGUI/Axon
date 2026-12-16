@@ -443,7 +443,7 @@ def main() -> int:
             "shell/caps",
             {"window.control", "window.screens", "window.frameless", "window.drag", "window.menu"}
             <= set(pyside6_host.caps())
-            and not {"window.tray", "devtools"} & set(pyside6_host.caps()),
+            and not {"window.tray", "tray", "devtools"} & set(pyside6_host.caps()),
             f"caps={sorted(pyside6_host.caps())}",
         )
         state = pyside6_host.window_state("A")

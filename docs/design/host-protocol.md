@@ -130,23 +130,27 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 ## 7. caps
 
-宿主在引导阶段声明能力集；前端据此决定「用同步返回值」还是「返回 Promise」、是否注册托盘/无边框、是否等待崩溃事件。
+宿主在引导阶段声明能力集；前端据此判断窗口与资源能力，不支持就降级。语义层（调用/属性/事件/编解码/多控制器/远程控制器/Store）在三套宿主上一致，**不进 caps**。
 
-| cap | 含义 | qt | pywebview |
-| --- | --- | --- | --- |
-| `window.multi` | 多窗口 | ✅ | ✅ |
-| `window.frameless` | 无边框（Qt 用 `AxonGUIOptions.frameless`；pywebview 用 `frameless + easy_drag`）| ✅ | ✅ |
-| `window.drag` | 自绘标题栏的拖动区（`set_drag_regions`）| ✅ | ❌ |
-| `window.menu` | 原生菜单（`popup_menu` / `close_menu` / `system_menu`）| ✅ | ❌ |
-| `window.tray` | 系统托盘 | ❌（未实现，不声明）| ❌ |
-| `window.control` | 窗口控制与状态 | ✅（27 种操作）| ✅（5 种操作）|
-| `window.screens` | 屏幕信息（含工作区）| ✅ | ✅ |
-| `scheme.range` | `axon://` 支持 Range | ✅ | ❌ |
-| `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ |
-| `asset` | 资产文件接口 | ✅ | ✅ |
-| `codec` | 编解码（gzip） | ✅ | ✅ |
+词表固定，单一真相源是 `core-py/tests/run_host_caps_tests.py` 的 `VOCAB`（11 个）；新增 cap 必须同时改词表、本表与文档矩阵 `AxonDocs/web/guide/hosts.md`（中英）。
 
-未实现的能力**不写进 caps**：`window.tray`、`devtools` 目前在所有宿主里都没有实现，因此不出现在任何 caps 中。`window.drag` 与 Qt 的 `window.frameless` 在 6.0.12 按 §10 的前提重新加回（消费方 AxonShell 0.5，断言语义见 §10）。
+| cap | 含义 | Qt（`Pyside6Host`）| pywebview（`PyWebviewHost`）| Tauri 2（`hosts/rust/tauri`）|
+| --- | --- | --- | --- | --- |
+| `window.multi` | 多窗口（JS 可自行开窗）| ✅ | ✅ | ❌（窗口只能由宿主创建）|
+| `window.frameless` | 无边框（Qt 用 `AxonGUIOptions.frameless`；pywebview 用 `frameless + easy_drag`）| ✅ | ✅ | ❌ |
+| `window.drag` | 自绘标题栏的拖动区（`set_drag_regions`）| ✅ | ❌ | ❌ |
+| `window.menu` | 原生菜单（`popup_menu` / `close_menu` / `system_menu`）| ✅ | ❌ | ❌ |
+| `tray` | 系统托盘（真实创建成功才声明）| ❌ | ❌ | ⚠ 条件声明 |
+| `window.control` | 窗口控制与状态（`window_control` / `window_state`；Qt 27 种操作、pywebview 5 种、Tauri 9 种）| ✅ | ✅ | ✅ |
+| `window.screens` | 屏幕信息（Qt 含工作区）| ✅ | ✅ | ✅（有显示器时）|
+| `scheme.range` | `axon://` 支持 Range | ✅ | ❌ | ✅ |
+| `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ | ❌ |
+| `asset` | 资产文件接口 | ✅ | ✅ | ✅ |
+| `codec` | 编解码（gzip，≥256KB）| ✅ | ✅ | ✅（压缩通道可用时）|
+
+未实现的能力**不写进 caps**：`devtools` 在所有宿主里都没有实现，不出现在任何 caps 中；托盘只有 Tauri 宿主实现，且只在 `TrayIconBuilder::build` 成功后才声明 `tray`（Qt/pywebview 不声明）。`window.drag` 与 Qt 的 `window.frameless` 在 6.0.12 按 §10 的前提重新加回（消费方 AxonShell 0.5，断言语义见 §10）。Tauri 早期多声明了一个 `window.state`（与 `window.control` 重叠、无消费方、不在词表），6.0.14 起删除——窗口控制与状态统一由 `window.control` 覆盖。
+
+`window_state(name)` 的字段三宿主一致（见 `ui-thread-and-shell.md`）：`visible` / `minimized` / `maximized` / `fullscreen` / `focused` / `alwaysOnTop` / `resizable` / `x` / `y` / `width` / `height`；后端观测不到的字段为 `None`（不拿 `False` 冒充「没有最小化」），未知窗口抛 `AxonNotConnectedError`（Tauri 侧是同样语义的错误串）。`screens()` 的字段：`x` / `y` / `width` / `height` / `scale` / `primary`，Qt 另给工作区四字段（`workX` / `workY` / `workWidth` / `workHeight`）。
 
 壳事件（宿主 `on(event, cb)`；前端对应的控制器事件见 `ui-thread-and-shell.md`）：
 
@@ -166,7 +170,7 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 ## 8. 验收
 
 1. 同一份前端代码在四个宿主上跑通同一个应用，**前端零改动**；
-2. 只有 caps 差异被观察（`sync` 的 Promise 降级、tray 的缺失），且每项都有显式断言或「不适用」记录；
+2. 只有 caps 差异被观察（如 `tray` 的缺失、`renderCrash` 记「不适用」），且每项都有显式断言或「不适用」记录；
 3. 崩溃、加载失败、关闭、重连四条路径在每个宿主上各有一条断言（pywebview 的 `renderCrash` 记「不适用」）；
 4. 稳定导航（`axon://` Range）在每个宿主上各有一组断言（含 206/416/HEAD/gzip）；
 5. bring-up 模式（宿主 + 临时 Python 内核）不得出现在发布物中，完成即删。
@@ -179,15 +183,14 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 ## 10. 扩展能力路线（已裁剪，等消费方）
 
-5.8.17 从 caps 里删掉了 `window.tray`、`devtools`、`window.drag`，宿主契约里的
+5.8.17 从 caps 里删掉了 `window.tray`（后由 Tauri 以 `tray` 名重新实现）、`devtools`、`window.drag`，宿主契约里的
 `set_drag_regions` 一并删除。它们不是「永远不做」，而是**没有真实实现、也没有消费方**；
 等有应用真的需要时，按下面的方式作为可选配套加回，而不是先声明一个空能力。
 
 **6.0.12 已按本规则加回 Qt 的 `window.frameless` / `window.drag` / `window.menu`**：
 消费方是 AxonShell 0.5（`ShellWindow` 的壳原语），断言是 `run_multi_window_tests.py`
 的 `host/frameless-window`、`shell/drag-regions`、`shell/menu-event`、`shell/close-guard`、
-`shell/close-confirm` 与宿主 caps 契约 `run_host_caps_tests.py`；`window.tray` 与
-`devtools` 仍保持未实现、不声明。
+`shell/close-confirm` 与宿主 caps 契约 `run_host_caps_tests.py`；托盘 token 是 `tray`（Tauri 宿主已实现并条件声明，Qt/pywebview 仍保持未实现、不声明），`devtools` 在所有宿主都未实现、不声明。
 
 加回的统一前提（三项缺一不可）：
 
@@ -197,7 +200,7 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 | 能力 | 目标语义 | Qt 侧做法 | pywebview 侧做法 | 进入条件 |
 | --- | --- | --- | --- | --- |
-| `window.tray` | 托盘图标 + 菜单 + 点击行为 | `QSystemTrayIcon` + `QMenu`；事件走现有宿主信号 | pywebview 无托盘 API；Windows 可用 `pystray` 旁路，Linux/macOS 记不适用 | 出现需要常驻托盘的应用；先定「托盘属于宿主还是窗口」 |
+| `tray` | 托盘图标 + 菜单 + 点击行为 | `QSystemTrayIcon` + `QMenu`；事件走现有宿主信号 | pywebview 无托盘 API；Windows 可用 `pystray` 旁路，Linux/macOS 记不适用 | 已由 Tauri 宿主实现（`TrayIconBuilder`，创建成功才声明）；Qt/pywebview 等常驻托盘消费方再按三前提加回 |
 | `devtools` | 打开/关闭开发者工具 | `QWebEnginePage` 的 inspector（需在创建页面前启用 DevTools 属性） | pywebview `debug=True` 启动时自带；运行期打开需按后端实现 | 出现调试/诊断类消费方；注意 devtools 与本机安全边界（默认仅开发模式） |
 | `window.drag` / `set_drag_regions` | 在指定矩形区域拖动窗口（自绘标题栏） | ✅ 6.0.12（`WM_NCHITTEST` → `HTCAPTION`） | ❌ | 已满足；pywebview/Tauri 待 S4/S5 |
 | Qt `window.frameless` | 创建无边框窗口 | ✅ 6.0.12（`AxonGUIOptions.frameless` → `Qt.FramelessWindowHint`）| 已有（`frameless + easy_drag`） | 已满足 |
@@ -207,4 +210,4 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 - 托盘与 devtools 是**宿主能力**，前端只读 caps 决定是否显示入口，不直接调后端 API；
 - 区域拖拽依赖「无边框窗口」这个前置；Qt 侧不先做 `frameless` 就没有 `window.drag` 的意义；
-- 这些能力都不进核心语义层——语义层（调用/属性/事件/编解码/多控制器）在两个宿主上必须完全一致。
+- 这些能力都不进核心语义层——语义层（调用/属性/事件/编解码/多控制器）在三套宿主上必须完全一致。

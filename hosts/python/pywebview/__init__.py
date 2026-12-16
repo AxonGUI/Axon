@@ -685,23 +685,27 @@ class PyWebviewHost:
     def window_state(self, name: str) -> dict[str, Any]:
         window = self._windows.get(name)
         if window is None:
-            return {"exists": False}
-        # pywebview 的 Window 只保证 x / y / width / height / on_top 可读
+            from ...AxonError import AxonNotConnectedError
+
+            raise AxonNotConnectedError(f"窗口不存在: {name}")
+        # pywebview 的 Window 只保证 x / y / width / height / resizable / on_top 可读
         # （window.py:91-138）。最小化/最大化/全屏只有构造参数与**事件**
         # （events.minimized 等），没有可读回的状态；visible/focused 连属性都没有。
         # 这些字段返回 None = 「该后端不报告」，不拿 False 冒充「没最小化」。
+        # 字段名与 Qt/Tauri 宿主一致（alwaysOnTop / resizable），见
+        # docs/design/ui-thread-and-shell.md 的 window_state 形状。
         return {
-            "exists": True,
             "visible": None,
             "focused": None,
             "minimized": None,
             "maximized": None,
             "fullscreen": None,
+            "alwaysOnTop": bool(getattr(window, "on_top", False)),
+            "resizable": bool(getattr(window, "resizable", True)),
             "x": int(getattr(window, "x", 0) or 0),
             "y": int(getattr(window, "y", 0) or 0),
             "width": int(getattr(window, "width", 0) or 0),
             "height": int(getattr(window, "height", 0) or 0),
-            "on_top": bool(getattr(window, "on_top", False)),
         }
 
     def screens(self) -> list[dict[str, Any]]:
