@@ -399,7 +399,7 @@ fn dispatch_parsed(parsed: Value, registry: &[Registry], codec: bool) -> Value {
     };
     match result {
         Ok(value) => ok_response(id, if codec { codec::encode(&value) } else { value }),
-        Err(error) => error_response(id, python_compat(error, &entry.name, web_name)),
+        Err(error) => error_response(id, python_compat(error, entry.name, web_name)),
     }
 }
 
