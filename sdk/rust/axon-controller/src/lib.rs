@@ -51,8 +51,39 @@ impl InvokeError {
         let mut error = Self::new("", "");
         error.type_name = kind.into();
         error.message = message.into();
-        error.traceback = std::backtrace::Backtrace::force_capture().to_string();
+        // 与 Python 宿主同一形状：`message` 是首行摘要，`traceback` 以
+        // `Traceback (most recent call last):` 开头（JS 侧 AxonRemoteError 靠它
+        // 把 message/detail 拆开）。
+        error.traceback = format!(
+            "Traceback (most recent call last):\n{}",
+            std::backtrace::Backtrace::force_capture()
+        );
         error
+    }
+}
+
+fn python_traceback(kind: &str, message: &str) -> String {
+    format!("Traceback (most recent call last):\n  File \"<rust host>\", line 0, in dispatch\n{kind}: {message}")
+}
+
+/// 与 Python 宿主 `AxonKernel.get_attr` 同文案：`Property {prop} of Controller
+/// {controller} of Web {web} not found`，类型是 RuntimeError。
+pub fn not_found(controller: &str, prop: &str, web: &str) -> InvokeError {
+    let message = format!("Property {prop} of Controller {controller} of Web {web} not found");
+    InvokeError {
+        type_name: "RuntimeError".into(),
+        message: message.clone(),
+        traceback: python_traceback("RuntimeError", &message),
+    }
+}
+
+/// 与 Python 宿主 `AxonKernel.get` 同文案：`Controller {controller} of Web {web} not found`。
+pub fn controller_not_found(controller: &str, web: &str) -> InvokeError {
+    let message = format!("Controller {controller} of Web {web} not found");
+    InvokeError {
+        type_name: "RuntimeError".into(),
+        message: message.clone(),
+        traceback: python_traceback("RuntimeError", &message),
     }
 }
 
@@ -296,6 +327,8 @@ fn dispatch_parsed(parsed: Value, registry: &[Registry], codec: bool) -> Value {
         .or_else(|| parsed.get("controller"))
         .and_then(Value::as_str)
         .unwrap_or("");
+    // 窗口名只用于错误文案（与 Python 宿主同文案）；stdio 控制器可以不带。
+    let web_name = parsed.get("web_name").and_then(Value::as_str).unwrap_or("");
     // 只有一个控制器且请求没带 `controller` 时，默认就是它（与 Node / Go / C# 一致）。
     let resolved = if controller_name.is_empty() && registry.len() == 1 {
         registry[0].name
@@ -303,12 +336,15 @@ fn dispatch_parsed(parsed: Value, registry: &[Registry], codec: bool) -> Value {
         controller_name
     };
     let Some(entry) = registry.iter().find(|entry| entry.name == resolved) else {
-        let detail = if resolved.is_empty() {
-            format!("未指定 controller（进程内 {} 个）", registry.len())
+        let error = if resolved.is_empty() {
+            protocol_error(
+                "unknown_controller",
+                &format!("未指定 controller（进程内 {} 个）", registry.len()),
+            )
         } else {
-            resolved.to_string()
+            controller_not_found(resolved, web_name)
         };
-        return error_response(id, protocol_error("unknown_controller", &detail));
+        return error_response(id, error);
     };
     let op = parsed
         .get("type")
@@ -363,8 +399,23 @@ fn dispatch_parsed(parsed: Value, registry: &[Registry], codec: bool) -> Value {
     };
     match result {
         Ok(value) => ok_response(id, if codec { codec::encode(&value) } else { value }),
-        Err(error) => error_response(id, error),
+        Err(error) => error_response(id, python_compat(error, &entry.name, web_name)),
     }
+}
+
+/// 把内核风格（`method_not_found: nope`）翻译成与 Python 宿主同样的文案：
+/// `RuntimeError: Property nope of Controller X of Web Y not found`。
+/// 前端 `AxonRemoteError` 的 `message` 只留首行，两端一致才谈得上同一语义。
+fn python_compat(error: InvokeError, controller: &str, web: &str) -> InvokeError {
+    if error.type_name != "AxonInvokeError" {
+        return error;
+    }
+    for prefix in ["method_not_found: ", "property_not_found: "] {
+        if let Some(prop) = error.message.strip_prefix(prefix) {
+            return not_found(controller, prop, web);
+        }
+    }
+    error
 }
 
 fn ok_response(id: Value, value: Value) -> Value {

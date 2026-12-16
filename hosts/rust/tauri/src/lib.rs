@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use axon_controller::Host;
 
+pub mod assets;
 mod cross;
 pub mod test_controller;
 use cross::{Cross, CrossServer};
@@ -152,6 +153,21 @@ fn dispatch_store(host: &axon_controller::Host, raw: &str) -> String {
     let resolve = |value: serde_json::Value| {
         serde_json::json!({"id": call_id, "ok": true, "value": value}).to_string()
     };
+    // 前端握手（与 Python 宿主 AxonEnv 同形）：codec(true/false) 记下「前端也会解压」，
+    // ready 表示前端通道就绪。两者都只需要回一条 resolve。
+    if controller == "AxonEnv" {
+        let prop = parsed.get("prop").and_then(|v| v.as_str()).unwrap_or("");
+        if prop == "codec" {
+            let enabled = parsed
+                .get("args")
+                .and_then(|a| a.as_array())
+                .and_then(|a| a.first())
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            test_controller::set_js_codec(enabled);
+        }
+        return resolve(serde_json::Value::Null);
+    }
     if controller == "PYAxonStoreSyncManager" {
         if let Some(id) = parsed
             .get("args")
@@ -357,6 +373,30 @@ pub fn builder(
             caps: std::sync::Mutex::new(Vec::new()),
         })
         .register_uri_scheme_protocol("axon", move |_app, request| {
+            // axon://asset/<token>/<name> → 资产（可带 Range）；其余是页面静态文件。
+            let uri = request.uri().clone();
+            let is_asset = uri.host() == Some("asset") || uri.path().starts_with("/asset/");
+            if is_asset {
+                let range = request
+                    .headers()
+                    .get("range")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                if let Some((status, headers, body)) =
+                    assets::serve(&uri.to_string(), range.as_deref())
+                {
+                    let mut builder = tauri::http::Response::builder().status(status);
+                    for (name, value) in headers {
+                        builder = builder.header(name, value);
+                    }
+                    return builder.body(body).unwrap();
+                }
+                return tauri::http::Response::builder()
+                    .status(404)
+                    .header("access-control-allow-origin", "*")
+                    .body(b"not found".to_vec())
+                    .unwrap();
+            }
             let path = request.uri().path().trim_start_matches('/');
             let path = if path.is_empty() { "index.html" } else { path };
             let Some(body) = serve_file(&web_root.join(path)) else {
@@ -429,19 +469,13 @@ pub fn builder(
                 ))
                 .build(app)
                 .is_ok();
-            let caps = if tray_ok {
-                if codec_on() {
-                    vec!["codec", "window.control", "window.state", "tray"]
-                } else {
-                    vec!["window.control", "window.state", "tray"]
-                }
-            } else {
-                if codec_on() {
-                    vec!["codec", "window.control", "window.state"]
-                } else {
-                    vec!["window.control", "window.state"]
-                }
-            };
+            let mut caps = vec!["window.control", "window.state", "asset", "scheme.range"];
+            if codec_on() {
+                caps.push("codec");
+            }
+            if tray_ok {
+                caps.push("tray");
+            }
             *app.state::<AppState>().caps.lock().unwrap() = caps.clone();
             if std::env::var("AXON_TAURI_SECOND").as_deref() == Ok("1") {
                 let url = page_url().parse().expect("合法 URL");

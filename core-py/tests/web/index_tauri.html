@@ -12,17 +12,15 @@
       // 与 run_web_tests.py 的 index_pywebview.html 同构：先换传输，再让 tests.js 跑。
       AxonLib.setTransport(new AxonLib.TauriTransport());
       window.__axonTransportPromise = Promise.resolve();
-      // Rust 内核还没有的语义（store/asset/call_js/事件总线/窗口表），按前缀记 skip。
+      // Rust 内核还没有的语义（asset/窗口表），按前缀记 skip。
+      // 调用/属性/错误/压缩/协议版本/事件/store/远程控制器/宿主调前端都已对齐。
       window.__axonSkipPrefixes = [
-        "asset/", "call_js/", "windows/", "multi/", "cross/",
-        // Rust 内核的协议错误文案还是内核风格（method_not_found），与 Python 的
-        // RuntimeError 文案不同；先门控，等内核对齐再放开。
-        "js2py/error", "js2py/unknown", "protocol/", "js2py/big_string", "py2js/big_string"
+        "windows/", "multi/", "cross/",
       ];
       window.__axonRecorded = (name, ok) => {
         try { window.__TAURI__.core.invoke("axon_verify_progress", { name, ok }); } catch (_) {}
       };
-      window.__axonExpectedCaps = { need: ["codec", "window.control", "window.state"], forbid: ["sync", "scheme.range"] };
+      window.__axonExpectedCaps = { need: ["codec", "window.control", "window.state", "asset", "scheme.range"], forbid: ["sync"] };
     </script>
     <script src="tests.js"></script>
     <script>
