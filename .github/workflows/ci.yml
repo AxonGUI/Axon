@@ -674,6 +674,7 @@ jobs:
             AXON_TEST_CONTROLLER=1 \
             AXON_WEB_ROOT="$PWD/core-py/tests/web" \
             AXON_PAGE=index_tauri.html \
+            AXON_TAURI_BAD=1 \
             AXON_REMOTE=/tmp/axon-echo \
             ./target/release/axon-tauri-demo
 

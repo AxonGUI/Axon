@@ -20,8 +20,7 @@ use tauri::{Manager, WebviewWindow};
 /// 自定义协议在 Windows 上映射成 `http://<scheme>.localhost`，macOS/Linux 用 `scheme://localhost`。
 ///
 /// 模板/应用只需要 `builder(controllers, web_root).run(generate_context!())`。
-fn page_url() -> String {
-    let page = std::env::var("AXON_PAGE").unwrap_or_else(|_| "index.html".into());
+fn platform_url(page: &str) -> String {
     #[cfg(windows)]
     {
         format!("http://axon.localhost/{page}")
@@ -30,6 +29,10 @@ fn page_url() -> String {
     {
         format!("axon://localhost/{page}")
     }
+}
+
+fn page_url() -> String {
+    platform_url(&std::env::var("AXON_PAGE").unwrap_or_else(|_| "index.html".into()))
 }
 
 fn codec_on() -> bool {
@@ -292,6 +295,8 @@ const VERIFY_SCRIPT: &str = r#"(() => {
 
 struct AppState {
     caps: std::sync::Mutex<Vec<&'static str>>,
+    /// 每个窗口最近一次页面加载：`{ok, url}`（与 Python 宿主的 `last_load` 同义）。
+    last_load: std::sync::Mutex<std::collections::HashMap<String, serde_json::Value>>,
 
     host: Arc<Host>,
     cross: Arc<Cross>,
@@ -329,12 +334,60 @@ fn axon_window_state(app: tauri::AppHandle, label: String) -> Result<serde_json:
         .get_webview_window(&label)
         .ok_or_else(|| format!("窗口 {label} 不存在"))?;
     let err = |e: tauri::Error| e.to_string();
+    let scale = window.scale_factor().map_err(err)?;
+    let outer = window.outer_position().map_err(err)?;
+    let inner = window.inner_size().map_err(err)?;
+    let logical = |v: f64| -> i64 { (v / scale).round() as i64 };
     Ok(serde_json::json!({
         "visible": window.is_visible().map_err(err)?,
+        "minimized": window.is_minimized().map_err(err)?,
         "maximized": window.is_maximized().map_err(err)?,
         "fullscreen": window.is_fullscreen().map_err(err)?,
         "focused": window.is_focused().map_err(err)?,
+        "on_top": window.is_always_on_top().map_err(err)?,
+        "x": logical(outer.x as f64),
+        "y": logical(outer.y as f64),
+        "width": logical(inner.width as f64),
+        "height": logical(inner.height as f64),
+        "scale": scale,
     }))
+}
+
+/// 屏幕列表（逻辑坐标与 DPI 缩放），与 Python 宿主的 `screens()` 同形。
+#[tauri::command]
+fn axon_screens(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let err = |e: tauri::Error| e.to_string();
+    let primary = app.primary_monitor().map_err(err)?;
+    let monitors = app.available_monitors().map_err(err)?;
+    let mut out = Vec::new();
+    for monitor in monitors {
+        let pos = monitor.position();
+        let size = monitor.size();
+        let is_primary = primary
+            .as_ref()
+            .map(|p| p.position() == pos && p.size() == size)
+            .unwrap_or(false);
+        out.push(serde_json::json!({
+            "x": pos.x,
+            "y": pos.y,
+            "width": size.width,
+            "height": size.height,
+            "scale": monitor.scale_factor(),
+            "primary": is_primary,
+        }));
+    }
+    Ok(serde_json::json!(out))
+}
+
+/// 最近一次页面加载结果；没记录过时 `ok` 为 null，与 Python 宿主一致。
+#[tauri::command]
+fn axon_last_load(state: tauri::State<'_, AppState>, label: String) -> serde_json::Value {
+    state
+        .last_load
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&label).cloned())
+        .unwrap_or_else(|| serde_json::json!({ "ok": null, "url": "" }))
 }
 
 pub fn builder(
@@ -371,6 +424,7 @@ pub fn builder(
             host,
             cross: Arc::clone(&cross),
             caps: std::sync::Mutex::new(Vec::new()),
+            last_load: std::sync::Mutex::new(std::collections::HashMap::new()),
         })
         .register_uri_scheme_protocol("axon", move |_app, request| {
             // axon://asset/<token>/<name> → 资产（可带 Range）；其余是页面静态文件。
@@ -419,7 +473,9 @@ pub fn builder(
             axon_verify_done,
             axon_verify_progress,
             axon_window_control,
-            axon_window_state
+            axon_window_state,
+            axon_screens,
+            axon_last_load
         ])
         .on_page_load(|webview, payload| {
             if payload.event() != tauri::webview::PageLoadEvent::Finished {
@@ -447,15 +503,45 @@ pub fn builder(
             if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
                 let _ = webview.eval(VERIFY_SCRIPT);
             }
-            // 与 Python 宿主同义：页面加载完成派发一次 loadFinished。
-            let finished = serde_json::json!({
-                "type": "call",
-                "controller_id": "AxonEvent",
-                "prop": "dispatchEvent",
-                "args": ["loadFinished"],
-            })
-            .to_string();
-            let quoted = serde_json::to_string(&finished).unwrap_or_else(|_| "\"{}\"".into());
+            // 记录这次加载是否真的拿到了页面：axon/axon.localhost 是磁盘 web_root，
+            // 不存在的路径就是 404（错误页照样触发 Finished，不能洗成 ok=true）。
+            let url = payload.url().clone();
+            let raw_path = url.path().trim_start_matches('/');
+            let file_path = if raw_path.is_empty() {
+                "index.html"
+            } else {
+                raw_path
+            };
+            let disk_scheme = url.scheme() == "axon" || url.host_str() == Some("axon.localhost");
+            let ok = if disk_scheme {
+                crate::web_root().join(file_path).exists()
+            } else {
+                true
+            };
+            let state = app.state::<AppState>();
+            if let Ok(mut map) = state.last_load.lock() {
+                map.insert(
+                    label.clone(),
+                    serde_json::json!({"ok": ok, "url": url.to_string()}),
+                );
+            }
+            let event = if ok {
+                serde_json::json!({
+                    "type": "call",
+                    "controller_id": "AxonEvent",
+                    "prop": "dispatchEvent",
+                    "args": ["loadFinished"],
+                })
+            } else {
+                serde_json::json!({
+                    "type": "call",
+                    "controller_id": "AxonEvent",
+                    "prop": "dispatchEvent",
+                    "args": ["loadFailed", {"webName": label, "url": url.to_string()}],
+                })
+            };
+            let quoted =
+                serde_json::to_string(&event.to_string()).unwrap_or_else(|_| "\"{}\"".into());
             let _ = webview.eval(&format!(
                 "window.__axonInbound && window.__axonInbound({quoted})"
             ));
@@ -473,6 +559,13 @@ pub fn builder(
             if codec_on() {
                 caps.push("codec");
             }
+            if app
+                .available_monitors()
+                .map(|m| !m.is_empty())
+                .unwrap_or(false)
+            {
+                caps.push("window.screens");
+            }
             if tray_ok {
                 caps.push("tray");
             }
@@ -487,6 +580,17 @@ pub fn builder(
                 .title("Axon · second")
                 .inner_size(420.0, 260.0)
                 .build();
+            }
+            if std::env::var("AXON_TAURI_BAD").as_deref() == Ok("1") {
+                // 加载一个不存在的页面：验证 last_load.ok=false 与 loadFailed。
+                let url = platform_url("__axon_missing__.html")
+                    .parse()
+                    .expect("合法 URL");
+                let _ =
+                    tauri::WebviewWindowBuilder::new(app, "bad", tauri::WebviewUrl::External(url))
+                        .title("Axon · bad")
+                        .inner_size(320.0, 200.0)
+                        .build();
             }
             let state = app.state::<AppState>();
             // Tauri 自带的 asset 协议（tauri://localhost）与 IPC 同源，ES module 能加载；
@@ -506,8 +610,11 @@ pub fn builder(
                 }
             };
             for (l, window) in app.webview_windows() {
+                // bad 窗必须留在自己的 404 URL 上，不能被统一导航成主页面。
+                if l == "bad" {
+                    continue;
+                }
                 let _ = window.navigate(url.parse().expect("合法 URL"));
-                let _ = l;
             }
             for (label, window) in app.webview_windows() {
                 state.cross.register_window(&label, window.clone());
