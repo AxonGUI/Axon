@@ -89,7 +89,10 @@ class QtBackend(HostBackend):
         self.app.quit()
 
     def expected_caps(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        return ("window.control", "scheme.range"), ("sync",)
+        return (
+            ("window.control", "scheme.range", "window.frameless", "window.drag", "window.menu"),
+            ("sync", "window.tray", "devtools"),
+        )
 
 
 class PyWebviewBackend(HostBackend):

@@ -380,6 +380,21 @@ def main() -> int:
             "HostProbe" not in pyside6_host.windows(),
             f"windows={pyside6_host.windows()}",
         )
+        probe_frameless = pyside6_host.open_window(
+            "FramelessProbe", f"{base}?web=FramelessProbe", {"frameless": True}
+        )
+        from PySide6.QtCore import Qt as _Qt
+
+        record(
+            "host/frameless-window",
+            bool(probe_frameless.windowFlags() & _Qt.WindowType.FramelessWindowHint),
+            f"flags={int(probe_frameless.windowFlags().value)}",
+        )
+        pyside6_host.close_window("FramelessProbe")
+        deadline = time.time() + 5
+        while time.time() < deadline and "FramelessProbe" in AxonGUI.windows():
+            app.processEvents()
+            time.sleep(0.05)
 
         # UI 线程投递（Step S1）：工作线程调用，函数必须在 UI 线程执行
         import queue as _queue
@@ -426,8 +441,9 @@ def main() -> int:
         # 壳原语（Step S2）：窗口控制/状态/屏幕/拖动区
         record(
             "shell/caps",
-            {"window.control", "window.screens"} <= set(pyside6_host.caps())
-            and not {"window.drag", "window.tray", "devtools"} & set(pyside6_host.caps()),
+            {"window.control", "window.screens", "window.frameless", "window.drag", "window.menu"}
+            <= set(pyside6_host.caps())
+            and not {"window.tray", "devtools"} & set(pyside6_host.caps()),
             f"caps={sorted(pyside6_host.caps())}",
         )
         state = pyside6_host.window_state("A")
@@ -461,6 +477,47 @@ def main() -> int:
             "shell/screens",
             bool(screens) and screens[0]["width"] > 0 and isinstance(screens[0]["primary"], bool),
             f"screens={screens!r}",
+        )
+        # Step S3：壳原语补全（window.frameless / window.drag / window.menu / 关闭守卫）
+        pyside6_host.set_drag_regions("A", [{"x": 0, "y": 0, "w": 200, "h": 30}])
+        record(
+            "shell/drag-regions",
+            win_a._drag_regions == [{"x": 0.0, "y": 0.0, "w": 200.0, "h": 30.0}],
+            f"{win_a._drag_regions!r}",
+        )
+        menu_events: list = []
+        AxonEvent.add_listener("windowMenu", menu_events.append)
+        win_a._emit_menu_selected("req-1", "na")
+        record(
+            "shell/menu-event",
+            bool(menu_events)
+            and menu_events[-1] == {"webName": "A", "requestId": "req-1", "id": "na"},
+            f"events={menu_events!r}",
+        )
+        probe_window = pyside6_host.open_window("ShellProbe", f"{base}?web=ShellProbe")
+        probe_window.resize(400, 300)
+        probe_window.show()
+        driver.wait(probe_window, "!!window.__ready")
+        close_events: list = []
+        AxonEvent.add_listener("windowCloseRequested", close_events.append)
+        pyside6_host.window_control("ShellProbe", "close_guard", on=True)
+        probe_window.close()
+        app.processEvents()
+        record(
+            "shell/close-guard",
+            "ShellProbe" in AxonGUI.windows()
+            and any(e.get("webName") == "ShellProbe" for e in close_events),
+            f"windows={AxonGUI.windows()} events={close_events!r}",
+        )
+        pyside6_host.window_control("ShellProbe", "confirm_close")
+        deadline = time.time() + 5
+        while time.time() < deadline and "ShellProbe" in AxonGUI.windows():
+            app.processEvents()
+            time.sleep(0.05)
+        record(
+            "shell/close-confirm",
+            "ShellProbe" not in AxonGUI.windows(),
+            f"windows={AxonGUI.windows()}",
         )
 
     except Exception:  # noqa: BLE001

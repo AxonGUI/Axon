@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from typing import Optional, TypedDict
+import ctypes
+import sys
+from typing import Any, Optional, Sequence, TypedDict
 
 from PySide6 import QtGui
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
 from PySide6.QtWebEngineCore import QWebEnginePage
 
 from .AxonError import AxonNotConnectedError
@@ -27,8 +29,29 @@ class AxonGUIOptions(TypedDict, total=False):
     crash_recovery: str
     # 连续崩溃超过这么多次就不再重载（避免崩溃-重载死循环）
     crash_reload_limit: int
-    # 无边框窗口（当前只有 pywebview 宿主实现；Qt 宿主忽略此键）
+    # 无边框窗口：Qt 设 FramelessWindowHint，pywebview 走 frameless+easy_drag
     frameless: bool
+    # 无边框窗口的「可缩放边框」像素宽度（Windows 原生命中测试用，默认 6）
+    resize_border: int
+
+
+# Win32 WM_NCHITTEST 的返回值（原生拖拽区/缩放边框）
+HTTRANSPARENT = -1
+HTCLIENT = 1
+HTCAPTION = 2
+HTLEFT = 10
+HTRIGHT = 11
+HTTOP = 12
+HTTOPLEFT = 13
+HTTOPRIGHT = 14
+HTBOTTOM = 15
+HTBOTTOMLEFT = 16
+HTBOTTOMRIGHT = 17
+WM_NCHITTEST = 0x0084
+
+HOST_PLATFORM = (
+    "win32" if sys.platform == "win32" else "darwin" if sys.platform == "darwin" else "linux"
+)
 
 
 # 已经关掉、等 Qt 在主线程销毁的窗口。
@@ -73,6 +96,20 @@ class AxonGUI(AxonWebEngineView):
             open_links_externally=self.options.get("open_links_externally", True),
             external_allow_hosts=self.options.get("external_allow_hosts", ()),
         )
+        # 窗口壳（axon-shell）原语的状态：由宿主窗口自己记，壳不碰 Qt 对象
+        self._resize_border = int(self.options.get("resize_border", 6))
+        self._drag_regions: list[dict[str, float]] = []
+        self._close_guard = False
+        self._close_allowed = False
+        self._resizable = True
+        self._skip_taskbar = False
+        self._min_size: tuple[int, int] = (0, 0)
+        self._state_dirty = False
+        self._menu_seq = 0
+        self._active_menu: Any = None
+        self._last_menu: Any = None  # 测试钩子（菜单对象）
+        if self.options.get("frameless", False):
+            self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         # UI 线程投递器：主线程创建，ui_call / AxonMagicGUI.run 共用
         from .AxonMagicGUI import AxonMagicGUI  # pyright: ignore
 
@@ -121,6 +158,10 @@ class AxonGUI(AxonWebEngineView):
         """
         if self.instance_dict.get(self.web_name) is self:
             self.instance_dict.pop(self.web_name, None)
+            try:
+                AxonEvent.dispatch_event("windowClosed", {"webName": self.web_name})
+            except Exception:  # noqa: BLE001 - 监听器异常不影响关闭流程
+                pass
         from .AxonPYCall import fail_pending_for
 
         fail_pending_for(
@@ -130,6 +171,15 @@ class AxonGUI(AxonWebEngineView):
         )
 
     def closeEvent(self, event: QtGui.QCloseEvent, /) -> None:  # noqa: N802 - Qt 命名
+        if self._close_guard and not self._close_allowed:
+            # 页面注册了关闭守卫（axon-shell 的 setCloseGuard）：先问一句再关，
+            # 页面调 confirmClose()（confirm_close）才会真的关
+            try:
+                AxonEvent.dispatch_event("windowCloseRequested", {"webName": self.web_name})
+            except Exception:  # noqa: BLE001 - 监听器异常不拦关闭流程
+                pass
+            event.ignore()
+            return
         super().closeEvent(event)
         if event.isAccepted():
             self._forget_window()
@@ -170,6 +220,340 @@ class AxonGUI(AxonWebEngineView):
         self.instance_dict[self.web_name] = self
         AxonEvent.dispatch_js_event(self.web_name, "show")
         super().showEvent(event)
+        self._schedule_state()
+
+    def hideEvent(self, arg__1: QtGui.QHideEvent, /) -> None:
+        self._schedule_state()
+        AxonEvent.dispatch_js_event(self.web_name, "hide")
+        super().hideEvent(arg__1)
+
+    # ------------------------------------------------------------------ 窗口壳原语
+    # axon-shell 的 Qt 宿主侧实现（无边框 / 拖拽区 / 关闭守卫 / 状态事件 / 原生菜单）。
+    # 壳包本身不 import PySide6（见 docs/design/ui-thread-and-shell.md）。
+
+    def set_drag_regions(self, regions: Sequence[dict[str, float]]) -> None:
+        """网页上报的拖拽区（CSS 像素，窗口坐标系）。Windows 上供 WM_NCHITTEST 用。"""
+        self._drag_regions = [
+            {
+                "x": float(r.get("x", 0)),
+                "y": float(r.get("y", 0)),
+                "w": float(r.get("w", 0)),
+                "h": float(r.get("h", 0)),
+            }
+            for r in regions or ()
+        ]
+
+    def _hit_test(self, pos: QPoint) -> Optional[int]:
+        """返回 WM_NCHITTEST 结果；None 表示交回 Qt 默认处理。"""
+        if not self.rect().contains(pos):
+            return None
+        border = self._resize_border
+        w, h = self.width(), self.height()
+        x, y = pos.x(), pos.y()
+        if border and not self.isMaximized() and not self.isFullScreen():
+            on_left, on_right = x < border, x >= w - border
+            on_top, on_bottom = y < border, y >= h - border
+            if on_top and on_left:
+                return HTTOPLEFT
+            if on_top and on_right:
+                return HTTOPRIGHT
+            if on_bottom and on_left:
+                return HTBOTTOMLEFT
+            if on_bottom and on_right:
+                return HTBOTTOMRIGHT
+            if on_left:
+                return HTLEFT
+            if on_right:
+                return HTRIGHT
+            if on_top:
+                return HTTOP
+            if on_bottom:
+                return HTBOTTOM
+        for region in self._drag_regions:
+            if (
+                region["x"] <= x <= region["x"] + region["w"]
+                and region["y"] <= y <= region["y"] + region["h"]
+            ):
+                return HTCAPTION
+        return None
+
+    def nativeEvent(self, eventType: Any, message: Any) -> Any:  # noqa: N802 (Qt 命名)
+        if HOST_PLATFORM == "win32":
+            try:
+                if bytes(eventType) in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+                    from ctypes import wintypes
+
+                    msg = wintypes.MSG.from_address(int(message))
+                    if msg.message == WM_NCHITTEST:
+                        x = ctypes.c_short(msg.lParam & 0xFFFF).value
+                        y = ctypes.c_short((msg.lParam >> 16) & 0xFFFF).value
+                        # WM_NCHITTEST 的坐标是物理像素；Qt 的 mapFromGlobal 要逻辑像素
+                        dpr = self.devicePixelRatioF() or 1.0
+                        logical = QPoint(int(x / dpr), int(y / dpr))
+                        hit = self._hit_test(self.mapFromGlobal(logical))
+                        if hit is not None:
+                            return True, hit
+            except Exception:  # noqa: BLE001 - 任何异常都不能影响窗口正常事件分发
+                pass
+        return super().nativeEvent(eventType, message)
+
+    def set_close_guard(self, on: bool) -> None:
+        """打开/关掉关闭守卫：打开后点关闭先发 windowCloseRequested 宿主事件。"""
+        self._close_guard = bool(on)
+        if not self._close_guard:
+            self._close_allowed = False
+
+    def confirm_close(self) -> None:
+        """守卫放行后真的关闭窗口。"""
+        self._close_allowed = True
+        self.close()
+
+    def host_window_state(self) -> dict[str, object]:
+        """宿主视角的窗口状态（Pyside6Host.window_state 的读数）。"""
+        geometry = self.geometry()
+        return {
+            "visible": self.isVisible(),
+            "minimized": self.isMinimized(),
+            "maximized": self.isMaximized(),
+            "fullscreen": self.isFullScreen(),
+            "focused": self.isActiveWindow(),
+            "alwaysOnTop": bool(self.windowFlags() & Qt.WindowType.WindowStaysOnTopHint),
+            "resizable": self._resizable,
+            "x": geometry.x(),
+            "y": geometry.y(),
+            "width": geometry.width(),
+            "height": geometry.height(),
+        }
+
+    # ------------------------------------------------------------------ 尺寸 / 外观 / 位置
+    # 这些原来是 AxonShellWindow 自己管的 Qt 代码；壳改成宿主无关之后，它们归窗口层。
+
+    def set_min_size(self, width: int, height: int) -> None:
+        self._min_size = (max(0, int(width)), max(0, int(height)))
+        self.setMinimumSize(*self._min_size)
+        self._schedule_state()
+
+    def set_max_size(self, width: int, height: int) -> None:
+        """0 / 0 表示不限制。"""
+        self.setMaximumSize(int(width) or 16777215, int(height) or 16777215)
+        self._schedule_state()
+
+    def set_resizable(self, on: bool) -> None:
+        self._resizable = bool(on)
+        if self._resizable:
+            self.setMinimumSize(*self._min_size)
+            self.setMaximumSize(16777215, 16777215)
+        else:
+            self.setFixedSize(self.size())
+        self._schedule_state()
+
+    def set_always_on_top(self, on: bool) -> None:
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, bool(on))
+        if self.isVisible():
+            self.show()
+        self._schedule_state()
+
+    def apply_skip_taskbar(self, skip: bool) -> None:
+        """不占任务栏 / Alt-Tab（`Tool` 窗口）。"""
+        self._skip_taskbar = bool(skip)
+        flags = self.windowFlags()
+        if self._skip_taskbar:
+            flags |= Qt.WindowType.Tool
+        else:
+            flags &= ~Qt.WindowType.Tool
+        visible = self.isVisible()
+        self.setWindowFlags(flags)
+        if visible:
+            self.show()
+
+    def flash(self, msec: int = 0) -> bool:
+        """请求注意力（Windows 任务栏闪烁 / macOS 跳 Dock）。"""
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.alert(self, max(0, int(msec)))
+        return True
+
+    def set_opacity_value(self, value: float) -> None:
+        self.setWindowOpacity(min(1.0, max(0.1, float(value))))
+
+    def set_bounds(self, x: int, y: int, width: int, height: int) -> None:
+        self.setGeometry(int(x), int(y), max(1, int(width)), max(1, int(height)))
+
+    def center_on_current_screen(self) -> None:
+        screen = self.screen() or QtGui.QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        area = screen.availableGeometry()
+        geo = self.frameGeometry()
+        self.move(
+            area.x() + (area.width() - geo.width()) // 2,
+            area.y() + (area.height() - geo.height()) // 2,
+        )
+
+    @staticmethod
+    def screens_info() -> list[dict[str, Any]]:
+        """屏幕列表：几何、工作区（扣掉任务栏）、缩放、是否主屏。"""
+        primary = QtGui.QGuiApplication.primaryScreen()
+        result: list[dict[str, Any]] = []
+        for screen in QtGui.QGuiApplication.screens():
+            geometry, area = screen.geometry(), screen.availableGeometry()
+            result.append(
+                {
+                    "name": screen.name(),
+                    "x": geometry.x(),
+                    "y": geometry.y(),
+                    "width": geometry.width(),
+                    "height": geometry.height(),
+                    "workX": area.x(),
+                    "workY": area.y(),
+                    "workWidth": area.width(),
+                    "workHeight": area.height(),
+                    "scale": float(screen.devicePixelRatio()),
+                    "primary": screen is primary,
+                }
+            )
+        return result
+
+    def current_screen_info(self) -> dict[str, Any]:
+        screen = self.screen() or QtGui.QGuiApplication.primaryScreen()
+        if screen is None:
+            return {}
+        geometry = screen.geometry()
+        for info in self.screens_info():
+            if info["name"] == screen.name() and info["width"] == geometry.width():
+                return info
+        return {
+            "name": screen.name(),
+            "x": geometry.x(),
+            "y": geometry.y(),
+            "width": geometry.width(),
+            "height": geometry.height(),
+        }
+
+    def begin_system_move(self) -> bool:
+        """交给系统拖窗（X11 / macOS 可用）；Windows 走原生 WM_NCHITTEST 命中。"""
+        handle = self.windowHandle()
+        if handle is None:
+            return False
+        return bool(handle.startSystemMove())
+
+    def move_to(self, x: int, y: int) -> None:
+        self.move(int(x), int(y))
+
+    def resize_to(self, width: int, height: int) -> None:
+        w = max(int(width), self.minimumWidth())
+        h = max(int(height), self.minimumHeight())
+        self.resize(w, h)
+
+    def move_by(self, dx: int, dy: int) -> None:
+        self.move(self.x() + int(dx), self.y() + int(dy))
+
+    def _schedule_state(self) -> None:
+        """状态变化合并 60ms 后派发宿主事件 ``windowState``（壳据此发 window:state）。"""
+        if self._state_dirty:
+            return
+        self._state_dirty = True
+
+        def flush() -> None:
+            self._state_dirty = False
+            try:
+                AxonEvent.dispatch_event(
+                    "windowState",
+                    {"webName": self.web_name, "state": self.host_window_state()},
+                )
+            except Exception:  # noqa: BLE001 - 监听器异常不影响窗口
+                pass
+
+        QTimer.singleShot(60, flush)
+
+    def moveEvent(self, event: QtGui.QMoveEvent) -> None:  # noqa: N802 - Qt 命名
+        super().moveEvent(event)
+        self._schedule_state()
+
+    def resizeEvent(self, event: QtGui.QResizeEvent) -> None:  # noqa: N802 - Qt 命名
+        super().resizeEvent(event)
+        self._schedule_state()
+
+    def changeEvent(self, event: QEvent, /) -> None:  # noqa: N802 - Qt 命名
+        if event.type() == QEvent.Type.WindowStateChange:
+            self._schedule_state()
+        super().changeEvent(event)
+
+    def focusInEvent(self, event: QtGui.QFocusEvent) -> None:  # noqa: N802 - Qt 命名
+        super().focusInEvent(event)
+        self._schedule_state()
+
+    def focusOutEvent(self, event: QtGui.QFocusEvent) -> None:  # noqa: N802 - Qt 命名
+        super().focusOutEvent(event)
+        self._schedule_state()
+
+    def popup_menu(self, spec: dict[str, Any], request_id: str) -> None:
+        """弹原生菜单（不阻塞）；选中项以宿主事件 ``windowMenu`` 回传。"""
+        from PySide6.QtGui import QCursor
+
+        payload: dict[str, Any] = dict(spec or {})
+        builder = _ShellMenuBuilder(self, request_id)
+        menu = builder.build(payload)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
+        if self._active_menu is not None:
+            self._active_menu.close()
+        self._active_menu = menu
+        self._last_menu = menu
+        x, y = payload.get("x"), payload.get("y")
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+            anchor = self.mapToGlobal(QPoint(int(x), int(y)))
+        else:
+            anchor = QCursor.pos()
+        menu.popup(anchor)
+
+    def close_menu(self) -> None:
+        if self._active_menu is not None:
+            self._active_menu.close()
+            self._active_menu = None
+
+    def system_menu(self, x: Optional[int] = None, y: Optional[int] = None) -> bool:
+        """在指定位置弹原生窗口菜单（Windows 才有；其它平台返回 False）。"""
+        if HOST_PLATFORM != "win32":
+            return False
+        try:
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+            user32.GetSystemMenu.restype = wintypes.HMENU
+            user32.GetSystemMenu.argtypes = [wintypes.HWND, wintypes.BOOL]
+            user32.TrackPopupMenu.restype = ctypes.c_int
+            user32.TrackPopupMenu.argtypes = [
+                wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+                ctypes.c_int, wintypes.HWND, ctypes.c_void_p,
+            ]
+            user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+
+            hwnd = wintypes.HWND(int(self.winId()))
+            menu = user32.GetSystemMenu(hwnd, False)
+            if not menu:
+                return False
+            maximized = self.isMaximized()
+            user32.EnableMenuItem(menu, 0xF120, 0 if maximized else 0x1)   # SC_RESTORE
+            user32.EnableMenuItem(menu, 0xF030, 0x1 if maximized else 0)   # SC_MAXIMIZE
+            origin = self.mapToGlobal(QPoint(0, 0))
+            px = origin.x() + (int(x) if isinstance(x, (int, float)) else 40)
+            py = origin.y() + (int(y) if isinstance(y, (int, float)) else 40)
+            cmd = user32.TrackPopupMenu(menu, 0x0100 | 0x0002 | 0x0004 | 0x0008, px, py, 0, hwnd, None)
+            if cmd:
+                user32.PostMessageW(hwnd, 0x0112, cmd, 0)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _emit_menu_selected(self, request_id: str, item_id: Optional[str]) -> None:
+        """菜单选中项通过宿主事件 ``windowMenu`` 出去（壳负责转成 JS 的 window:menu）。"""
+        try:
+            AxonEvent.dispatch_event(
+                "windowMenu",
+                {"webName": self.web_name, "requestId": request_id, "id": item_id},
+            )
+        except Exception:  # noqa: BLE001 - 监听器异常不影响窗口
+            pass
 
     def _loadStarted(self) -> None:
         # 重新加载/跳转: 前端通道需要重新握手, 事件重新攒
@@ -315,9 +699,77 @@ class AxonGUI(AxonWebEngineView):
         AxonEvent.dispatch_js_event(self.web_name, "dragLeave")
         super().dragLeaveEvent(e)
 
-    def hideEvent(self, arg__1: QtGui.QHideEvent, /) -> None:
-        AxonEvent.dispatch_js_event(self.web_name, "hide")
-        super().hideEvent(arg__1)
+
+class _ShellMenuBuilder:
+    """把前端传来的菜单描述翻译成 QMenu，并把选中项回传给前端。"""
+
+    def __init__(self, window: AxonGUI, request_id: str) -> None:
+        self.window = window
+        self.request_id = request_id
+
+    def build(self, spec: dict[str, Any]) -> Any:
+        from PySide6.QtWidgets import QMenu
+
+        menu = QMenu(self.window)
+        title = spec.get("title")
+        if title:
+            menu.setTitle(str(title))
+        self._fill(menu, spec.get("items") or [])
+        return menu
+
+    def _fill(self, menu: Any, items: Sequence[dict[str, Any]]) -> None:
+        from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+
+        group: Optional[Any] = None
+        for item in items:
+            kind = str(item.get("kind") or "normal")
+            if kind == "separator":
+                menu.addSeparator()
+                continue
+            action = QAction(str(item.get("label") or ""), menu)
+            action.setData(item.get("id"))
+            if item.get("shortcut"):
+                action.setShortcut(QKeySequence(str(item["shortcut"])))
+            if item.get("disabled"):
+                action.setEnabled(False)
+            if kind == "check":
+                action.setCheckable(True)
+                action.setChecked(_as_bool(item.get("checked")))
+            elif kind == "radio":
+                if group is None:
+                    group = QActionGroup(menu)
+                    group.setExclusive(True)
+                action.setCheckable(True)
+                action.setActionGroup(group)
+                action.setChecked(_as_bool(item.get("checked")))
+            if item.get("submenu"):
+                action.setMenu(self.build({"items": item["submenu"] or []}))
+            # 每个 action 自己上报：不依赖 QMenu.triggered（离屏/提前关闭时菜单可能已失效）
+            action.triggered.connect(
+                lambda _checked=False, act=action: self._on_triggered(act)
+            )
+            menu.addAction(action)
+
+
+    def _on_triggered(self, action: Any) -> None:
+        from PySide6.QtWidgets import QMenu
+
+        item_id = action.data()
+        menu = action.parent()
+        while isinstance(menu, QMenu):
+            menu.close()
+            menu = menu.parent()
+        self.window._active_menu = None
+        self.window._emit_menu_selected(
+            self.request_id, None if item_id is None else str(item_id)
+        )
+
+
+def _as_bool(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
 
 def QDropEventToDict(e: QtGui.QDropEvent) -> dict[str, object]:
     return {
