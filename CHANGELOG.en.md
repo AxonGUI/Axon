@@ -1,3 +1,21 @@
+## 6.0.13
+
+### New: Tauri host aligned with the Python host
+
+- **`axon://` assets**: the Tauri host now supports `AxonAsset` (in-memory / on-disk) and `axon://asset/<token>/<name>`, including Range requests (206 partial content, 416 out of range); adds the `asset` and `scheme.range` caps.
+- **Window info**: `window.screens` (with work areas), geometry fields in `window_state`, the `loadFailed` event and the `last_load` record (a failed load is no longer treated as loaded).
+- **Error wording**: matches the Python host (`RuntimeError: Property … of Controller … of Web … not found` / `Controller … of Web … not found`, with a `Traceback` first line in `detail`). The translation lives at the host dispatch boundary; the Rust SDK keeps kernel protocol errors verbatim (conformance unchanged).
+- **Verifier bed**: the Tauri host runs the same front-end verifier bed: 53/53, zero skipped (new `window/screens`, `window/state_geometry`, `load/last_load`, `load/last_load_failed`).
+
+### Dependencies
+
+- core-js dev dependencies: `@types/node` 26.6.12, `vite` 8.4.2.
+
+### Verification
+
+- Local (Linux offscreen, real WebEngine): front-end verifier 76/76, multi-window 37/37, resilience 20/0, media 11/0.
+- Tauri host verifier (Linux xvfb): 53/53, 0 skipped; Rust SDK conformance 22/0 single controller, 27/0 multi controller; `cargo clippy -D warnings` clean; `mypy --strict` 31 files clean, `tsc --noEmit` clean.
+
 ## 6.0.12
 
 ### New: window shell primitives (Qt host)

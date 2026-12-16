@@ -1,3 +1,21 @@
+## 6.0.13
+
+### 新增：Tauri 宿主对齐 Python 宿主
+
+- **`axon://` 资产**：Tauri 宿主支持 `AxonAsset`（内存/磁盘文件）与 `axon://asset/<token>/<name>`，含 Range（206 部分内容、416 越界）；新增 `asset`、`scheme.range` caps。
+- **窗口信息**：`window.screens`（含工作区）、`window_state` 补几何字段、`loadFailed` 事件与 `last_load` 记录（加载失败不再被当成已就绪）。
+- **错误文案**：与 Python 宿主一致（`RuntimeError: Property … of Controller … of Web … not found` / `Controller … of Web … not found`，`detail` 带 `Traceback` 首行）；翻译放在宿主分派出口，Rust SDK 的协议错误保持内核原文（conformance 不变）。
+- **验证台**：Tauri 宿主跑同一份前端验证台，53/53 零跳过（新增 `window/screens`、`window/state_geometry`、`load/last_load`、`load/last_load_failed`）。
+
+### 依赖
+
+- core-js 开发依赖：`@types/node` 26.6.12、`vite` 8.4.2。
+
+### 验证
+
+- 本机（Linux offscreen，真 WebEngine）：前端验证台 76/76、多窗口 37/37、崩溃断线 20/0、媒体 11/0。
+- Tauri 宿主验证台（Linux xvfb）：53/53、0 跳过；Rust SDK conformance 单控制器 22/0、多控制器 27/0；`cargo clippy -D warnings` 净；`mypy --strict` 31 files 净、`tsc --noEmit` 净。
+
 ## 6.0.12
 
 ### 新增：窗口壳原语（Qt 宿主）
