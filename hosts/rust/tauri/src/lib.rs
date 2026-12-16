@@ -238,6 +238,9 @@ fn python_compat(parsed: &serde_json::Value, response: String) -> String {
         .get("type")
         .and_then(serde_json::Value::as_str)
         .unwrap_or("");
+    if kind != "AxonInvokeError" {
+        return response;
+    }
     let message = error
         .get("message")
         .and_then(serde_json::Value::as_str)
