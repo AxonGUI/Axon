@@ -126,9 +126,11 @@ name = "axon-tauri-host"
 version = "0.1.0"
 dependencies = [
  "axon-controller",
+ "base64 0.22.1",
  "serde_json",
  "tauri",
  "tauri-build",
+ "uuid",
 ]
 
 [[package]]

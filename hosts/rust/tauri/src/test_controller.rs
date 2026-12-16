@@ -26,14 +26,9 @@ impl PYAxonStoreSyncManager {
     fn delete_store(&self, _id: String, _web: String) {}
 }
 
+#[derive(Default)]
 pub struct TestController {
     counter: i64,
-}
-
-impl Default for TestController {
-    fn default() -> Self {
-        Self { counter: 0 }
-    }
 }
 
 static STORES: OnceLock<
@@ -43,6 +38,14 @@ static STORES: OnceLock<
 > = OnceLock::new();
 static STORE_PENDING: OnceLock<std::sync::Mutex<Vec<serde_json::Value>>> = OnceLock::new();
 static PONG_LOG: OnceLock<std::sync::Mutex<Vec<serde_json::Value>>> = OnceLock::new();
+
+/// 前端握手时声明的「我也会解压」（对应 Python 宿主的 `_js_codec`）。
+/// 由宿主处理 `AxonEnv.codec` 请求时设置；测试控制器读它。
+static JS_CODEC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_js_codec(enabled: bool) {
+    JS_CODEC.store(enabled, std::sync::atomic::Ordering::SeqCst);
+}
 
 /// 宿主侧事件总线：JS 的 `AxonEvent.dispatchPYEvent` 与 `TestController.get_pong_log`
 /// 必须看到同一份记录（验证台只断言 `pong`）。
@@ -220,8 +223,43 @@ impl TestController {
     }
 
     #[axon]
+    fn asset_image(&self) -> String {
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(crate::assets::TINY_PNG_B64)
+            .unwrap_or_default();
+        crate::assets::from_bytes(bytes, "chart.png")
+    }
+
+    #[axon]
+    fn asset_blob(&self, size: usize) -> String {
+        let data: Vec<u8> = (0..size).map(|i| ((i * 7) % 251) as u8).collect();
+        crate::assets::from_bytes(data, "blob.bin")
+    }
+
+    #[axon]
+    fn asset_text_file(&self) -> String {
+        let dir = std::env::temp_dir().join(format!("axon-asset-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("hello.txt");
+        let _ = std::fs::write(&path, "hello from disk");
+        crate::assets::from_file(path)
+    }
+
+    #[axon]
+    fn asset_count(&self) -> usize {
+        crate::assets::count()
+    }
+
+    #[axon]
+    fn asset_release(&self, url: String) -> bool {
+        crate::assets::release(&url)
+    }
+
+    #[axon]
     fn boom(&self) -> Result<Value, axon::InvokeError> {
-        Err(axon::InvokeError::typed("RangeError", "rust-boom"))
+        // 与 Python 的 TestController.boom()（ValueError("boom")）同文案。
+        Err(axon::InvokeError::typed("ValueError", "boom"))
     }
 
     #[axon]
@@ -264,12 +302,13 @@ impl TestController {
 
     #[axon]
     fn reset_codec_flag(&self) -> bool {
+        JS_CODEC.store(false, std::sync::atomic::Ordering::SeqCst);
         true
     }
 
     #[axon]
     fn codec_flag(&self) -> bool {
-        false
+        JS_CODEC.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     #[axon]

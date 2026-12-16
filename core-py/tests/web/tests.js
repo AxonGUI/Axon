@@ -564,6 +564,16 @@
     record("event/loadFinished", events.loadFinished >= 1, `count=${events.loadFinished}`);
     for (const message of window.__errors) record("js/error", false, message);
 
+    /* 18b. 宿主专属检查：宿主页通过 window.__axonHostChecks 补充自身能力的断言 */
+    if (typeof window.__axonHostChecks === "function") {
+      try {
+        const extra = await Promise.resolve(window.__axonHostChecks());
+        for (const r of extra || []) record(r.name, r.ok, r.detail, r.opts);
+      } catch (e) {
+        record("host/checks", false, String((e && e.message ? e.message + "\n" : "") + (e && e.stack ? e.stack : e)));
+      }
+    }
+
     window.__done = true;
     return results;
   };
