@@ -1,3 +1,21 @@
+## 6.0.16
+
+### 新增：Tauri 宿主补齐 Rust 侧运行时服务（窗口 / 跨窗口 / 事件 / Store）
+
+- **`axon_tauri_host::runtime`**：给 Rust 控制器用的宿主服务——`windows()` / `has_window()`、`open_window(label, page, title, w, h)` / `close_window(label)`（切回主线程建窗/关窗）、`call_js` / `call_js_with_kwargs` / `get_js` / `set_js`（调指定窗口的 JS 控制器，阻塞到回包或超时）、`broadcast_js`（返回逐窗口 `{web, ok, value|error}`）、`emit` / `emit_to`（向网页推 `AxonEvent`）、`run_on_main_thread` / `is_main_thread` / `main_label`。
+- **`axon_tauri_host::store`**：Rust 控制器与 JS `AxonStore` 共用同一张表——`createStore` 登记窗口、`set` 写表并推 `setFromPeer` 给持有窗口（不循环）、`read` / `write` 给控制器用。原 `test_controller` 里的私有 store 表迁到这里。
+- **`axon_tauri_host::events`**：`events::on(event, listener)` 接收 JS `AxonEvent.dispatchPYEvent` 发来的事件（与 Python `AxonEvent.add_listener` 同义）。
+- **主窗口名可配 / 自动识别**：`AXON_MAIN_LABEL` 指定主窗口（默认 `main`，没有 `main` 时取第一个非 `second` / `bad` 的窗口）；`js::install` 只装在主窗口上，`web_name` 取窗口 label。
+- **运行时新建的窗口**自动登记进跨窗口表并在 `on_page_load` 注入 `window.__axonHostEnv`（此前 `cross_open` 开的窗口不在 `AxonCross.windows()` / `emit` 里）。
+- **`AXON_VERIFY_JS=<文件>`**：`AXON_VERIFY=1` 时在页面加载后先注入应用自己的验收脚本（由它定义 `window.__axonVerify()`），再由宿主轮询并 `axon_verify_done` 退出。
+- **修 Windows 上的资产 URL**：`assets::from_bytes` / `from_file` 返回的 URL 在 Windows 上改为 `http://axon.localhost/asset/<token>/<name>`（WebView2 把自定义 scheme 映射为 `http://<scheme>.localhost`），其余平台仍为 `axon://asset/…`。
+- **设计文档**：`docs/design/host-protocol.md` 新增 §11「Rust 宿主运行时服务」。
+
+### 验证
+
+- Tauri 宿主验证台（Linux xvfb，`index_tauri.html`）：53/53、0 跳过；`cargo test -p axon-tauri-host` 2/2；`cargo clippy -p axon-tauri-host --all-targets -- -D warnings` 净；`cargo build -p axon-tauri-host` 净。
+- AxonDocs 的 Rust 客户端用这套服务跑完整套文档示例（Linux Tauri 客户端 xvfb，`AXON_VERIFY_JS=scripts/verify_tauri.js`）：13 页 35 张示例卡全过，`VERIFY PASS`。
+
 ## 6.0.15
 
 ### 新增：pywebview 宿主补齐窗口壳原语（S4）

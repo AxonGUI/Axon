@@ -13,6 +13,9 @@ use axon_controller::Host;
 
 pub mod assets;
 mod cross;
+pub mod events;
+pub mod runtime;
+pub mod store;
 pub mod test_controller;
 use cross::{Cross, CrossServer};
 use tauri::{Manager, WebviewWindow};
@@ -172,13 +175,22 @@ fn dispatch_store(host: &axon_controller::Host, raw: &str) -> String {
         return resolve(serde_json::Value::Null);
     }
     if controller == "PYAxonStoreSyncManager" {
-        if let Some(id) = parsed
+        let func = parsed
+            .get("func")
+            .or_else(|| parsed.get("prop"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let args = parsed
             .get("args")
             .and_then(|a| a.as_array())
-            .and_then(|a| a.first())
-            .and_then(|v| v.as_str())
-        {
-            test_controller::store_read_value(id, "__init__");
+            .cloned()
+            .unwrap_or_default();
+        let id = args.first().and_then(|v| v.as_str()).unwrap_or("");
+        let web = args.get(1).and_then(|v| v.as_str()).unwrap_or("");
+        match func {
+            "createStore" => crate::store::create(id, web),
+            "deleteStore" => crate::store::remove_web(id, web),
+            _ => {}
         }
         return resolve(serde_json::Value::Null);
     }
@@ -198,7 +210,7 @@ fn dispatch_store(host: &axon_controller::Host, raw: &str) -> String {
             .unwrap_or_default();
         if func == "set" && args.len() >= 2 {
             let key = args[0].as_str().unwrap_or("").to_string();
-            test_controller::store_write_value(id, &key, args[1].clone());
+            crate::store::write(id, &key, args[1].clone());
             return resolve(serde_json::Value::Null);
         }
         return serde_json::json!({"id": call_id, "ok": false, "error": {"type": "RuntimeError", "message": format!("store 不支持的操作: {func}")}}).to_string();
@@ -549,6 +561,12 @@ pub fn builder(
             let app = webview.app_handle();
             let caps = app.state::<AppState>().caps.lock().unwrap().clone();
             let label = webview.label().to_string();
+            // 运行时新建的窗口（例如 cross_open 开的第二个窗口）也要进跨窗口注册表。
+            if let Some(window) = app.get_webview_window(&label) {
+                app.state::<AppState>()
+                    .cross
+                    .register_window(&label, window);
+            }
             let env = serde_json::json!({
                 "web_name": label,
                 "host": "tauri",
@@ -566,6 +584,16 @@ pub fn builder(
                 "window.__axonHostEnv = {env}; window.__AXON_VERIFY = {verify_flag};"
             ));
             if std::env::var("AXON_VERIFY").as_deref() == Ok("1") {
+                // 应用自己的验收脚本：一个 JS 文件，在页面加载后先注入，
+                // 由它定义 `window.__axonVerify`（同步/异步均可），再交给下面的轮询收尾。
+                if let Ok(path) = std::env::var("AXON_VERIFY_JS") {
+                    match std::fs::read_to_string(&path) {
+                        Ok(script) => {
+                            let _ = webview.eval(script);
+                        }
+                        Err(error) => eprintln!("AXON_VERIFY_JS 读不到 {path}: {error}"),
+                    }
+                }
                 let _ = webview.eval(VERIFY_SCRIPT);
             }
             // 记录这次加载是否真的拿到了页面：axon/axon.localhost 是磁盘 web_root，
@@ -612,6 +640,19 @@ pub fn builder(
             ));
         })
         .setup(|app| {
+            let state = app.state::<AppState>();
+            let main_label = std::env::var("AXON_MAIN_LABEL").ok().unwrap_or_else(|| {
+                if app.get_webview_window("main").is_some() {
+                    "main".into()
+                } else {
+                    app.webview_windows()
+                        .keys()
+                        .find(|label| label.as_str() != "second" && label.as_str() != "bad")
+                        .cloned()
+                        .unwrap_or_else(|| "main".into())
+                }
+            });
+            crate::runtime::init(app.handle().clone(), Arc::clone(&state.cross), main_label.clone());
             let tray_ok = tauri::tray::TrayIconBuilder::new()
                 .icon(tauri::image::Image::new_owned(
                     vec![0u8; 16 * 16 * 4],
@@ -699,7 +740,7 @@ pub fn builder(
                 let _ = window.eval(format!(
                     "window.__axonHostEnv = {env}; window.__AXON_VERIFY = {verify_flag};"
                 ));
-                if label == "main" {
+                if label == main_label {
                     let pusher_window = window.clone();
                     axon_controller::js::install(move |json: &str| {
                         let literal = serde_json::to_string(json).unwrap_or_else(|_| "\"\"".into());

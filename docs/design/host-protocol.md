@@ -213,3 +213,28 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 - 托盘与 devtools 是**宿主能力**，前端只读 caps 决定是否显示入口，不直接调后端 API；
 - 区域拖拽依赖「无边框窗口」这个前置；Qt 侧不先做 `frameless` 就没有 `window.drag` 的意义；
 - 这些能力都不进核心语义层——语义层（调用/属性/事件/编解码/多控制器）在三套宿主上必须完全一致。
+
+## 11. Rust 宿主运行时服务（6.0.16）
+
+Tauri 宿主除了内核语义（`axon-controller`）之外，还向 Rust 控制器暴露一组宿主服务（`axon_tauri_host`）。
+此前「宿主 → JS 事件 / Store / 跨窗口 / 开窗」在 Rust 侧没有公开 API（文档写的是「宿主侧没有的部分」），
+6.0.16 起补齐——消费方是 AxonDocs 的 Rust 客户端（`DemoController` 的 35 张示例卡逐张验收）。
+
+| 模块 | API | 语义（对齐 Python 宿主） |
+| --- | --- | --- |
+| `runtime` | `windows()` / `has_window(label)` | 当前窗口名列表（排序）/ 窗口是否存在 |
+| `runtime` | `open_window(label, page, title, width, height)` / `close_window(label)` | 新建窗口加载应用内页面（相对 `frontendDist`）/ 关闭窗口（不存在返回 `Ok(false)`）；窗口操作切回主线程执行 |
+| `runtime` | `call_js(web, controller, func, args, timeout_ms)` / `call_js_with_kwargs` / `get_js` / `set_js` | 调/读写指定窗口里的 JS 控制器（`type: call / get / set`），阻塞到回包或超时 |
+| `runtime` | `broadcast_js(controller, func, args, kwargs, exclude, timeout_ms)` | 广播给所有窗口（可排除），返回 `[{web, ok, value|error}]` |
+| `runtime` | `emit(event, args, exclude)` / `emit_to(web, event, args, timeout_ms)` | 向网页推 `AxonEvent`（`dispatchEvent`） |
+| `runtime` | `run_on_main_thread(f)` / `is_main_thread()` / `main_label()` | 回 UI 主线程执行（已在主线程就地执行） |
+| `store` | `create` / `remove_web` / `read` / `write` | 与 JS `AxonStore` 共用同一张表：`createStore` 登记窗口，`set` 写表并推 `setFromPeer` 给持有窗口（不循环） |
+| `events` | `on(event, listener)` | 接收 JS `AxonEvent.dispatchPYEvent` 发来的事件（监听器在请求线程里被调用） |
+| `assets` | `from_bytes` / `from_file` / `release` / `count` | 资产登记；Windows 上 URL 前缀是 `http://axon.localhost/asset/…`（WebView2 把自定义 scheme 映射为 `http://<scheme>.localhost`），其余平台是 `axon://asset/…` |
+
+宿主约定：
+
+- **主窗口名**：`AXON_MAIN_LABEL` 指定（默认取 `tauri.conf.json` 的 `main` 窗口；没有 `main` 时取第一个非 `second` / `bad` 的窗口）。`js::install` 只装在主窗口上，`web_name` 取窗口 label；窗口 label 不是 `main` 的应用（如 AxonDocs 的 `AxonDocs`）用 `AXON_MAIN_LABEL` 或让 Tauri 自动识别。
+- **运行时新建的窗口**（`runtime::open_window`）在 `on_page_load` 里自动登记进跨窗口表并注入 `window.__axonHostEnv`，不需要宿主额外接线。
+- **应用级验收脚本**：`AXON_VERIFY=1` + `AXON_VERIFY_JS=<文件>` 在页面加载后先注入该 JS（由它定义 `window.__axonVerify()`），再由宿主轮询并 `axon_verify_done` 退出；`AXON_VERIFY` 不设时零开销。
+- **Python 与 Rust 的行为边界**：`Axon.window()` 的窗口控制操作（最小化/最大化/置顶等）仍走网页侧 `window_control` 命令；Rust 侧只提供 `open_window` / `close_window` / `windows` / `has_window`。

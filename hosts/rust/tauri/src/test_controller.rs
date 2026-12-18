@@ -19,11 +19,15 @@ pub struct PYAxonStoreSyncManager;
 impl PYAxonStoreSyncManager {
     #[axon]
     #[axon(name = "createStore")]
-    fn create_store(&self, _id: String, _web: String) {}
+    fn create_store(&self, id: String, web: String) {
+        crate::store::create(&id, &web);
+    }
 
     #[axon]
     #[axon(name = "deleteStore")]
-    fn delete_store(&self, _id: String, _web: String) {}
+    fn delete_store(&self, id: String, web: String) {
+        crate::store::remove_web(&id, &web);
+    }
 }
 
 #[derive(Default)]
@@ -31,12 +35,6 @@ pub struct TestController {
     counter: i64,
 }
 
-static STORES: OnceLock<
-    std::sync::Mutex<
-        std::collections::HashMap<String, std::collections::HashMap<String, serde_json::Value>>,
-    >,
-> = OnceLock::new();
-static STORE_PENDING: OnceLock<std::sync::Mutex<Vec<serde_json::Value>>> = OnceLock::new();
 static PONG_LOG: OnceLock<std::sync::Mutex<Vec<serde_json::Value>>> = OnceLock::new();
 
 /// 前端握手时声明的「我也会解压」（对应 Python 宿主的 `_js_codec`）。
@@ -61,6 +59,8 @@ impl AxonEvent {
                 .unwrap();
             log.push(serde_json::Value::Array(args.to_vec()));
         }
+        // 宿主事件总线（events::on 注册的监听器）。
+        crate::events::dispatch(event_type, args);
     }
 }
 
@@ -103,46 +103,21 @@ impl axon_controller::Server for AxonEvent {
     }
 }
 
-fn stores() -> &'static std::sync::Mutex<
-    std::collections::HashMap<String, std::collections::HashMap<String, serde_json::Value>>,
-> {
-    STORES.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
-}
-
-/// 与 JS 的 `__AxonStore_teststore__` 共用同一份存储。
+/// 与 JS 的 `__AxonStore_<id>__` 共用宿主 store 表（`crate::store`）。
 pub fn store_read_value(id: &str, key: &str) -> serde_json::Value {
-    stores()
-        .lock()
-        .unwrap()
-        .get(id)
-        .and_then(|store| store.get(key))
-        .cloned()
-        .unwrap_or(serde_json::Value::Null)
+    crate::store::read(id, key)
 }
 
-/// 写入后挂一条 `setFromPeer` 入站调用，由宿主推给窗口。
+/// 写入后由 `store::write` 推 `setFromPeer` 给持有该 store 的窗口。
 pub fn store_write_value(id: &str, key: &str, value: serde_json::Value) {
-    stores()
-        .lock()
-        .unwrap()
-        .entry(id.to_string())
-        .or_default()
-        .insert(key.to_string(), value.clone());
-    let call = serde_json::json!({
-        "type": "call",
-        "controller_id": format!("__AxonStore_{id}__"),
-        "prop": "setFromPeer",
-        "args": [key, value],
-    });
-    STORE_PENDING
-        .get_or_init(|| std::sync::Mutex::new(Vec::new()))
-        .lock()
-        .unwrap()
-        .push(call);
+    crate::store::write(id, key, value);
 }
 
+static TEST_PENDING: OnceLock<std::sync::Mutex<Vec<serde_json::Value>>> = OnceLock::new();
+
+/// 取出测试控制器排给前端的事件（由 `axon_handle` 在当前窗口推入）。
 pub fn take_store_inbound() -> Vec<serde_json::Value> {
-    STORE_PENDING
+    TEST_PENDING
         .get_or_init(|| std::sync::Mutex::new(Vec::new()))
         .lock()
         .unwrap()
@@ -171,7 +146,7 @@ impl TestController {
             "prop": "dispatchEvent",
             "args": ["ping", msg],
         });
-        STORE_PENDING
+        TEST_PENDING
             .get_or_init(|| std::sync::Mutex::new(Vec::new()))
             .lock()
             .unwrap()
