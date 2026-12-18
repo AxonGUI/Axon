@@ -1,3 +1,17 @@
+## 6.0.17
+
+### Fixed: verify script injected twice on Windows (two concurrent verify loops); Windows asset requests 404
+
+- **One verify loop per document**: on Windows `on_page_load(Finished)` fires a second time for the same document; `VERIFY_SCRIPT` now carries a `window.__AXON_VERIFY_STARTED` guard so the second injection returns immediately and no two pollers call `window.__axonVerify()` concurrently (previously seen on the AxonDocs Windows client as example cards showing only one message and in-flight cards being skipped).
+- **`setup` no longer `navigate`s a window already at the target URL**: WebView2 fires `Finished` again for a same-URL navigation too; when the window's current URL already equals the target (e.g. an app whose `tauri.conf.json` window `url` is `index.html`) the navigation is skipped.
+- **Windows asset URLs accept both forms**: wry reverts `http://axon.localhost/asset/…` to `axon://localhost/asset/…` before handing it to the protocol handler; `assets::token_from_url` now accepts that form too (previously every `axon://` asset request on Windows returned 404, and the docs "binary over URL" card fetched only the 9-byte error body).
+- **Tests**: two new unit tests in `assets.rs` (token parsing for the Windows reverted form and `serve`); new `hosts/rust/tauri/tests/verify_once.js`, with the `tauri-host-windows` job running `AXON_PAGE=index.html` to check that `window.__axonVerify` is called once per document; the `tauri-host` job gains `cargo test -p axon-tauri-host --lib`.
+- **Design doc**: `docs/design/host-protocol.md` §11 (both asset URL forms, one verify loop per document).
+
+### Verification
+
+- Local (Linux): `cargo test -p axon-tauri-host --lib` 4/4; `cargo fmt --all --check` clean; `cargo clippy -p axon-tauri-host --all-targets -- -D warnings` clean; under xvfb `AXON_PAGE=index.html AXON_VERIFY=1 AXON_VERIFY_JS=hosts/rust/tauri/tests/verify_once.js` → `VERIFY PASS`.
+
 ## 6.0.16
 
 ### New: Rust-side host services on the Tauri host (windows / cross-window / events / store)

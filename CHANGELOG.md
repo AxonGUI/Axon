@@ -1,3 +1,17 @@
+## 6.0.17
+
+### 修复：Windows 上验收脚本被注入两遍（自检并发跑两个循环）；Windows 资产请求 404
+
+- **同一文档只启动一个验收循环**：Windows 上 `on_page_load(Finished)` 会对同一文档再触发一次；`VERIFY_SCRIPT` 现在带 `window.__AXON_VERIFY_STARTED` 守卫，第二次注入直接返回，不再有两个轮询并发调用 `window.__axonVerify()`（此前在 AxonDocs 的 Windows 客户端上表现为示例卡只读到一条消息、正在执行的卡被跳过）。
+- **`setup` 不再对已在目标 URL 上的窗口 `navigate`**：WebView2 对同 URL 导航也会再触发一次 `Finished`；窗口当前 URL 已等于目标地址（例如 `tauri.conf.json` 窗口 `url` 写 `index.html` 的应用）时直接跳过。
+- **Windows 资产 URL 两种写法都认**：wry 会把 `http://axon.localhost/asset/…` 还原成 `axon://localhost/asset/…` 再交给协议处理函数；`assets::token_from_url` 现在也接受这一形态（此前 Windows 上 `axon://` 资产请求全部 404，文档站「二进制走 URL」只取到 9 字节错误正文）。
+- **测试**：`assets.rs` 新增两条单元测试（Windows 还原形态的 token 解析与 `serve`）；新增 `hosts/rust/tauri/tests/verify_once.js`，`tauri-host-windows` 作业以 `AXON_PAGE=index.html` 回归「`window.__axonVerify` 同一文档只被调用一次」；`tauri-host` 作业新增 `cargo test -p axon-tauri-host --lib`。
+- **设计文档**：`docs/design/host-protocol.md` §11（资产 URL 两种形态、验收脚本同文档只跑一次）。
+
+### 验证
+
+- 本机（Linux）：`cargo test -p axon-tauri-host --lib` 4/4；`cargo fmt --all --check` 净；`cargo clippy -p axon-tauri-host --all-targets -- -D warnings` 净；xvfb 下 `AXON_PAGE=index.html AXON_VERIFY=1 AXON_VERIFY_JS=hosts/rust/tauri/tests/verify_once.js` → `VERIFY PASS`。
+
 ## 6.0.16
 
 ### 新增：Tauri 宿主补齐 Rust 侧运行时服务（窗口 / 跨窗口 / 事件 / Store）
