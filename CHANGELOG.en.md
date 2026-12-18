@@ -1,3 +1,21 @@
+## 6.0.16
+
+### New: Rust-side host services on the Tauri host (windows / cross-window / events / store)
+
+- **`axon_tauri_host::runtime`**: host services for Rust controllers — `windows()` / `has_window()`, `open_window(label, page, title, w, h)` / `close_window(label)` (dispatched to the main thread), `call_js` / `call_js_with_kwargs` / `get_js` / `set_js` (call a JS controller in a given window, blocking until reply or timeout), `broadcast_js` (per-window `{web, ok, value|error}`), `emit` / `emit_to` (push `AxonEvent` to web pages), `run_on_main_thread` / `is_main_thread` / `main_label`.
+- **`axon_tauri_host::store`**: one table shared by Rust controllers and JS `AxonStore` — `createStore` registers a window, `set` writes and pushes `setFromPeer` to the windows holding the store (no loop), `read` / `write` for controllers. The private store table in `test_controller` moved here.
+- **`axon_tauri_host::events`**: `events::on(event, listener)` receives events sent by JS `AxonEvent.dispatchPYEvent` (same meaning as Python `AxonEvent.add_listener`).
+- **Configurable / auto-detected main window**: `AXON_MAIN_LABEL` names the main window (defaults to `main`, otherwise the first window that is not `second` / `bad`); `js::install` is installed on the main window only, and `web_name` is the window label.
+- **Runtime-created windows** are automatically registered in the cross-window table and get `window.__axonHostEnv` injected in `on_page_load` (previously a window opened by `cross_open` was missing from `AxonCross.windows()` / `emit`).
+- **`AXON_VERIFY_JS=<file>`**: with `AXON_VERIFY=1`, an application's own verification script is injected after page load (it defines `window.__axonVerify()`) and the host polls it and exits through `axon_verify_done`.
+- **Fixed asset URLs on Windows**: `assets::from_bytes` / `from_file` now return `http://axon.localhost/asset/<token>/<name>` on Windows (WebView2 maps custom schemes to `http://<scheme>.localhost`); other platforms keep `axon://asset/…`.
+- **Design doc**: `docs/design/host-protocol.md` gains §11 "Rust host runtime services".
+
+### Verification
+
+- Tauri host verifier (Linux xvfb, `index_tauri.html`): 53/53, 0 skipped; `cargo test -p axon-tauri-host` 2/2; `cargo clippy -p axon-tauri-host --all-targets -- -D warnings` clean; `cargo build -p axon-tauri-host` clean.
+- The AxonDocs Rust client runs the whole docs example suite on these services (Linux Tauri client xvfb, `AXON_VERIFY_JS=scripts/verify_tauri.js`): 13 pages, 35 example cards, `VERIFY PASS`.
+
 ## 6.0.15
 
 ### New: pywebview host gains the window-shell primitives (S4)

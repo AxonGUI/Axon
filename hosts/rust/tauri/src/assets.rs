@@ -36,6 +36,18 @@ fn mime_of(name: &str) -> String {
     .to_string()
 }
 
+/// 资产 URL 前缀：Windows 上自定义协议映射成 `http://<scheme>.localhost`，其余平台是 `scheme://`。
+fn asset_base() -> &'static str {
+    #[cfg(windows)]
+    {
+        "http://axon.localhost/asset"
+    }
+    #[cfg(not(windows))]
+    {
+        "axon://asset"
+    }
+}
+
 pub fn from_bytes(data: Vec<u8>, name: &str) -> String {
     let token = uuid::Uuid::new_v4().simple().to_string();
     let asset = Asset {
@@ -45,7 +57,7 @@ pub fn from_bytes(data: Vec<u8>, name: &str) -> String {
         path: None,
     };
     with(|map| map.insert(token.clone(), asset));
-    format!("axon://asset/{token}/{name}")
+    format!("{}/{token}/{name}", asset_base())
 }
 
 pub fn from_file(path: PathBuf) -> String {
@@ -61,7 +73,7 @@ pub fn from_file(path: PathBuf) -> String {
         path: Some(path),
     };
     with(|map| map.insert(token.clone(), asset));
-    format!("axon://asset/{token}/{name}")
+    format!("{}/{token}/{name}", asset_base())
 }
 
 pub fn token_from_url(url: &str) -> Option<String> {

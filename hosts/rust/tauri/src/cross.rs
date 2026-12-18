@@ -43,7 +43,7 @@ impl Cross {
         }
     }
 
-    fn labels(&self) -> Vec<String> {
+    pub fn labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = self
             .windows
             .lock()
@@ -51,6 +51,13 @@ impl Cross {
             .unwrap_or_default();
         labels.sort();
         labels
+    }
+
+    pub fn window(&self, label: &str) -> Option<WebviewWindow> {
+        self.windows
+            .lock()
+            .ok()
+            .and_then(|map| map.get(label).cloned())
     }
 
     /// 前端回包先到这里：命中跨窗口等待表就唤醒，否则仍归 `js::call`。
@@ -73,11 +80,13 @@ impl Cross {
         true
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn send_inbound(
         &self,
         window: &WebviewWindow,
+        kind: &str,
         controller: &str,
-        func: &str,
+        prop: &str,
         args: &[Value],
         kwargs: &Map<String, Value>,
         timeout: Duration,
@@ -90,19 +99,14 @@ impl Cross {
         let payload = json!({
             "call_id": call_id,
             "controller_id": controller,
-            "type": "call",
-            "prop": func,
+            "type": kind,
+            "prop": prop,
             "args": args,
             "kwargs": kwargs,
         });
         let literal = serde_json::to_string(&payload.to_string()).unwrap_or_else(|_| "\"\"".into());
         let script = format!("window.__axonInbound && window.__axonInbound({literal})");
-        if let Err(error) = window.eval(&script) {
-            if let Ok(mut map) = self.pending.lock() {
-                map.remove(&call_id);
-            }
-            return Err(format!("eval 失败: {error}"));
-        }
+        crate::runtime::eval_js(window, &script);
         match rx.recv_timeout(timeout) {
             Ok(reply) => {
                 let state = reply
@@ -120,9 +124,148 @@ impl Cross {
                 if let Ok(mut map) = self.pending.lock() {
                     map.remove(&call_id);
                 }
-                Err(format!("{controller}.{func} 在 {timeout:?} 内没有回包"))
+                Err(format!("{controller}.{prop} 在 {timeout:?} 内没有回包"))
             }
         }
+    }
+
+    /// 调某个窗口里的 JS 控制器（宿主侧用；`unknown_window:<web>` 由调用方翻译）。
+    pub fn call_window(
+        &self,
+        web: &str,
+        controller: &str,
+        func: &str,
+        args: &[Value],
+        kwargs: &Map<String, Value>,
+        timeout: Duration,
+    ) -> Result<Value, String> {
+        let Some(window) = self.window(web) else {
+            return Err(format!("unknown_window:{web}"));
+        };
+        self.send_inbound(&window, "call", controller, func, args, kwargs, timeout)
+    }
+
+    /// 读 JS 控制器的一个属性（`type: "get"`）。
+    pub fn get_window(
+        &self,
+        web: &str,
+        controller: &str,
+        prop: &str,
+        timeout: Duration,
+    ) -> Result<Value, String> {
+        let Some(window) = self.window(web) else {
+            return Err(format!("unknown_window:{web}"));
+        };
+        self.send_inbound(&window, "get", controller, prop, &[], &Map::new(), timeout)
+    }
+
+    /// 写 JS 控制器的一个属性（`type: "set"`）。
+    pub fn set_window(
+        &self,
+        web: &str,
+        controller: &str,
+        prop: &str,
+        value: &Value,
+        timeout: Duration,
+    ) -> Result<Value, String> {
+        let Some(window) = self.window(web) else {
+            return Err(format!("unknown_window:{web}"));
+        };
+        self.send_inbound(
+            &window,
+            "set",
+            controller,
+            prop,
+            std::slice::from_ref(value),
+            &Map::new(),
+            timeout,
+        )
+    }
+
+    /// 给全部窗口广播一个 JS 控制器调用，返回逐窗口结果（与 onCall 的 broadcast 同形）。
+    pub fn broadcast_all(
+        &self,
+        controller: &str,
+        func: &str,
+        args: &[Value],
+        kwargs: &Map<String, Value>,
+        exclude: &[String],
+        timeout: Duration,
+    ) -> Vec<Value> {
+        let mut results = Vec::new();
+        for web in self.labels() {
+            if exclude.iter().any(|skip| skip == &web) {
+                continue;
+            }
+            let Some(window) = self.window(&web) else {
+                continue;
+            };
+            match self.send_inbound(&window, "call", controller, func, args, kwargs, timeout) {
+                Ok(value) => results.push(json!({"web": web, "ok": true, "value": value})),
+                Err(message) => results.push(json!({"web": web, "ok": false, "error": message})),
+            }
+        }
+        results
+    }
+
+    /// 给所有窗口发事件（可排除若干），返回送达窗口数。
+    pub fn emit_all(
+        &self,
+        event: &str,
+        extra: &[Value],
+        exclude: &[String],
+        timeout: Duration,
+    ) -> usize {
+        let mut args = vec![Value::String(event.to_string())];
+        args.extend_from_slice(extra);
+        let mut count = 0;
+        for web in self.labels() {
+            if exclude.iter().any(|skip| skip == &web) {
+                continue;
+            }
+            let Some(window) = self.window(&web) else {
+                continue;
+            };
+            if self
+                .send_inbound(
+                    &window,
+                    "call",
+                    "AxonEvent",
+                    "dispatchEvent",
+                    &args,
+                    &Map::new(),
+                    timeout,
+                )
+                .is_ok()
+            {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    /// 只给一个窗口发事件。
+    pub fn emit_to(
+        &self,
+        web: &str,
+        event: &str,
+        extra: &[Value],
+        timeout: Duration,
+    ) -> Result<Value, String> {
+        let Some(window) = self.window(web) else {
+            return Err(format!("unknown_window:{web}"));
+        };
+        let mut args = vec![Value::String(event.to_string())];
+        args.extend_from_slice(extra);
+        self.send_inbound(
+            &window,
+            "call",
+            "AxonEvent",
+            "dispatchEvent",
+            &args,
+            &Map::new(),
+            timeout,
+        )
     }
 
     fn handle(self: &Arc<Self>, data: &Value) -> Result<Value, InvokeError> {
@@ -137,8 +280,7 @@ impl Cross {
             "windows" => Ok(json!(self.labels())),
             "call" => {
                 let web = data.get("web_name").and_then(Value::as_str).unwrap_or("");
-                let Some(window) = self.windows.lock().ok().and_then(|m| m.get(web).cloned())
-                else {
+                let Some(window) = self.window(web) else {
                     return Err(protocol_error("unknown_window", web));
                 };
                 let controller = data
@@ -156,7 +298,7 @@ impl Cross {
                     .and_then(Value::as_object)
                     .cloned()
                     .unwrap_or_default();
-                self.send_inbound(&window, controller, func, &args, &kwargs, timeout)
+                self.send_inbound(&window, "call", controller, func, &args, &kwargs, timeout)
                     .map_err(|message| protocol_error("cross_call_failed", &message))
             }
             "broadcast" => {
@@ -185,23 +327,9 @@ impl Cross {
                             .collect()
                     })
                     .unwrap_or_default();
-                let mut results = Vec::new();
-                for web in self.labels() {
-                    if exclude.iter().any(|skip| skip == &web) {
-                        continue;
-                    }
-                    let Some(window) = self.windows.lock().ok().and_then(|m| m.get(&web).cloned())
-                    else {
-                        continue;
-                    };
-                    match self.send_inbound(&window, controller, func, &args, &kwargs, timeout) {
-                        Ok(value) => results.push(json!({"web": web, "ok": true, "value": value})),
-                        Err(message) => {
-                            results.push(json!({"web": web, "ok": false, "error": message}))
-                        }
-                    }
-                }
-                Ok(Value::Array(results))
+                Ok(Value::Array(self.broadcast_all(
+                    controller, func, &args, &kwargs, &exclude, timeout,
+                )))
             }
             "emit" => {
                 let event = data.get("type").and_then(Value::as_str).unwrap_or("");
@@ -210,29 +338,7 @@ impl Cross {
                     .and_then(Value::as_array)
                     .cloned()
                     .unwrap_or_default();
-                let mut args = vec![Value::String(event.to_string())];
-                args.extend(extra);
-                let mut count = 0;
-                for web in self.labels() {
-                    let Some(window) = self.windows.lock().ok().and_then(|m| m.get(&web).cloned())
-                    else {
-                        continue;
-                    };
-                    if self
-                        .send_inbound(
-                            &window,
-                            "AxonEvent",
-                            "dispatchEvent",
-                            &args,
-                            &Map::new(),
-                            timeout,
-                        )
-                        .is_ok()
-                    {
-                        count += 1;
-                    }
-                }
-                Ok(json!({ "count": count }))
+                Ok(json!({ "count": self.emit_all(event, &extra, &[], timeout) }))
             }
             other => Err(protocol_error("unknown_action", other)),
         }
