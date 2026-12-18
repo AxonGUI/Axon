@@ -230,11 +230,11 @@ Tauri 宿主除了内核语义（`axon-controller`）之外，还向 Rust 控制
 | `runtime` | `run_on_main_thread(f)` / `is_main_thread()` / `main_label()` | 回 UI 主线程执行（已在主线程就地执行） |
 | `store` | `create` / `remove_web` / `read` / `write` | 与 JS `AxonStore` 共用同一张表：`createStore` 登记窗口，`set` 写表并推 `setFromPeer` 给持有窗口（不循环） |
 | `events` | `on(event, listener)` | 接收 JS `AxonEvent.dispatchPYEvent` 发来的事件（监听器在请求线程里被调用） |
-| `assets` | `from_bytes` / `from_file` / `release` / `count` | 资产登记；Windows 上 URL 前缀是 `http://axon.localhost/asset/…`（WebView2 把自定义 scheme 映射为 `http://<scheme>.localhost`），其余平台是 `axon://asset/…` |
+| `assets` | `from_bytes` / `from_file` / `release` / `count` | 资产登记；Windows 上 URL 前缀是 `http://axon.localhost/asset/…`（WebView2 把自定义 scheme 映射为 `http://<scheme>.localhost`），其余平台是 `axon://asset/…`；解析 token 时也认 wry 还原后的 `axon://localhost/asset/…`（Windows 上协议处理函数收到的就是这一形态） |
 
 宿主约定：
 
 - **主窗口名**：`AXON_MAIN_LABEL` 指定（默认取 `tauri.conf.json` 的 `main` 窗口；没有 `main` 时取第一个非 `second` / `bad` 的窗口）。`js::install` 只装在主窗口上，`web_name` 取窗口 label；窗口 label 不是 `main` 的应用（如 AxonDocs 的 `AxonDocs`）用 `AXON_MAIN_LABEL` 或让 Tauri 自动识别。
 - **运行时新建的窗口**（`runtime::open_window`）在 `on_page_load` 里自动登记进跨窗口表并注入 `window.__axonHostEnv`，不需要宿主额外接线。
-- **应用级验收脚本**：`AXON_VERIFY=1` + `AXON_VERIFY_JS=<文件>` 在页面加载后先注入该 JS（由它定义 `window.__axonVerify()`），再由宿主轮询并 `axon_verify_done` 退出；`AXON_VERIFY` 不设时零开销。
+- **应用级验收脚本**：`AXON_VERIFY=1` + `AXON_VERIFY_JS=<文件>` 在页面加载后先注入该 JS（由它定义 `window.__axonVerify()`），再由宿主轮询并 `axon_verify_done` 退出；`AXON_VERIFY` 不设时零开销。同一文档只启动一个轮询循环（`window.__AXON_VERIFY_STARTED` 守卫），`setup` 对已在目标 URL 上的窗口不再 `navigate`——WebView2 对同 URL 导航也会再触发一次 `on_page_load(Finished)`，否则脚本被注入两遍、两个循环并发调用 `__axonVerify`（6.0.17 修）。
 - **Python 与 Rust 的行为边界**：`Axon.window()` 的窗口控制操作（最小化/最大化/置顶等）仍走网页侧 `window_control` 命令；Rust 侧只提供 `open_window` / `close_window` / `windows` / `has_window`。

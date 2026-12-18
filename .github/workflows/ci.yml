@@ -557,6 +557,8 @@ jobs:
           go -C sdk/go build -o /tmp/axon-echo ./echo
       - name: 构建宿主
         run: cargo build --release -p axon-tauri-host
+      - name: 宿主单元测试（资产 URL 两种写法）
+        run: cargo test -p axon-tauri-host --lib
       - name: 开窗冒烟（xvfb）
         env:
           AXON_WEB_ROOT: ${{ github.workspace }}/hosts/rust/tauri/web
@@ -590,6 +592,19 @@ jobs:
         run: |
           target/release/axon-tauri-demo.exe | tee /tmp/tauri.log
           grep -q "SMOKE PASS" /tmp/tauri.log
+      # 同 URL 导航在 WebView2 上会再触发一次 on_page_load(Finished)：
+      # 用 AXON_PAGE=index.html 让 setup 的目标 URL 与窗口当前 URL 相同，
+      # verify_once.js 在 __axonVerify 被调用两次时返回 false（VERIFY FAIL）。
+      - name: 验收脚本同文档只跑一次
+        shell: bash
+        env:
+          AXON_WEB_ROOT: ${{ github.workspace }}/hosts/rust/tauri/web
+          AXON_PAGE: index.html
+          AXON_VERIFY: "1"
+          AXON_VERIFY_JS: ${{ github.workspace }}/hosts/rust/tauri/tests/verify_once.js
+        run: |
+          target/release/axon-tauri-demo.exe | tee /tmp/verify-once.log
+          grep -q "VERIFY PASS" /tmp/verify-once.log
 
   tauri-host-macos:
     needs: changes

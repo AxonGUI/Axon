@@ -354,6 +354,10 @@ fn axon_handle(
 }
 
 const VERIFY_SCRIPT: &str = r#"(() => {
+  // 同一文档只启动一个验证循环：Windows 上同 URL 导航会让 on_page_load(Finished)
+  // 再触发一次，第二次注入的轮询会和第一次并发调用 __axonVerify（抢同一页的状态）。
+  if (window.__AXON_VERIFY_STARTED) return;
+  window.__AXON_VERIFY_STARTED = true;
   const t0 = Date.now();
   const iv = setInterval(() => {
     const fn = window.__axonVerify;
@@ -719,12 +723,22 @@ pub fn builder(
                     "tauri://localhost/index.html".to_string()
                 }
             };
+            let target: tauri::Url = url.parse().expect("合法 URL");
             for (l, window) in app.webview_windows() {
                 // bad 窗必须留在自己的 404 URL 上，不能被统一导航成主页面。
                 if l == "bad" {
                     continue;
                 }
-                let _ = window.navigate(url.parse().expect("合法 URL"));
+                // 已经在目标地址上就不要再 navigate：WebView2 对同 URL 导航会再触发一次
+                // on_page_load(Finished)（同一文档），验收脚本因此被注入两遍。
+                if window
+                    .url()
+                    .map(|current| current == target)
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                let _ = window.navigate(target.clone());
             }
             for (label, window) in app.webview_windows() {
                 state.cross.register_window(&label, window.clone());

@@ -77,8 +77,12 @@ pub fn from_file(path: PathBuf) -> String {
 }
 
 pub fn token_from_url(url: &str) -> Option<String> {
+    // Windows 上 `http://axon.localhost/asset/...` 会被 wry 的协议适配还原成
+    // `axon://localhost/asset/...` 再交给协议处理函数（wry custom_protocol_workaround::revert_uri_work_around），
+    // 所以两种写法都要认；只认前者会让 Windows 上所有资产请求都 404。
     let rest = url
         .strip_prefix("axon://asset/")
+        .or_else(|| url.strip_prefix("axon://localhost/asset/"))
         .or_else(|| url.strip_prefix("http://axon.localhost/asset/"))
         .or_else(|| url.strip_prefix("https://axon.localhost/asset/"))?;
     let token = rest.split(['/', '?', '#']).next()?;
@@ -185,3 +189,37 @@ pub fn serve(url: &str, range_header: Option<&str>) -> Option<AssetResponse> {
 
 /// 32x16 的纯色 PNG（与 Python 测试的 `_tiny_png` 同尺寸/同色）。
 pub const TINY_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAHUlEQVR4nGMwCdxEU8QwasGoBaMWjFowasFQsAAA6HRuH7IAL9sAAAAASUVORK5CYII=";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Windows 上 wry 把 `http://axon.localhost/asset/x` 还原成 `axon://localhost/asset/x`
+    /// 再交给协议处理函数——这一形态也必须认出 token。
+    #[test]
+    fn token_from_url_accepts_windows_reverted_form() {
+        for url in [
+            "axon://asset/abc123/blob.bin",
+            "axon://localhost/asset/abc123/blob.bin",
+            "http://axon.localhost/asset/abc123/blob.bin",
+            "https://axon.localhost/asset/abc123/blob.bin",
+        ] {
+            assert_eq!(token_from_url(url).as_deref(), Some("abc123"), "{url}");
+        }
+    }
+
+    #[test]
+    fn serve_reads_bytes_after_windows_revert() {
+        let url = from_bytes(vec![1, 2, 3, 4], "blob.bin");
+        let token = token_from_url(&url).expect("登记的 URL 能解析");
+        let reverted = format!("axon://localhost/asset/{token}/blob.bin");
+        let (status, headers, body) = serve(&reverted, None).expect("命中资产");
+        assert_eq!(status, 200);
+        assert_eq!(body, vec![1, 2, 3, 4]);
+        assert!(headers
+            .iter()
+            .any(|(k, v)| k == "content-length" && v == "4"));
+        assert!(release(&reverted));
+        assert!(serve(&reverted, None).is_none());
+    }
+}
