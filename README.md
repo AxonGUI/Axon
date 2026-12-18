@@ -11,22 +11,22 @@
 [![docs](https://img.shields.io/badge/%E8%AF%B4%E6%98%8E%E4%B9%A6-GitHub%20Pages-3451b2)](https://axongui.github.io/)
 [![release](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
-用 Python 写后端、用 Web 写界面的混合桌面框架：一个 `QWebEngineView` 里跑你的前端，
-Python 对象通过 QWebChannel 双向暴露成「语法糖」，两端都能像调本地对象一样调对方。
+用宿主代码（Python / Rust）写后端、用 Web 写界面的混合桌面框架：宿主进程里跑你的逻辑（Python 可选 PySide6 / pywebview，Rust 可选 Tauri 2），网页跑在它的 WebView 里；
+两边的对象双向暴露成「语法糖」，两端都能像调本地对象一样调对方。
 
 ```python
-# Python: 调前端
+# 宿主（Python）: 调前端
 Axon("main").UserCard.render({"name": "Ada"})     # JS: UserCard.render(...)
 await Axon("main").UserCard.theme                 # 读 JS 属性
 
-# 前端: 调 Python
+# 前端: 调宿主
 await Axon.Users.add("Ada", 36)                   # 调用 @AxonController("main") 的方法
-await Axon.Users.count                            # 读 Python 属性
+await Axon.Users.count                            # 读宿主属性
 await Axon.Users.add(["Ada", 36])                 # 打包写法（要带 kwargs / timeout 时用）
 ```
 
-- 运行时：PySide6 6.7 – 6.x（QtWebEngine，上限 < 7.0）+ 任意前端（模板用 Vue 3 + Vite）
-- Python：3.12 / 3.13 / 3.14 / 3.15（安装元数据写 `>=3.12,<3.16`，跟 PySide6 实际发布的轮子对齐）
+- 宿主：PySide6 6.7 – 6.x（Qt WebEngine，上限 < 7.0）/ pywebview 6.2+（系统 WebView）/ Tauri 2（Rust 宿主，系统 WebView）+ 任意前端（模板用 Vue 3 + Vite）
+- Python：3.12 / 3.13 / 3.14 / 3.15（安装元数据写 `>=3.12,<3.16`，跟 PySide6 实际发布的轮子对齐）；Rust 宿主用 `hosts/rust/tauri` 与 `sdk/rust`，要求 stable 工具链
 - License：MIT
 
 ## 在线文档（中文 / English）
@@ -37,11 +37,11 @@ await Axon.Users.add(["Ada", 36])                 # 打包写法（要带 kwargs
 同一个站点有两种形态, 不需要两个站点:
 
 - **浏览器直接打开** -> 纯说明书, 只有代码;
-- **用说明书的桌面客户端打开** -> 按钮真的调用 Python 后端, 并把消息流逐条显示出来。
+- **用说明书的桌面客户端打开** -> 按钮真的调用宿主后端, 并把消息流逐条显示出来。
 
 ## 下载
 
-[Releases](https://github.com/AxonGUI/Axon/releases) 里每个版本都带三类产物:
+[Releases](https://github.com/AxonGUI/Axon/releases) 里每个版本都带两类产物:
 
 | 产物 | 用途 |
 | --- | --- |
@@ -57,7 +57,7 @@ await Axon.Users.add(["Ada", 36])                 # 打包写法（要带 kwargs
 | --- | --- |
 | [AxonGUI/Axon](https://github.com/AxonGUI/Axon) | 框架本体：通道、控制器、事件、Store、语法糖 |
 | [AxonGUI/AxonShell](https://github.com/AxonGUI/AxonShell) | 可选的窗口外观层（`pip install axon-shell`）：无边框窗口、拖拽/缩放命中、窗口控制、原生菜单 |
-| [AxonGUI/templates](https://github.com/AxonGUI/templates) | 项目模板：Vue 3 / React 19 / Angular 20，`axon-gui init` 自动取用 |
+| [AxonGUI/templates](https://github.com/AxonGUI/templates) | 项目模板：10 套（PySide6 / pywebview / Tauri 2 × Vue 3 / React 19 / Angular 22）；`axon-gui init` 取 Python 宿主的 7 套，Tauri 3 套从仓库克隆 |
 | [AxonGUI/axongui.github.io](https://github.com/AxonGUI/axongui.github.io) | 说明书站（含可交互示例与桌面客户端打包） |
 
 外观层单独成包，是因为窗口 chrome 属于「应用长什么样」，不属于「通道怎么走」。想用自己画的标题栏就装 `axon-shell`，只要能力就不要多一个依赖。
@@ -66,8 +66,10 @@ await Axon.Users.add(["Ada", 36])                 # 打包写法（要带 kwargs
 
 | 目录 | 内容 |
 | --- | --- |
-| `core-py/axon/` | Python 运行时：`AxonGUI`（窗口）、`Axon`（调 JS 的语法糖）、`AxonController`（注册 Python 控制器）、`AxonStore`、`AxonEvent`、`AxonMagicGUI` |
-| `core-js/lib/` | 前端运行时：`AxonInit`、`Axon`（调 Python 的 Proxy）、`AxonController`、`AxonStore`、`AxonEvent` |
+| `core-py/axon/` | Python 运行时：`AxonGUI`（Qt 窗口）、`Axon`（调 JS 的语法糖）、`AxonController`（注册 Python 控制器）、`AxonStore`、`AxonEvent`、`AxonMagicGUI` |
+| `hosts/python/` | Python 宿主适配层：`pyside6`（Qt WebEngine）与 `pywebview`（系统 WebView），以 `axon.hosts.*` 导入 |
+| `hosts/rust/tauri/` + `sdk/rust/` | Rust 宿主（Tauri 2）与 Rust 控制器 SDK（`axon-controller`、`axon-tauri-host` 等） |
+| `core-js/lib/` | 前端运行时：`AxonInit`、`Axon`（调宿主的 Proxy）、`AxonController`、`AxonStore`、`AxonEvent` |
 | `assets/` | 图标：母版 `axon-mark.svg`（A 字 + 中间那条通道）、无底板字形 `axon-mark-glyph.svg`、旧图标矢量化 `axon-mark-legacy.svg`；`tools/make_icons.py` 由母版生成 PNG / `axon.ico` / 组织头像，文档站 favicon、exe 图标、窗口图标、模板页 logo 全部同源 |
 | `tools/make_icons.py` | 改图标只改母版，然后跑一次它，所有副本重生成 |
 | `core-py/axon/cli.py` | `axon-gui init`：从 templates 仓取模板，把运行时 vendor 进项目 |
@@ -103,21 +105,21 @@ cd core-js && npm ci && npm run build && cd ..   # 前端运行时 -> dist/
 不是「写完没跑过」：仓库里有两层自动化验证，都是真实依赖、真实窗口、真实通道。
 
 ```bash
-core-py/.venv/bin/python core-py/tests/run_web_tests.py        # 37 条接口断言(真 WebEngine)
-core-py/.venv/bin/python core-py/tests/run_multi_window_tests.py  # 18 条跨窗口断言(两个真窗口)
+core-py/.venv/bin/python core-py/tests/run_web_tests.py        # 76 条接口断言(真 WebEngine；pywebview 宿主 74 条)
+core-py/.venv/bin/python core-py/tests/run_multi_window_tests.py  # 37 条跨窗口断言(两个真窗口)
 ```
 
 模板与说明书各有自己的验证：模板仓跑 `tools/verify_template.py`（真窗口点按钮），
 说明书仓跑 `scripts/verify_docs.py` / `verify_offline.py`。
 
-最近一次：`37/37` 接口断言、`18/18` 跨窗口断言、三套模板契约测试全过。
+最近一次：`76/76` 接口断言（PySide6 宿主）、`74/74`（pywebview 宿主）、`37/37` 跨窗口断言、10 套模板构建与契约测试全过。
 
 ## 状态
 
 个人项目，API 还在动：核心通道（调用/属性/事件/Store/主线程）已经端到端跑通，
 Linux / Windows / macOS（arm64 + Intel）三平台都有回归脚本，macOS 还会在 CI 上做真窗口可见性检查。
 渲染进程崩溃与通道中途断开也有确定行为（`AxonChannelLostError` + `renderProcessCrashed` 事件 + 自动重载），
-不是让调用永远悬着。PyPI 上是 `axon-gui` 5.8.9，npm 上是 `axon-gui@1.5.7`。
+不是让调用永远悬着。PyPI 上是 `axon-gui` 6.0.15，npm 上是 `axon-gui@2.0.15`；三套宿主对网页暴露同一套消息语义，差异见[宿主能力矩阵](https://axongui.github.io/guide/hosts)。
 适合当架构参考或直接读源码改造，不建议现在作为生产依赖引入。
 
 ---

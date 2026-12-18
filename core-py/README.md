@@ -1,8 +1,10 @@
-# axon-gui (Python side)
+# axon-gui (Python hosts)
 
-The Python runtime of [Axon](https://github.com/AxonGUI/Axon): `AxonGUI` opens a
-`QWebEngineView` with a QWebChannel attached, `AxonController` exposes Python objects to the
-frontend, and `Axon` calls objects the frontend exposed.
+The Python runtime of [Axon](https://github.com/AxonGUI/Axon): `AxonGUI` opens a `QWebEngineView` with
+a QWebChannel attached (PySide6 host); `PyWebviewHost` (from `axon.hosts.pywebview`) opens a system
+WebView window (pywebview host). `AxonController` exposes Python objects to the frontend, and `Axon`
+calls objects the frontend exposed. On the Rust host (Tauri), the equivalent host-side API lives in
+`sdk/rust` (`axon-controller`).
 
 ```python
 import controller  # your @AxonController definitions
@@ -22,8 +24,10 @@ Docs and live examples: <https://axongui.github.io/en/> · 中文文档：<https
 
 ## 中文
 
-Axon 的 Python 运行时：`AxonGUI` 开一个挂了 QWebChannel 的 `QWebEngineView`，
+Axon 的 Python 运行时：`AxonGUI` 开一个挂了 QWebChannel 的 `QWebEngineView`（PySide6 宿主）；
+`PyWebviewHost`（`axon.hosts.pywebview`）开一个系统 WebView 窗口（pywebview 宿主）。
 `AxonController` 把 Python 对象暴露给前端，`Axon` 反过来调前端暴露的对象。
+Rust 宿主（Tauri）的宿主侧接口在 `sdk/rust`（`axon-controller`）。
 
 ```python
 import controller  # 你的 @AxonController 定义

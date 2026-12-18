@@ -26,9 +26,9 @@ Python 适配仍以 `axon.hosts.<框架>` 为公开导入路径——`core-py/py
 
 | 宿主 | Python 适配 | 前端传输 | 原生宿主 | 能力（caps） |
 | --- | --- | --- | --- | --- |
-| Qt（PySide6） | `hosts/python/pyside6/` | `core-js/lib/hosts/pyside6.ts` | —（随 PySide6 轮子） | `window.multi` `window.control` `window.screens` `scheme.range` `renderCrash` |
-| pywebview | `hosts/python/pywebview/` | `core-js/lib/hosts/pywebview.ts` | — | `window.control` `window.multi` `window.screens` `window.frameless` |
-| Tauri 2 | —（宿主在 Rust 侧） | `core-js/lib/hosts/tauri.ts` | `hosts/rust/tauri/` | `codec` `window.control`（托盘可用时 `+tray`） |
+| Qt（PySide6） | `hosts/python/pyside6/` | `core-js/lib/hosts/pyside6.ts` | —（随 PySide6 轮子） | `asset` `codec` `window.multi` `window.control` `window.screens` `window.frameless` `window.drag` `window.menu` `scheme.range` `renderCrash` |
+| pywebview | `hosts/python/pywebview/` | `core-js/lib/hosts/pywebview.ts` | — | `asset` `codec` `window.control` `window.multi` `window.screens` `window.frameless` |
+| Tauri 2 | —（宿主在 Rust 侧） | `core-js/lib/hosts/tauri.ts` | `hosts/rust/tauri/` | `asset` `scheme.range` `window.control`（`codec`、`window.screens` 可用时；托盘可用时 `+tray`） |
 
 控制器 SDK（与宿主解耦，任意语言可当控制器）：`sdk/node`、`sdk/go`、`sdk/dotnet`、`sdk/rust`。
 
