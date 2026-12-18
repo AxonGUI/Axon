@@ -1,17 +1,18 @@
 # axon-gui (frontend runtime)
 
-The frontend half of [Axon](https://github.com/AxonGUI/Axon): a Proxy-based API that makes Python
-objects in the same window look like local objects — `await Axon.Calc.add(2, 3)` really is a
-QWebChannel round trip — plus events and a key-value store shared across windows.
+The frontend half of [Axon](https://github.com/AxonGUI/Axon): a Proxy-based API that makes objects in
+the host process (Python or Rust) look like local objects — `await Axon.Calc.add(2, 3)` really is a
+round trip over the host channel (QWebChannel, the system WebView bridge, or Tauri IPC) — plus events
+and a key-value store shared across windows.
 
 ```ts
 import { Axon, AxonInit } from "axon-gui";
 
 const status = await AxonInit();          // handshake; returns { connected, ready, reason, ... }
-if (!status.ready) console.warn("no Python backend:", status.reason);
+if (!status.ready) console.warn("no host backend:", status.reason);
 
-await Axon.Calc.add(2, 3);                // a method of @AxonController(...) on the Python side
-await Axon.Calc.count;                    // a Python property
+await Axon.Calc.add(2, 3);                // a method of @AxonController(...) on the host side
+await Axon.Calc.count;                    // a host property
 await Axon.Calc.add([2, 3]);              // packed form, when you need kwargs or a timeout
 ```
 
@@ -26,18 +27,18 @@ Docs and live examples: <https://axongui.github.io/en/> · 中文文档：<https
 
 ## 中文
 
-Axon 的前端运行时：用 Proxy 把同一窗口里的 Python 对象伪装成本地对象
-（`await Axon.Calc.add(2, 3)` 真的是一次 QWebChannel 往返），另有事件与跨窗口共享的
-key-value Store。
+Axon 的前端运行时：用 Proxy 把宿主进程（Python 或 Rust）里的对象伪装成本地对象
+（`await Axon.Calc.add(2, 3)` 真的是一次宿主通道往返：QWebChannel / 系统 WebView 桥 / Tauri IPC），
+另有事件与跨窗口共享的 key-value Store。
 
 ```ts
 import { Axon, AxonInit } from "axon-gui";
 
 const status = await AxonInit();          // 握手；返回 { connected, ready, reason, ... }
-if (!status.ready) console.warn("没有 Python 后端:", status.reason);
+if (!status.ready) console.warn("没有宿主后端:", status.reason);
 
-await Axon.Calc.add(2, 3);                // Python 侧 @AxonController(...) 的方法
-await Axon.Calc.count;                    // Python 属性
+await Axon.Calc.add(2, 3);                // 宿主侧 @AxonController(...) 的方法
+await Axon.Calc.count;                    // 宿主属性
 await Axon.Calc.add([2, 3]);              // 打包写法，需要 kwargs 或超时时用
 ```
 
