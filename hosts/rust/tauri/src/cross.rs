@@ -54,7 +54,10 @@ impl Cross {
     }
 
     pub fn window(&self, label: &str) -> Option<WebviewWindow> {
-        self.windows.lock().ok().and_then(|map| map.get(label).cloned())
+        self.windows
+            .lock()
+            .ok()
+            .and_then(|map| map.get(label).cloned())
     }
 
     /// 前端回包先到这里：命中跨窗口等待表就唤醒，否则仍归 `js::call`。
@@ -206,7 +209,13 @@ impl Cross {
     }
 
     /// 给所有窗口发事件（可排除若干），返回送达窗口数。
-    pub fn emit_all(&self, event: &str, extra: &[Value], exclude: &[String], timeout: Duration) -> usize {
+    pub fn emit_all(
+        &self,
+        event: &str,
+        extra: &[Value],
+        exclude: &[String],
+        timeout: Duration,
+    ) -> usize {
         let mut args = vec![Value::String(event.to_string())];
         args.extend_from_slice(extra);
         let mut count = 0;
@@ -218,7 +227,15 @@ impl Cross {
                 continue;
             };
             if self
-                .send_inbound(&window, "call", "AxonEvent", "dispatchEvent", &args, &Map::new(), timeout)
+                .send_inbound(
+                    &window,
+                    "call",
+                    "AxonEvent",
+                    "dispatchEvent",
+                    &args,
+                    &Map::new(),
+                    timeout,
+                )
                 .is_ok()
             {
                 count += 1;
@@ -228,13 +245,27 @@ impl Cross {
     }
 
     /// 只给一个窗口发事件。
-    pub fn emit_to(&self, web: &str, event: &str, extra: &[Value], timeout: Duration) -> Result<Value, String> {
+    pub fn emit_to(
+        &self,
+        web: &str,
+        event: &str,
+        extra: &[Value],
+        timeout: Duration,
+    ) -> Result<Value, String> {
         let Some(window) = self.window(web) else {
             return Err(format!("unknown_window:{web}"));
         };
         let mut args = vec![Value::String(event.to_string())];
         args.extend_from_slice(extra);
-        self.send_inbound(&window, "call", "AxonEvent", "dispatchEvent", &args, &Map::new(), timeout)
+        self.send_inbound(
+            &window,
+            "call",
+            "AxonEvent",
+            "dispatchEvent",
+            &args,
+            &Map::new(),
+            timeout,
+        )
     }
 
     fn handle(self: &Arc<Self>, data: &Value) -> Result<Value, InvokeError> {

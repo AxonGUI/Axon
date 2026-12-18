@@ -652,7 +652,11 @@ pub fn builder(
                         .unwrap_or_else(|| "main".into())
                 }
             });
-            crate::runtime::init(app.handle().clone(), Arc::clone(&state.cross), main_label.clone());
+            crate::runtime::init(
+                app.handle().clone(),
+                Arc::clone(&state.cross),
+                main_label.clone(),
+            );
             let tray_ok = tauri::tray::TrayIconBuilder::new()
                 .icon(tauri::image::Image::new_owned(
                     vec![0u8; 16 * 16 * 4],

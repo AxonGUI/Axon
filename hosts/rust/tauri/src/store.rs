@@ -79,13 +79,7 @@ pub fn write(id: &str, key: &str, value: Value) {
     let controller = format!("__AxonStore_{id}__");
     let args = vec![Value::String(key.to_string()), value];
     for web in webs {
-        let _ = crate::runtime::call_js(
-            &web,
-            &controller,
-            "setFromPeer",
-            args.clone(),
-            1500,
-        );
+        let _ = crate::runtime::call_js(&web, &controller, "setFromPeer", args.clone(), 1500);
     }
 }
 

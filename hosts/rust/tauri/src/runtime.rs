@@ -77,8 +77,7 @@ pub fn run_on_main_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'sta
     let _ = r.app.run_on_main_thread(move || {
         let _ = tx.send(f());
     });
-    rx.recv()
-        .expect("主线程任务没有执行（宿主事件循环已退出）")
+    rx.recv().expect("主线程任务没有执行（宿主事件循环已退出）")
 }
 
 /// 把一段 JS 注入窗口。工作线程里调用会切回主线程——WebKitGTK 下从工作线程
@@ -265,7 +264,8 @@ pub fn emit(event: &str, args: &[Value], exclude: &[String]) -> usize {
     let Ok(r) = runtime() else {
         return 0;
     };
-    r.cross.emit_all(event, args, exclude, Duration::from_millis(3000))
+    r.cross
+        .emit_all(event, args, exclude, Duration::from_millis(3000))
 }
 
 /// 只给一个窗口发事件，等它的回执。
