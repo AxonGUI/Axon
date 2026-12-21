@@ -10,10 +10,10 @@ codec、事件、跨窗口）与宿主无关，宿主只决定**窗口能力**�
 | 语言 | 位置 | 例子 |
 | --- | --- | --- |
 | Python（适配层） | `hosts/python/<框架>/` | `pyside6/`、`pywebview/` |
-| 前端传输 | `core-js/lib/hosts/<框架>.ts` | `qt.ts`、`pywebview.ts`、`tauri.ts` |
-| 原生宿主 | `hosts/<语言>/<框架>/` | `hosts/rust/tauri/` |
+| 前端传输 | `core-js/lib/hosts/<框架>.ts` | `qt.ts`、`pywebview.ts`、`tauri.ts`、`mygo.ts` |
+| 原生宿主 | `hosts/<语言>/<框架>/` | `hosts/rust/tauri/`、`hosts/go/mygo/` |
 
-三种语言的宿主实现都在本目录：`hosts/python/` 与 `hosts/rust/<框架>/` 并列。
+宿主实现按语言分目录：`hosts/python/`、`hosts/rust/<框架>/` 与 `hosts/go/<框架>/` 并列。
 Python 适配仍以 `axon.hosts.<框架>` 为公开导入路径——`core-py/pyproject.toml` 的
 `package-dir` 把 `hosts/python/<框架>` 映射进 wheel，所以导入路径不变。
 `hosts/README.md` 是索引，别只改一个地方。
@@ -29,6 +29,7 @@ Python 适配仍以 `axon.hosts.<框架>` 为公开导入路径——`core-py/py
 | Qt（PySide6） | `hosts/python/pyside6/` | `core-js/lib/hosts/pyside6.ts` | —（随 PySide6 轮子） | `asset` `codec` `window.multi` `window.control` `window.screens` `window.frameless` `window.drag` `window.menu` `scheme.range` `renderCrash` |
 | pywebview | `hosts/python/pywebview/` | `core-js/lib/hosts/pywebview.ts` | — | `asset` `codec` `window.control` `window.multi` `window.screens` `window.frameless` |
 | Tauri 2 | —（宿主在 Rust 侧） | `core-js/lib/hosts/tauri.ts` | `hosts/rust/tauri/` | `asset` `scheme.range` `window.control`（`codec`、`window.screens` 可用时；托盘可用时 `+tray`） |
+| MyGo（Go） | —（宿主在 Go 侧） | `core-js/lib/hosts/mygo.ts` | `hosts/go/mygo/` | `asset` `scheme.range` `window.control`（`codec` 默认开、`window.screens` 有显示器时） |
 
 控制器 SDK（与宿主解耦，任意语言可当控制器）：`sdk/node`、`sdk/go`、`sdk/dotnet`、`sdk/rust`。
 
@@ -37,5 +38,6 @@ Python 适配仍以 `axon.hosts.<框架>` 为公开导入路径——`core-py/py
 见 [`spec/adding-a-host.md`](../spec/adding-a-host.md)。核心纪律只有两条：
 
 1. **caps 只声明真能用的**——声明了但没实现的能力，契约测试与文档都救不了你；
-2. 新宿主必须进 `core-py/tests/run_host_caps_tests.py` 的 `EXPECTED`，并把
-   `AxonDocs/web/guide/hosts.md`（中英）的矩阵补上。
+2. Python 宿主必须进 `core-py/tests/run_host_caps_tests.py` 的 `EXPECTED`，并把
+   `AxonDocs/web/guide/hosts.md`（中英）的矩阵补上；非 Python 宿主（Rust / Go）由自带验证台
+   的 `__axonExpectedCaps` `need` / `forbid` 与三平台冒烟守住同一份矩阵。

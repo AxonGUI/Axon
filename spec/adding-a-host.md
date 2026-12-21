@@ -29,7 +29,7 @@
 | --- | --- |
 | Python 适配层 | `hosts/python/<框架>/`（`__init__.py` 导出 `Pyside6Host` 这类类；wheel 里是 `axon.hosts.<框架>`） |
 | 前端传输 | `core-js/lib/hosts/<框架>.ts`（实现 `IAxonTransport`） |
-| 原生宿主 | `hosts/<语言>/<框架>/`（例如 `hosts/rust/tauri/`） |
+| 原生宿主 | `hosts/<语言>/<框架>/`（例如 `hosts/rust/tauri/`、`hosts/go/mygo/`） |
 
 `hosts/README.md` 是索引表，新增后同步更新。
 
@@ -75,15 +75,16 @@ onSignal(kind, cb): () => void;              // 下行：reply / ready
   `window.drag`、`window.frameless`、`window.menu`、`window.multi`、`window.screens`；
   其中 `tray` 只在托盘**真正创建成功**时条件声明（能力名是 `tray`，不是 `window.tray`）；
   `sync` 与 `devtools` 不在词表里，任何宿主都不许声明；
-- 在 `core-py/tests/run_host_caps_tests.py` 的 `EXPECTED` 里加你的集合——不加，
-  CI 会红；加了但不实现，是你在骗自己；
+- Python 宿主在 `core-py/tests/run_host_caps_tests.py` 的 `EXPECTED` 里加你的集合——不加，
+  CI 会红；加了但不实现，是你在骗自己；非 Python 宿主在自己的验证台用
+  `__axonExpectedCaps` 的 `need` / `forbid` 断言同一份期望集；
 - 文档矩阵 `AxonDocs/web/guide/hosts.md`（中英）同步；
 - 不支持的操作抛 `AxonCapabilityError`，不要静默 no-op。
 
 ### 2.5 验收（缺一层不算过）
 
 1. 无 GUI 单元测试：照 `core-py/tests/run_pywebview_host_tests.py` 的写法（假窗口 + 断言 caps/分派）；
-2. 真窗口冒烟：照 `core-py/tests/run_pywebview_smoke.py` 与 `hosts/rust/tauri/smoke` 的写法，
+2. 真窗口冒烟：照 `core-py/tests/run_pywebview_smoke.py`、`hosts/rust/tauri/smoke` 与 `hosts/go/mygo` 的写法，
    断言 `hello → call → reply` 与 codec 往返；
 3. CI 作业：至少 Linux 真窗口（xvfb/offscreen），WebView 类宿主尽量加 Windows/macOS；
 4. 文档：`AxonDocs/web/guide/hosts.md` 中英矩阵 + `notes/verified.md` 读数。

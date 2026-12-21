@@ -6,12 +6,12 @@
 
 # Axon（分发包名 `axon-gui`）
 
-[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%206.0.18-3451b2)](https://pypi.org/project/axon-gui/)
-[![npm](https://img.shields.io/badge/npm-axon--gui%202.0.18-cb3837)](https://www.npmjs.com/package/axon-gui)
+[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%206.0.19-3451b2)](https://pypi.org/project/axon-gui/)
+[![npm](https://img.shields.io/badge/npm-axon--gui%202.0.19-cb3837)](https://www.npmjs.com/package/axon-gui)
 [![docs](https://img.shields.io/badge/%E8%AF%B4%E6%98%8E%E4%B9%A6-GitHub%20Pages-3451b2)](https://axongui.github.io/)
 [![release](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
-用宿主代码（Python / Rust）写后端、用 Web 写界面的混合桌面框架：宿主进程里跑你的逻辑（Python 可选 PySide6 / pywebview，Rust 可选 Tauri 2），网页跑在它的 WebView 里；
+用宿主代码（Python / Rust / Go）写后端、用 Web 写界面的混合桌面框架：宿主进程里跑你的逻辑（Python 可选 PySide6 / pywebview，Rust 可选 Tauri 2，Go 可选 MyGo），网页跑在它的 WebView 里；
 两边的对象双向暴露成「语法糖」，两端都能像调本地对象一样调对方。
 
 ```python
@@ -25,8 +25,8 @@ await Axon.Users.count                            # 读宿主属性
 await Axon.Users.add(["Ada", 36])                 # 打包写法（要带 kwargs / timeout 时用）
 ```
 
-- 宿主：PySide6 6.7 – 6.x（Qt WebEngine，上限 < 7.0）/ pywebview 6.2+（系统 WebView）/ Tauri 2（Rust 宿主，系统 WebView）+ 任意前端（模板用 Vue 3 + Vite）
-- Python：3.12 / 3.13 / 3.14 / 3.15（安装元数据写 `>=3.12,<3.16`，跟 PySide6 实际发布的轮子对齐）；Rust 宿主用 `hosts/rust/tauri` 与 `sdk/rust`，要求 stable 工具链
+- 宿主：PySide6 6.7 – 6.x（Qt WebEngine，上限 < 7.0）/ pywebview 6.2+（系统 WebView）/ Tauri 2（Rust 宿主，系统 WebView）/ MyGo（Go 宿主，系统 WebView）+ 任意前端（模板用 Vue 3 + Vite）
+- Python：3.12 / 3.13 / 3.14 / 3.15（安装元数据写 `>=3.12,<3.16`，跟 PySide6 实际发布的轮子对齐）；Rust 宿主用 `hosts/rust/tauri` 与 `sdk/rust`，要求 stable 工具链；Go 宿主用 `hosts/go/mygo`，要求 Go 1.27+（MyGo 的约束）
 - License：MIT
 
 ## 在线文档（中文 / English）
@@ -69,6 +69,7 @@ await Axon.Users.add(["Ada", 36])                 # 打包写法（要带 kwargs
 | `core-py/axon/` | Python 运行时：`AxonGUI`（Qt 窗口）、`Axon`（调 JS 的语法糖）、`AxonController`（注册 Python 控制器）、`AxonStore`、`AxonEvent`、`AxonMagicGUI` |
 | `hosts/python/` | Python 宿主适配层：`pyside6`（Qt WebEngine）与 `pywebview`（系统 WebView），以 `axon.hosts.*` 导入 |
 | `hosts/rust/tauri/` + `sdk/rust/` | Rust 宿主（Tauri 2）与 Rust 控制器 SDK（`axon-controller`、`axon-tauri-host` 等） |
+| `hosts/go/mygo/` + `sdk/go/` | MyGo 宿主（Go，含 `Host` 内核）与 Go 控制器 SDK（含 `Host` 接口） |
 | `core-js/lib/` | 前端运行时：`AxonInit`、`Axon`（调宿主的 Proxy）、`AxonController`、`AxonStore`、`AxonEvent` |
 | `assets/` | 图标：母版 `axon-mark.svg`（A 字 + 中间那条通道）、无底板字形 `axon-mark-glyph.svg`、旧图标矢量化 `axon-mark-legacy.svg`；`tools/make_icons.py` 由母版生成 PNG / `axon.ico` / 组织头像，文档站 favicon、exe 图标、窗口图标、模板页 logo 全部同源 |
 | `tools/make_icons.py` | 改图标只改母版，然后跑一次它，所有副本重生成 |
@@ -109,6 +110,8 @@ core-py/.venv/bin/python core-py/tests/run_web_tests.py        # 76 条接口断
 core-py/.venv/bin/python core-py/tests/run_multi_window_tests.py  # 37 条跨窗口断言(两个真窗口)
 ```
 
+其他宿主各有验证台：Rust 宿主（`hosts/rust/tauri`）与 Go 宿主（`hosts/go/mygo`）的 Linux/Windows/macOS 冒烟、53 条验证台断言都在 CI 里跑。
+
 模板与说明书各有自己的验证：模板仓跑 `tools/verify_template.py`（真窗口点按钮），
 说明书仓跑 `scripts/verify_docs.py` / `verify_offline.py`。
 
@@ -119,7 +122,7 @@ core-py/.venv/bin/python core-py/tests/run_multi_window_tests.py  # 37 条跨窗
 个人项目，API 还在动：核心通道（调用/属性/事件/Store/主线程）已经端到端跑通，
 Linux / Windows / macOS（arm64 + Intel）三平台都有回归脚本，macOS 还会在 CI 上做真窗口可见性检查。
 渲染进程崩溃与通道中途断开也有确定行为（`AxonChannelLostError` + `renderProcessCrashed` 事件 + 自动重载），
-不是让调用永远悬着。PyPI 上是 `axon-gui` 6.0.18，npm 上是 `axon-gui@2.0.18`；三套宿主对网页暴露同一套消息语义，差异见[宿主能力矩阵](https://axongui.github.io/guide/hosts)。
+不是让调用永远悬着。PyPI 上是 `axon-gui` 6.0.19，npm 上是 `axon-gui@2.0.19`；四套宿主对网页暴露同一套消息语义，差异见[宿主能力矩阵](https://axongui.github.io/guide/hosts)。
 适合当架构参考或直接读源码改造，不建议现在作为生产依赖引入。
 
 ---

@@ -266,13 +266,12 @@ func describe(err error) *errorPayload {
 }
 
 func (t *target) invoke(msg request) (any, error) {
-	switch t.kind {
-	case 1:
+	if t.kind == 1 {
 		if msg.Op != "get" && msg.Op != "set" {
 			return nil, fmt.Errorf("%s: 属性只支持 get/set", t.name)
 		}
 		if msg.Op == "get" {
-			return t.field.Interface(), nil
+			return t.getValue()
 		}
 		var raw any
 		if len(msg.Value) > 0 {
@@ -280,29 +279,40 @@ func (t *target) invoke(msg request) (any, error) {
 				return nil, fmt.Errorf("AxonInvokeError: 读不懂 value: %w", err)
 			}
 		}
-		converted, err := coerce(raw, t.typ)
-		if err != nil {
-			return nil, err
-		}
-		t.field.Set(converted)
-		return nil, nil
+		return nil, t.setValue(raw)
 	}
+	return t.callValue(msg.Args, msg.Kwargs)
+}
 
-	if msg.Op != "call" {
-		return nil, fmt.Errorf("%s: 方法只支持 call", t.name)
+func (t *target) getValue() (any, error) {
+	return t.field.Interface(), nil
+}
+
+func (t *target) setValue(raw any) error {
+	converted, err := coerce(raw, t.typ)
+	if err != nil {
+		return err
+	}
+	t.field.Set(converted)
+	return nil
+}
+
+func (t *target) callValue(argsIn []any, kwargs map[string]any) (any, error) {
+	if t.kind != 0 {
+		return nil, fmt.Errorf("%s: 不是方法", t.name)
 	}
 	fnType := t.fn.Type()
 	if fnType.IsVariadic() {
 		return nil, &protocolError{"variadic_unsupported", t.name}
 	}
-	if len(msg.Kwargs) > 0 {
+	if len(kwargs) > 0 {
 		return nil, &protocolError{"kwargs_unsupported", t.name}
 	}
 	args := make([]reflect.Value, fnType.NumIn())
 	for i := 0; i < fnType.NumIn(); i++ {
 		var raw any
-		if i < len(msg.Args) {
-			raw = msg.Args[i]
+		if i < len(argsIn) {
+			raw = argsIn[i]
 		}
 		converted, err := coerce(raw, fnType.In(i))
 		if err != nil {

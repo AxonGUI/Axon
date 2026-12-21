@@ -121,3 +121,4 @@ function AxonChannelsReady(): boolean {
   );
 }
 export { TauriTransport } from "./hosts/tauri.ts";
+export { MyGoTransport } from "./hosts/mygo.ts";

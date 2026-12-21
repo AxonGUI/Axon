@@ -3,14 +3,14 @@
 > 状态：设计稿 v0.2 · 2026-12-10 · 未实现
 > 读者：框架维护者、实现者；不是用户文档（用户文档在 AxonDocs）
 
-这套文档定义 Axon 从「PySide6 + Python 单一宿主」走向「四个宿主 + 三份内核 + 一份规范」的完整设计。所有结论以本目录为准；实现与设计不一致时，先改设计再改代码。
+这套文档定义 Axon 从「PySide6 + Python 单一宿主」走向「多宿主 + 多份内核 + 一份规范」的完整设计。所有结论以本目录为准；实现与设计不一致时，先改设计再改代码。
 
 ## 一页结论
 
 - **宿主 = 后端主语言**。选定宿主，进程内控制器就用宿主语言写；其他语言一律 sidecar，走现有的多语言控制器协议（`spec/controller.md`），没有第五种机制。
-- **四种套餐**：PySide6+Python、pywebview+Python、Tauri v2+Rust、Qt6+C++。
-- **三份内核**：Python（前两个宿主共用）、Rust、C++。前端（`core-js`）一份，不变。
-- **一份规范 + 一套一致性套件**：三份内核由 `tests/run_web_tests.py` 与跨语言一致性断言当裁判。
+- **五种套餐**：PySide6+Python、pywebview+Python、Tauri v2+Rust、MyGo+Go、Qt6+C++。
+- **四份内核**：Python（前两个宿主共用）、Rust、Go（MyGo 宿主）、C++。前端（`core-js`）一份，不变。
+- **一份规范 + 一套一致性套件**：各份内核由 `tests/run_web_tests.py` 与跨语言一致性断言当裁判。
 - **同步调用只在 QWebChannel 宿主成立**；其余宿主 `sync=false`，API 形状从「返回值」降级为 Promise——这是唯一会传染到应用代码的差异。
 
 ## 文档索引
@@ -28,9 +28,9 @@
 
 1. 一套语义：控制器注册与生命周期、Proxy 语义、双端 async、编解码、错误类别、事件、多窗口绑定，在所有宿主上行为一致。
 2. 宿主之间，差异只允许出现在 `caps` 与 `session` 两个维度；不允许以宿主为由改 API 形状（`sync=false` 的 Promise 降级除外，且必须由 caps 声明）。
-3. 前端 `core-js` 只有一份，四个宿主共用；宿主差异由宿主注入的 transport 与 caps 吸收。
-4. 语义内核住在宿主里：Rust/C++ 宿主的语义就是 Rust/C++ 内核，不是「壳 + Python 语义」；Python 作为业务语言时，与 Node/Go 一样是 sidecar 控制器。
-5. 一致性套件是唯一裁判：三份内核、两种部署（进程内 / sidecar）都必须过同一套断言；「不适用」的 caps 断言每宿主显式列出，不许静默跳过。
+3. 前端 `core-js` 只有一份，所有宿主共用；宿主差异由宿主注入的 transport 与 caps 吸收。
+4. 语义内核住在宿主里：Rust/Go/C++ 宿主的语义就是对应语言的内核，不是「壳 + Python 语义」；Python 作为业务语言时，与 Node/Go 一样是 sidecar 控制器。
+5. 一致性套件是唯一裁判：各份内核、两种部署（进程内 / sidecar）都必须过同一套断言；「不适用」的 caps 断言每宿主显式列出，不许静默跳过。
 
 ## 与现有实现的关系
 
