@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Axon MyGo 验证台</title>
+    <style>body{font:13px/1.5 monospace;background:#111;color:#ddd}pre{white-space:pre-wrap}</style>
+  </head>
+  <body>
+    <pre id="out"></pre>
+    <script src="axon.bundle.js"></script>
+    <script>
+      AxonLib.setTransport(new AxonLib.MyGoTransport());
+      window.__axonTransportPromise = Promise.resolve();
+      const command = (op, arg) =>
+        window.mygo.call("AxonHost.Command", op, JSON.stringify(arg || {}));
+      window.__axonRecorded = (name, ok) => {
+        try { command("verify_progress", { name, ok }).catch(() => {}); } catch (_) {}
+      };
+      window.__axonExpectedCaps = { need: ["codec", "window.control", "window.screens", "asset", "scheme.range"], forbid: ["sync", "window.frameless", "window.drag", "window.menu", "renderCrash"] };
+
+      window.__axonHostChecks = async function () {
+        if (typeof window.mygo?.call !== "function") return [];
+        const out = [];
+        const guard = async (name, fn) => {
+          try {
+            const r = await fn();
+            out.push(Object.assign({ name }, r));
+          } catch (e) {
+            out.push({ name, ok: false, detail: String(e && e.message ? e.message : e) });
+          }
+        };
+        await guard("window/screens", async () => {
+          const screens = JSON.parse(await command("screens"));
+          const ok = Array.isArray(screens) && screens.length > 0 &&
+            screens.every((s) => typeof s.width === "number" && s.width > 0 &&
+              typeof s.height === "number" && s.height > 0 &&
+              typeof s.scale === "number" && s.scale > 0 &&
+              typeof s.primary === "boolean");
+          return { ok, detail: JSON.stringify(screens) };
+        });
+        await guard("window/state_geometry", async () => {
+          const st = JSON.parse(await command("window_state", { label: "main" }));
+          const ok = !!st && typeof st.x === "number" && typeof st.y === "number" &&
+            typeof st.width === "number" && st.width > 0 &&
+            typeof st.height === "number" && st.height > 0 &&
+            typeof st.visible === "boolean" &&
+            typeof st.alwaysOnTop === "boolean" && typeof st.resizable === "boolean" &&
+            typeof st.on_top === "undefined" && typeof st.scale === "undefined" &&
+            ["visible", "minimized", "maximized", "fullscreen", "focused", "alwaysOnTop", "resizable", "x", "y", "width", "height"].every((k) => k in st);
+          return { ok, detail: JSON.stringify(st) };
+        });
+        await guard("load/last_load", async () => {
+          const ll = JSON.parse(await command("last_load", { label: "main" }));
+          const ok = !!ll && ll.ok === true && typeof ll.url === "string" && ll.url.length > 0;
+          return { ok, detail: JSON.stringify(ll) };
+        });
+        await guard("load/last_load_failed", async () => {
+          const bad = JSON.parse(await command("last_load", { label: "bad" }));
+          const ok = !!bad && bad.ok === false && typeof bad.url === "string" && bad.url.length > 0;
+          return { ok, detail: JSON.stringify(bad) };
+        });
+        return out;
+      };
+    </script>
+    <script src="tests.js"></script>
+    <script>
+      (function () {
+        let sent = false;
+        setInterval(async function () {
+          if (sent || !window.__done || typeof window.mygo?.call !== "function") return;
+          sent = true;
+          const results = window.__results || [];
+          const failed = results.filter(function (r) { return r.skipped ? false : !r.ok; });
+          const skipped = results.filter(function (r) { return r.skipped; });
+          const summary = {
+            total: results.length,
+            failed: failed.length,
+            skipped: skipped.length,
+            failures: failed.map(function (r) { return r.name + ": " + r.detail; }),
+          };
+          try {
+            await command("verify_done", {
+              ok: failed.length === 0 && results.length > 0,
+              detail: JSON.stringify(summary),
+            });
+          } catch (err) {
+            console.error("report failed", err);
+          }
+          setTimeout(function () { window.close && window.close(); }, 50);
+        }, 200);
+      })();
+    </script>
+  </body>
+</html>

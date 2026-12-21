@@ -1,7 +1,7 @@
 # 宿主契约（AxonHost）
 
 > 设计稿 v0.2 · 2026-12-10
-> 本文定义「宿主」必须提供什么。四个宿主实现同一份契约；前端（`core-js`）不直接依赖宿主，只依赖 [transport.md](transport.md) 的 `IAxonTransport`。
+> 本文定义「宿主」必须提供什么。每个宿主实现同一份契约；前端（`core-js`）不直接依赖宿主，只依赖 [transport.md](transport.md) 的 `IAxonTransport`。
 
 ## 1. 定义
 
@@ -11,7 +11,7 @@
 
 ## 2. 契约（形状）
 
-Python 侧以 Protocol 表达；Rust/C++ 侧同构（trait / 抽象类），方法名与语义一致：
+Python 侧以 Protocol 表达；Rust/C++/Go 侧同构（trait / 抽象类 / 接口），方法名与语义一致：
 
 ```python
 class AxonHost(Protocol):
@@ -122,7 +122,7 @@ loaded → crashed（渲染进程崩溃）→ 可重建
 
 「窗口存在」与「页面里的 Axon 通道就绪」是两件事：窗口一创建就进窗口表（`windows()` 可见），
 但只有页面完成 `AxonInit()` 并向宿主发 `AxonEnv.ready` 之后，跨窗口调用才能落到它上面。
-三宿主（PySide6 / pywebview / Tauri 2）统一如下，且文案一致：
+各宿主（PySide6 / pywebview / Tauri 2 / MyGo）统一如下，且文案一致：
 
 | 情况 | 行为 | 错误 / 结果 |
 | --- | --- | --- |
@@ -134,7 +134,7 @@ loaded → crashed（渲染进程崩溃）→ 可重建
 
 就绪标记由各行宿主维护：Qt / pywebview 看 `AxonGUI._js_ready`（`AxonEnv.ready` 置位、`loadStarted` 与崩溃清零）；
 Tauri 宿主在 `Cross` 里按窗口 label 记录（`dispatch_store` 收到 `AxonEnv.ready` 置位，`on_page_load(Started)`
-与窗口注销清零）。JS 里看到的是 `AxonRemoteError`，`message` 以 `AxonWindowNotReadyError: 窗口 …` 开头。
+与窗口注销清零）；MyGo 宿主在 `Host` 里按窗口 label 记录（`AxonEnv.ready` 置位，开始加载/加载失败/关闭清零）。JS 里看到的是 `AxonRemoteError`，`message` 以 `AxonWindowNotReadyError: 窗口 …` 开头。
 
 ## 6. 崩溃与诊断
 
@@ -144,31 +144,31 @@ Tauri 宿主在 `Cross` 里按窗口 label 记录（`dispatch_store` 收到 `Axo
 | `load_failed` | `webName`、`url`、错误摘要 | 加载失败；不置 `loaded` |
 | `window_closed` | `webName` | 窗口关闭；与崩溃区分 |
 
-Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebview 无此事件（caps 里 `renderCrash=false`，文档显式声明）。
+Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件；pywebview、Tauri 与 MyGo 都不声明 `renderCrash`（没有该事件），文档显式声明。
 
 ## 7. caps
 
-宿主在引导阶段声明能力集；前端据此判断窗口与资源能力，不支持就降级。语义层（调用/属性/事件/编解码/多控制器/远程控制器/Store）在三套宿主上一致，**不进 caps**。
+宿主在引导阶段声明能力集；前端据此判断窗口与资源能力，不支持就降级。语义层（调用/属性/事件/编解码/多控制器/远程控制器/Store）在所有宿主上一致，**不进 caps**。
 
 词表固定，单一真相源是 `core-py/tests/run_host_caps_tests.py` 的 `VOCAB`（11 个）；新增 cap 必须同时改词表、本表与文档矩阵 `AxonDocs/web/guide/hosts.md`（中英）。
 
-| cap | 含义 | Qt（`Pyside6Host`）| pywebview（`PyWebviewHost`）| Tauri 2（`hosts/rust/tauri`）|
-| --- | --- | --- | --- | --- |
-| `window.multi` | 多窗口（JS 可自行开窗）| ✅ | ✅ | ❌（窗口只能由宿主创建）|
-| `window.frameless` | 无边框（Qt 用 `AxonGUIOptions.frameless`；pywebview 用 `frameless + easy_drag`）| ✅ | ✅ | ❌ |
-| `window.drag` | 自绘标题栏的拖动区（`set_drag_regions`）| ✅ | ❌ | ❌ |
-| `window.menu` | 原生菜单（`popup_menu` / `close_menu` / `system_menu`）| ✅ | ❌ | ❌ |
-| `tray` | 系统托盘（真实创建成功才声明）| ❌ | ❌ | ⚠ 条件声明 |
-| `window.control` | 窗口控制与状态（`window_control` / `window_state`；Qt 27 种操作、pywebview 24 种、Tauri 9 种）| ✅ | ✅ | ✅ |
-| `window.screens` | 屏幕信息（Qt 含工作区）| ✅ | ✅ | ✅（有显示器时）|
-| `scheme.range` | `axon://` 支持 Range | ✅ | ❌ | ✅ |
-| `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ | ❌ |
-| `asset` | 资产文件接口 | ✅ | ✅ | ✅ |
-| `codec` | 编解码（gzip，≥256KB）| ✅ | ✅ | ✅（压缩通道可用时）|
+| cap | 含义 | Qt（`Pyside6Host`）| pywebview（`PyWebviewHost`）| Tauri 2（`hosts/rust/tauri`）| MyGo（`hosts/go/mygo`）|
+| --- | --- | --- | --- | --- | --- |
+| `window.multi` | 多窗口（JS 可自行开窗）| ✅ | ✅ | ❌（窗口只能由宿主创建）| ❌（窗口只能由宿主创建）|
+| `window.frameless` | 无边框（Qt 用 `AxonGUIOptions.frameless`；pywebview 用 `frameless + easy_drag`）| ✅ | ✅ | ❌ | ❌ |
+| `window.drag` | 自绘标题栏的拖动区（`set_drag_regions`）| ✅ | ❌ | ❌ | ❌ |
+| `window.menu` | 原生菜单（`popup_menu` / `close_menu` / `system_menu`）| ✅ | ❌ | ❌ | ❌ |
+| `tray` | 系统托盘（真实创建成功才声明）| ❌ | ❌ | ⚠ 条件声明 | ❌ |
+| `window.control` | 窗口控制与状态（`window_control` / `window_state`；Qt 27 种操作、pywebview 24 种、Tauri/MyGo 各 9 种）| ✅ | ✅ | ✅ | ✅ |
+| `window.screens` | 屏幕信息（Qt 含工作区）| ✅ | ✅ | ✅（有显示器时）| ✅（有显示器时）|
+| `scheme.range` | `axon://` 支持 Range | ✅ | ❌ | ✅ | ✅ |
+| `renderCrash` | 渲染进程崩溃事件 | ✅ | ❌ | ❌ | ❌ |
+| `asset` | 资产文件接口 | ✅ | ✅ | ✅ | ✅ |
+| `codec` | 编解码（gzip，≥256KB）| ✅ | ✅ | ✅（压缩通道可用时）| ✅（压缩通道可用时，默认开）|
 
-未实现的能力**不写进 caps**：`devtools` 在所有宿主里都没有实现，不出现在任何 caps 中；托盘只有 Tauri 宿主实现，且只在 `TrayIconBuilder::build` 成功后才声明 `tray`（Qt/pywebview 不声明）。`window.drag` 与 Qt 的 `window.frameless` 在 6.0.12 按 §10 的前提重新加回（消费方 AxonShell 0.5，断言语义见 §10）。Tauri 早期多声明了一个 `window.state`（与 `window.control` 重叠、无消费方、不在词表），6.0.14 起删除——窗口控制与状态统一由 `window.control` 覆盖。
+未实现的能力**不写进 caps**：`devtools` 在所有宿主里都没有实现，不出现在任何 caps 中；托盘只有 Tauri 宿主实现，且只在 `TrayIconBuilder::build` 成功后才声明 `tray`（Qt/pywebview/MyGo 不声明）。`window.drag` 与 Qt 的 `window.frameless` 在 6.0.12 按 §10 的前提重新加回（消费方 AxonShell 0.5，断言语义见 §10）。Tauri 早期多声明了一个 `window.state`（与 `window.control` 重叠、无消费方、不在词表），6.0.14 起删除——窗口控制与状态统一由 `window.control` 覆盖。
 
-`window_state(name)` 的字段三宿主一致（见 `ui-thread-and-shell.md`）：`visible` / `minimized` / `maximized` / `fullscreen` / `focused` / `alwaysOnTop` / `resizable` / `x` / `y` / `width` / `height`；后端观测不到的字段为 `None`（不拿 `False` 冒充「没有最小化」），未知窗口抛 `AxonNotConnectedError`（Tauri 侧是同样语义的错误串）。Qt 全可读；pywebview 的 `focused` 恒为 `None`（后端没有焦点读回），`visible` / `minimized` / `maximized` / `fullscreen` 由 GTK 状态读回（其他后端用事件 + 控制操作跟踪），`alwaysOnTop` / `resizable` / 几何读窗口属性。`screens()` 的字段：`x` / `y` / `width` / `height` / `scale` / `primary`，Qt 另给工作区四字段（`workX` / `workY` / `workWidth` / `workHeight`）。
+`window_state(name)` 的字段在所有宿主一致（见 `ui-thread-and-shell.md`）：`visible` / `minimized` / `maximized` / `fullscreen` / `focused` / `alwaysOnTop` / `resizable` / `x` / `y` / `width` / `height`；后端观测不到的字段为 `None`（不拿 `False` 冒充「没有最小化」），未知窗口抛 `AxonNotConnectedError`（Tauri 侧是同样语义的错误串）。Qt 全可读；pywebview 的 `focused` 恒为 `None`（后端没有焦点读回），`visible` / `minimized` / `maximized` / `fullscreen` 由 GTK 状态读回（其他后端用事件 + 控制操作跟踪），`alwaysOnTop` / `resizable` / 几何读窗口属性。MyGo 的 11 个字段与几何都可读（来自 MyGo 窗口）。`screens()` 的字段：`x` / `y` / `width` / `height` / `scale` / `primary`，Qt 另给工作区四字段（`workX` / `workY` / `workWidth` / `workHeight`）。
 
 壳事件（宿主 `on(event, cb)`；前端对应的控制器事件见 `ui-thread-and-shell.md`）：
 
@@ -187,7 +187,7 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 ## 8. 验收
 
-1. 同一份前端代码在四个宿主上跑通同一个应用，**前端零改动**；
+1. 同一份前端代码在所有宿主上跑通同一个应用，**前端零改动**；
 2. 只有 caps 差异被观察（如 `tray` 的缺失、`renderCrash` 记「不适用」），且每项都有显式断言或「不适用」记录；
 3. 崩溃、加载失败、关闭、重连四条路径在每个宿主上各有一条断言（pywebview 的 `renderCrash` 记「不适用」）；
 4. 稳定导航（`axon://` Range）在每个宿主上各有一组断言（含 206/416/HEAD/gzip）；
@@ -230,7 +230,7 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件，pywebv
 
 - 托盘与 devtools 是**宿主能力**，前端只读 caps 决定是否显示入口，不直接调后端 API；
 - 区域拖拽依赖「无边框窗口」这个前置；Qt 侧不先做 `frameless` 就没有 `window.drag` 的意义；
-- 这些能力都不进核心语义层——语义层（调用/属性/事件/编解码/多控制器）在三套宿主上必须完全一致。
+- 这些能力都不进核心语义层——语义层（调用/属性/事件/编解码/多控制器）在所有宿主上必须完全一致。
 
 ## 11. Rust 宿主运行时服务（6.0.16）
 
@@ -256,3 +256,30 @@ Tauri 宿主除了内核语义（`axon-controller`）之外，还向 Rust 控制
 - **运行时新建的窗口**（`runtime::open_window`）在 `on_page_load` 里自动登记进跨窗口表并注入 `window.__axonHostEnv`，不需要宿主额外接线。
 - **应用级验收脚本**：`AXON_VERIFY=1` + `AXON_VERIFY_JS=<文件>` 在页面加载后先注入该 JS（由它定义 `window.__axonVerify()`），再由宿主轮询并 `axon_verify_done` 退出；`AXON_VERIFY` 不设时零开销。同一文档只启动一个轮询循环（`window.__AXON_VERIFY_STARTED` 守卫），`setup` 对已在目标 URL 上的窗口不再 `navigate`——WebView2 对同 URL 导航也会再触发一次 `on_page_load(Finished)`，否则脚本被注入两遍、两个循环并发调用 `__axonVerify`（6.0.17 修）。
 - **Python 与 Rust 的行为边界**：`Axon.window()` 的窗口控制操作（最小化/最大化/置顶等）仍走网页侧 `window_control` 命令；Rust 侧只提供 `open_window` / `close_window` / `windows` / `has_window`。
+
+
+## 12. Go / MyGo 宿主（6.0.19）
+
+`hosts/go/mygo` 是第五个宿主，也是 Go 语言的进程内内核实现：
+`sdk/go` 新增 `Host`（注册表 + 反射控制器 + 编解码 + JS 桥 + sidecar 管理），
+`hosts/go/mygo` 负责 MyGo 窗口、协议、就绪注入、跨窗口、Store、事件、资产与验证台。
+
+| 文件 | 内容 |
+| --- | --- |
+| `sdk/go/host.go` | `Host` 内核：`Register` / `DispatchLine`、JS 桥、sidecar（`NewHost` / `NewHostWithCodec`）|
+| `sdk/go/codec.go` | 大字符串 gzip + `__axon_gz` 转义（与 Python/Rust 同规则）|
+| `sdk/go/js.go` / `remote.go` | 宿主调 JS（`JSCall/JSGet/JSSet`）与进程外控制器（stdio）|
+| `hosts/go/mygo/host.go` | MyGo 宿主：窗口表、就绪状态、`AxonHost` / `AxonEvent` 控制器、跨窗口、Store、窗口控制/状态、验证台命令 |
+| `hosts/go/mygo/assets.go` | 内存/磁盘资产、`axon://asset` URL、Range（206/416/后缀）、CORS |
+| `hosts/go/mygo/cmd/axon-mygo` | 示例（`Greeter`）与 `AXON_TEST_CONTROLLER=1` 时的验证控制器（`AxonEvent` / `PYAxonStoreSyncManager` / 资产等）|
+
+契约与其余宿主一致（§5.3 立即失败、§7 caps、`window_control` 9 种操作、11 字段 `window_state`、`loadFailed`、`last_load`、`AxonCross`、`AxonEvent`、`AxonStore`、`asset` + Range、`codec`）。
+前端传输是 `core-js/lib/hosts/mygo.ts`（`MyGoTransport`）：`window.mygo.call("Axon.Handle", rawJSON)` 上行，
+`window.__axonSignal` / `window.__axonInbound` 下行；页面加载后宿主注入 `window.__axonHostEnv`（`host: "mygo"`）。
+
+验证：`hosts/go/mygo/host_test.go`（无 GUI 单测）+ 真窗口冒烟（`AXON_MYGO_SECOND=1`）+ 验证台
+`index_mygo.html`（`AXON_VERIFY=1`，53 条零跳过）+ CI 的 Linux/Windows/macOS 三平台作业。
+MyGo 不在 `run_host_caps_tests.py`（只覆盖 Python 宿主）里，caps 由验证台的
+`__axonExpectedCaps`（`need` / `forbid`）守；`AXON_VERIFY_JS` 可换验收脚本，WebView2 上同时验证
+单个文档只启动一个验证循环（`window.__AXON_VERIFY_STARTED`）。宿主是 Go 实现，Go 模块要求 Go 1.27+
+（MyGo 的约束）；不随 `axon-gui` wheel 发布，从仓库构建。

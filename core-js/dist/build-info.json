@@ -1,7 +1,7 @@
 {
   "name": "axon-gui",
-  "version": "2.0.18",
-  "libHash": "04798f1318855e6a844e590a9e18cf11f0f6b0f3fb3cedfcf831b80e354ba461",
+  "version": "2.0.19",
+  "libHash": "bb7803b6d9995c19d24066edbe2999f30cdfa11a04e0a0f76869ae32aeea3921",
   "files": [
     "lib/Axon.ts",
     "lib/AxonCaps.ts",
@@ -16,6 +16,7 @@
     "lib/AxonPYCallHandler.ts",
     "lib/AxonStore.ts",
     "lib/AxonTransport.ts",
+    "lib/hosts/mygo.ts",
     "lib/hosts/pyside6.ts",
     "lib/hosts/pywebview.ts",
     "lib/hosts/tauri.ts",

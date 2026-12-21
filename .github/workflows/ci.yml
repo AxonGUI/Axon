@@ -352,11 +352,12 @@ jobs:
         with:
           go-version: "1.27.x"
 
-      - name: go vet + build
+      - name: go vet + build + test
         working-directory: sdk/go
         run: |
           go vet ./...
           go build ./...
+          go test ./...
 
       - name: 协议一致性套件（不依赖 Qt）
         env:
@@ -628,6 +629,133 @@ jobs:
           target/release/axon-tauri-demo | tee /tmp/tauri.log
           grep -q "SMOKE PASS" /tmp/tauri.log
 
+
+  go-host:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: MyGo 宿主验证台（xvfb）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: 装 WebKitGTK 与 xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev xvfb
+      - name: 前端 bundle
+        working-directory: core-js
+        run: npm ci
+      - name: 打验证台 bundle
+        run: |
+          ./core-js/node_modules/.bin/esbuild core-js/lib/index.ts --bundle --format=iife \
+            --global-name=AxonLib --target=es2022 --log-level=warning \
+            --outfile=core-py/tests/web/axon.bundle.js
+      - name: 把前端包放进宿主 web 目录
+        run: cp core-js/dist/axon.umd.cjs hosts/go/mygo/web/axon.bundle.js
+      - name: 构建远程控制器（Go echo）
+        run: go -C sdk/go build -o /tmp/axon-echo ./echo
+      - name: 宿主单元测试
+        working-directory: hosts/go/mygo
+        run: go test ./...
+      - name: 构建宿主
+        working-directory: hosts/go/mygo
+        run: go build -o /tmp/axon-mygo-demo ./cmd/axon-mygo
+      - name: 开窗冒烟（xvfb）
+        env:
+          AXON_WEB_ROOT: ${{ github.workspace }}/hosts/go/mygo/web
+          AXON_MYGO_SECOND: "1"
+          WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+        run: |
+          timeout 90 xvfb-run -a -s "-screen 0 1280x800x24" /tmp/axon-mygo-demo \
+            | tee /tmp/mygo.log
+          grep -q "SMOKE PASS" /tmp/mygo.log
+      - name: 跑同一份验证台
+        run: |
+          timeout 240 xvfb-run -a -s "-screen 0 1280x800x24" env \
+            AXON_TEST_CONTROLLER=1 \
+            AXON_WEB_ROOT="$PWD/core-py/tests/web" \
+            AXON_PAGE=index_mygo.html \
+            AXON_MYGO_BAD=1 \
+            AXON_REMOTE=/tmp/axon-echo \
+            WEBKIT_DISABLE_COMPOSITING_MODE=1 \
+            /tmp/axon-mygo-demo | tee /tmp/mygo-verify.log
+          grep -q "VERIFY PASS" /tmp/mygo-verify.log
+
+  go-host-windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: MyGo 宿主冒烟（WebView2）
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+      - name: 把前端包放进宿主 web 目录
+        shell: bash
+        run: cp core-js/dist/axon.umd.cjs hosts/go/mygo/web/axon.bundle.js
+      - name: 宿主单元测试
+        working-directory: hosts/go/mygo
+        run: go test ./...
+      - name: 构建宿主
+        working-directory: hosts/go/mygo
+        run: go build -o axon-mygo-demo.exe ./cmd/axon-mygo
+      - name: 开窗冒烟
+        shell: bash
+        env:
+          AXON_WEB_ROOT: ${{ github.workspace }}/hosts/go/mygo/web
+          AXON_MYGO_SECOND: "1"
+        working-directory: hosts/go/mygo
+        run: |
+          ./axon-mygo-demo.exe | tee /tmp/mygo.log
+          grep -q "SMOKE PASS" /tmp/mygo.log
+      - name: 验收脚本同文档只跑一次
+        shell: bash
+        env:
+          AXON_WEB_ROOT: ${{ github.workspace }}/hosts/go/mygo/web
+          AXON_PAGE: index.html
+          AXON_VERIFY: "1"
+          AXON_VERIFY_JS: ${{ github.workspace }}/hosts/go/mygo/tests/verify_once.js
+        working-directory: hosts/go/mygo
+        run: |
+          ./axon-mygo-demo.exe | tee /tmp/verify-once.log
+          grep -q "VERIFY PASS" /tmp/verify-once.log
+
+  go-host-macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: MyGo 宿主冒烟（WKWebView）
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+      - name: 把前端包放进宿主 web 目录
+        run: cp core-js/dist/axon.umd.cjs hosts/go/mygo/web/axon.bundle.js
+      - name: 宿主单元测试
+        working-directory: hosts/go/mygo
+        run: go test ./...
+      - name: 构建宿主
+        working-directory: hosts/go/mygo
+        run: go build -o axon-mygo-demo ./cmd/axon-mygo
+      - name: 开窗冒烟
+        env:
+          AXON_WEB_ROOT: ${{ github.workspace }}/hosts/go/mygo/web
+          AXON_MYGO_SECOND: "1"
+        working-directory: hosts/go/mygo
+        run: |
+          ./axon-mygo-demo | tee /tmp/mygo.log
+          grep -q "SMOKE PASS" /tmp/mygo.log
 
   tauri-bundle:
     needs: changes

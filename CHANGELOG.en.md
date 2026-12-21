@@ -1,3 +1,19 @@
+## 6.0.19
+
+### New: MyGo (Go) host — the fifth host, with in-process Go controllers
+
+- **Go kernel (`sdk/go`)**: new `Host` (`NewHost` / `NewHostWithCodec`, `Register` / `RegisterServer`, `DispatchLine` / `DispatchLineFor`, `Hello`, `SpawnRemote`); controllers register through a Go interface (`Server`: `Name` / `Methods` / `Props` / `Get` / `Set` / `Call`) or a reflected struct (`ServerOf`, method names `lowerFirst`). Adds `JSCall` / `JSGet` / `JSSet` / `InstallJS` (host → front end), `CodecEncode` / `CodecDecode` (gzip, ≥256KB, with `__axon_gz` escaping), and `SpawnRemote` (out-of-process controllers); error shapes match the Python/Rust kernels (`pythonCompat` rewrites to Python wording).
+- **MyGo host (`hosts/go/mygo`)**: MyGo windows / event loop / protocol wiring — `open_window` / `windows`, 9 window-control operations and the 11-field window state, `screens`, cross-window `AxonCross` (`windows` / `call` / `broadcast` / `emit`, including fail-fast not-ready semantics), `AxonEvent` and `AxonStore`, `AxonHost` / `AxonHost.Command` services, `axon://` assets with Range (206/416/suffix seek), `loadFailed` event and `last_load`, `AxonEnv.ready` tracking, and `window.__axonHostEnv` injected after page load.
+- **Front-end transport `MyGoTransport` (`core-js/lib/hosts/mygo.ts`)**: `window.mygo.call("Axon.Handle", rawJSON)` upward, `window.__axonSignal` / `window.__axonInbound` downward; exported from `index.ts`.
+- **Verifier and example**: `hosts/go/mygo/cmd/axon-mygo` example (`Greeter` plus the `AXON_TEST_CONTROLLER=1` verification controller: `AxonEvent` / `PYAxonStoreSyncManager` / assets / big props / codec); `core-py/tests/web/index_mygo.html` (`AXON_VERIFY=1`, 53 checks, zero skipped, the same assertion set as Tauri); `AXON_MYGO_SECOND=1` / `AXON_MYGO_BAD=1` open a second / failing window; `AXON_VERIFY_JS` swaps the verification script.
+- **Tests**: `sdk/go/host_test.go` (codec, host dispatch, pythonCompat error text) and `hosts/go/mygo/host_test.go` (env JSON, reflected controller, asset Range 206/416/suffix, load result); CI gains `go-host` (Ubuntu xvfb smoke + 53-check verifier), `go-host-windows` (WebView2 smoke + `verify_once.js`) and `go-host-macos` (WKWebView smoke), and `go-sdk` runs `go test`.
+- **Capability boundary**: `Axon.caps` declares `window.control`, `asset`, `scheme.range` (plus `window.screens` when displays exist and `codec` when the codec channel is available); it does not declare `window.multi`, `window.frameless`, `window.drag`, `window.menu`, `tray`, `renderCrash` or sync calls; windows are host-created (`AXON_MYGO_SECOND=1` opens a second one).
+- **Docs**: `docs/design/host-protocol.md` gains §12 Go/MyGo host, `docs/design/language-matrix.md` moves to v0.3 (MyGo package and Go kernel), and `hosts/README.md`, `spec/adding-a-host.md`, `README*.md`, `AxonDocs/web/guide/hosts.md` and its English page gain the MyGo column.
+
+### Verification
+
+- Local (Linux, Go 1.27.5, xvfb): `/opt/go1.27.5/bin/go test ./...` (`sdk/go` 3, `hosts/go/mygo` 2) passes; `go vet ./...` passes; `go build` succeeds; smoke `SMOKE PASS`; MyGo verifier **53 / 53**, 0 skipped; `npx tsc --noEmit` passes; `unittest` 14, `run_web_tests.py` 76/76, `run_multi_window_tests.py` 42/42, `run_resilience_tests.py` 20/20, `run_media_tests.py` 11/11, `run_host_caps_tests.py` 4/4, `mypy --strict` and `typecheck_hosts.py` pass.
+
 ## 6.0.18
 
 ### Changed: cross-window calls to a not-ready window now fail fast, with unified messages across all three hosts

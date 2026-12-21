@@ -1,3 +1,19 @@
+## 6.0.19
+
+### 新增：MyGo（Go）宿主——第五个宿主，Go 进程内控制器
+
+- **Go 内核（`sdk/go`）**：新增 `Host`（`NewHost` / `NewHostWithCodec`、`Register` / `RegisterServer`、`DispatchLine` / `DispatchLineFor`、`Hello`、`SpawnRemote`），控制器用 Go 接口（`Server`：`Name` / `Methods` / `Props` / `Get` / `Set` / `Call`）或反射结构体注册（`ServerOf`，方法名 `lowerFirst`）。新增 `JSCall` / `JSGet` / `JSSet` / `InstallJS`（宿主调前端）、`CodecEncode` / `CodecDecode`（gzip，≥256KB，含 `__axon_gz` 转义）、`SpawnRemote`（进程外控制器），错误形状与 Python/Rust 内核一致（`pythonCompat` 翻成 Python 文案）。
+- **MyGo 宿主（`hosts/go/mygo`）**：MyGo 窗口 / 事件循环 / 协议接入——`open_window` / `windows` / 窗口控制 9 种操作与 11 字段窗口状态、`screens`、跨窗口 `AxonCross`（`windows` / `call` / `broadcast` / `emit`，含未就绪立即失败语义）、`AxonEvent` 与 `AxonStore`、`AxonHost` / `AxonHost.Command` 服务、`axon://` 资产与 Range（206/416/后缀 seek）、`loadFailed` 事件与 `last_load`、`AxonEnv.ready` 就绪跟踪、页面加载后注入 `window.__axonHostEnv`。
+- **前端传输 `MyGoTransport`（`core-js/lib/hosts/mygo.ts`）**：`window.mygo.call("Axon.Handle", rawJSON)` 上行，`window.__axonSignal` / `window.__axonInbound` 下行；`index.ts` 导出。
+- **验证台与示例**：`hosts/go/mygo/cmd/axon-mygo` 示例（`Greeter` + `AXON_TEST_CONTROLLER=1` 验证控制器：`AxonEvent` / `PYAxonStoreSyncManager` / 资产 / 大属性 / 编解码等）；`core-py/tests/web/index_mygo.html`（`AXON_VERIFY=1`，53 条零跳过，与 Tauri 同一套断言）；`AXON_MYGO_SECOND=1` / `AXON_MYGO_BAD=1` 开第二 / 失败窗口；`AXON_VERIFY_JS` 可替换验收脚本。
+- **测试**：`sdk/go/host_test.go`（编解码、Host 分派、pythonCompat 错误文案）与 `hosts/go/mygo/host_test.go`（env JSON、反射控制器、资产 Range 206/416/后缀、load 结果）；CI 新增 `go-host`（Ubuntu xvfb 冒烟 + 53 条验证台）、`go-host-windows`（WebView2 冒烟 + `verify_once.js`）、`go-host-macos`（WKWebView 冒烟），`go-sdk` 作业加 `go test`。
+- **能力边界**：`Axon.caps` 声明 `window.control`、`asset`、`scheme.range`（有显示器时 `window.screens`，压缩可用时 `codec`）；不声明 `window.multi`、`window.frameless`、`window.drag`、`window.menu`、`tray`、`renderCrash` 与同步调用；窗口只能由宿主创建（`AXON_MYGO_SECOND=1` 开第二个）。
+- **文档**：`docs/design/host-protocol.md` 新增 §12 Go/MyGo 宿主，`docs/design/language-matrix.md` 升 v0.3（MyGo 套餐与 Go 内核），`hosts/README.md`、`spec/adding-a-host.md`、`README*.md`、`AxonDocs/web/guide/hosts.md` 与英文页同步 MyGo 列。
+
+### 验证
+
+- 本机（Linux，Go 1.27.5，xvfb）：`/opt/go1.27.5/bin/go test ./...`（`sdk/go` 3 条、`hosts/go/mygo` 2 条）通过；`go vet ./...` 通过；`go build` 成功；冒烟 `SMOKE PASS`；MyGo 验证台 **53 / 53**、0 跳过；`npx tsc --noEmit` 通过；`unittest` 14 条、`run_web_tests.py` 76/76、`run_multi_window_tests.py` 42/42、`run_resilience_tests.py` 20/20、`run_media_tests.py` 11/11、`run_host_caps_tests.py` 4/4、`mypy --strict`、`typecheck_hosts.py` 均通过。
+
 ## 6.0.18
 
 ### 变更：未就绪窗口的跨窗口调用改为立即失败、三宿主文案统一
