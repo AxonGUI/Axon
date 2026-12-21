@@ -29,3 +29,8 @@ __pycache__/
 
 # 根目录 Cargo 构建产物（此前误提交）
 target/
+
+# Go 宿主构建产物与本地前端包（CI 现拷）
+hosts/go/mygo/axon-mygo
+hosts/go/mygo/web/axon.bundle.js
+hosts/go/mygo/web/axon.umd.cjs
