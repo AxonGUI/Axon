@@ -47,13 +47,15 @@ async function waitForTauri(timeoutMs = 15000) {
     }
     if (!windows.includes("second"))
       throw new Error("second 窗口没上线: " + JSON.stringify(windows));
-    // 第二个窗口的页面可能还没装好 transport：重试几次，超时就算了。
+    // 第二个窗口的页面可能还没装好 transport（未就绪会立即失败）：
+    // 在 15 秒内重试，等它完成 AxonInit。
     let cross = null;
-    for (let attempt = 0; attempt < 5 && cross !== "pong-from-js"; attempt += 1) {
+    for (let attempt = 0; attempt < 50 && cross !== "pong-from-js"; attempt += 1) {
       try {
         cross = await lib.AxonCross.call({ web: "second", controller: "MyJs", func: "ping" });
+        if (cross !== "pong-from-js") throw new Error("跨窗口 call 不对: " + cross);
       } catch (error) {
-        if (attempt === 4) throw error;
+        if (attempt === 49) throw error;
         await sleep(300);
       }
     }

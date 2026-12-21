@@ -24,6 +24,17 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 
 use crate::cross::Cross;
 
+/// 把跨窗口路由的标记翻成宿主侧的中文错误（三宿主同文；与 Python 侧一致）。
+fn translate_error(message: String) -> String {
+    if let Some(web) = message.strip_prefix("unknown_window:") {
+        format!("窗口 {web} 不存在")
+    } else if let Some(web) = message.strip_prefix("window_not_ready:") {
+        crate::cross::not_ready_message(web)
+    } else {
+        message
+    }
+}
+
 struct Runtime {
     app: AppHandle,
     cross: Arc<Cross>,
@@ -171,10 +182,7 @@ pub fn call_js(
             &Map::new(),
             Duration::from_millis(timeout_ms),
         )
-        .map_err(|message| match message.strip_prefix("unknown_window:") {
-            Some(web) => format!("窗口 {web} 不存在"),
-            None => message,
-        })
+        .map_err(translate_error)
 }
 
 /// 带关键字参数的 JS 调用（与 `js::call_with_kwargs` 同形）。
@@ -196,10 +204,7 @@ pub fn call_js_with_kwargs(
             &kwargs,
             Duration::from_millis(timeout_ms),
         )
-        .map_err(|message| match message.strip_prefix("unknown_window:") {
-            Some(web) => format!("窗口 {web} 不存在"),
-            None => message,
-        })
+        .map_err(translate_error)
 }
 
 /// 读某个窗口里 JS 控制器的一个属性（`type: "get"`）。
@@ -207,10 +212,7 @@ pub fn get_js(web: &str, controller: &str, prop: &str, timeout_ms: u64) -> Resul
     let r = runtime()?;
     r.cross
         .get_window(web, controller, prop, Duration::from_millis(timeout_ms))
-        .map_err(|message| match message.strip_prefix("unknown_window:") {
-            Some(web) => format!("窗口 {web} 不存在"),
-            None => message,
-        })
+        .map_err(translate_error)
 }
 
 /// 写某个窗口里 JS 控制器的一个属性（`type: "set"`）。
@@ -230,10 +232,7 @@ pub fn set_js(
             &value,
             Duration::from_millis(timeout_ms),
         )
-        .map_err(|message| match message.strip_prefix("unknown_window:") {
-            Some(web) => format!("窗口 {web} 不存在"),
-            None => message,
-        })
+        .map_err(translate_error)
 }
 
 /// 给所有窗口（可排除若干）广播一个 JS 控制器调用，返回每个窗口的结果：
@@ -273,8 +272,20 @@ pub fn emit_to(web: &str, event: &str, args: &[Value], timeout_ms: u64) -> Resul
     let r = runtime()?;
     r.cross
         .emit_to(web, event, args, Duration::from_millis(timeout_ms))
-        .map_err(|message| match message.strip_prefix("unknown_window:") {
-            Some(web) => format!("窗口 {web} 不存在"),
-            None => message,
-        })
+        .map_err(translate_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::translate_error;
+
+    #[test]
+    fn translates_cross_markers() {
+        assert_eq!(translate_error("unknown_window:x".into()), "窗口 x 不存在");
+        assert_eq!(
+            translate_error("window_not_ready:bad".into()),
+            "窗口 `bad` 还没有就绪（页面还没有完成 AxonInit）"
+        );
+        assert_eq!(translate_error("other".into()), "other");
+    }
 }

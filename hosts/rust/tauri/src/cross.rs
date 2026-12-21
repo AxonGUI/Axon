@@ -4,7 +4,7 @@
 //! 区别是这里直接 `eval` 目标窗口的 `__axonInbound`，回包走 `axon_return`。
 //! 单窗口时 `windows()` 只返回自己，其余动作照常可用。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -16,14 +16,22 @@ use tauri::WebviewWindow;
 
 pub struct Cross {
     windows: Mutex<HashMap<String, WebviewWindow>>,
+    /// 已完成 `AxonInit()`（`AxonEnv.ready` 到达宿主）的窗口名；注销/开始加载时移除。
+    ready: Mutex<HashSet<String>>,
     pending: Mutex<HashMap<String, Sender<Value>>>,
     seq: AtomicU64,
+}
+
+/// 未就绪窗口的统一错误文案（Python / pywebview / Tauri 三宿主同文）。
+pub fn not_ready_message(web: &str) -> String {
+    format!("窗口 `{web}` 还没有就绪（页面还没有完成 AxonInit）")
 }
 
 impl Default for Cross {
     fn default() -> Self {
         Self {
             windows: Mutex::new(HashMap::new()),
+            ready: Mutex::new(HashSet::new()),
             pending: Mutex::new(HashMap::new()),
             seq: AtomicU64::new(1),
         }
@@ -41,6 +49,28 @@ impl Cross {
         if let Ok(mut map) = self.windows.lock() {
             map.remove(label);
         }
+        self.mark_not_ready(label);
+    }
+
+    /// 页面完成 `AxonInit()`（`AxonEnv.ready` 到达宿主）→ 可以收发跨窗口调用。
+    pub fn mark_ready(&self, label: &str) {
+        if let Ok(mut set) = self.ready.lock() {
+            set.insert(label.to_string());
+        }
+    }
+
+    /// 页面开始加载/重载、窗口销毁：回到未就绪。
+    pub fn mark_not_ready(&self, label: &str) {
+        if let Ok(mut set) = self.ready.lock() {
+            set.remove(label);
+        }
+    }
+
+    pub fn is_ready(&self, label: &str) -> bool {
+        self.ready
+            .lock()
+            .map(|set| set.contains(label))
+            .unwrap_or(false)
     }
 
     pub fn labels(&self) -> Vec<String> {
@@ -91,6 +121,10 @@ impl Cross {
         kwargs: &Map<String, Value>,
         timeout: Duration,
     ) -> Result<Value, String> {
+        let label = window.label();
+        if !self.is_ready(label) {
+            return Err(format!("window_not_ready:{label}"));
+        }
         let call_id = format!("cross-{}", self.seq.fetch_add(1, Ordering::Relaxed));
         let (tx, rx): (Sender<Value>, Receiver<Value>) = mpsc::channel();
         if let Ok(mut map) = self.pending.lock() {
@@ -200,6 +234,14 @@ impl Cross {
             let Some(window) = self.window(&web) else {
                 continue;
             };
+            if !self.is_ready(&web) {
+                results.push(json!({
+                    "web": web,
+                    "ok": false,
+                    "error": format!("AxonWindowNotReadyError: {}", not_ready_message(&web)),
+                }));
+                continue;
+            }
             match self.send_inbound(&window, "call", controller, func, args, kwargs, timeout) {
                 Ok(value) => results.push(json!({"web": web, "ok": true, "value": value})),
                 Err(message) => results.push(json!({"web": web, "ok": false, "error": message})),
@@ -281,7 +323,10 @@ impl Cross {
             "call" => {
                 let web = data.get("web_name").and_then(Value::as_str).unwrap_or("");
                 let Some(window) = self.window(web) else {
-                    return Err(protocol_error("unknown_window", web));
+                    return Err(InvokeError::new(
+                        "AxonNotConnectedError",
+                        format!("web `{web}` not found"),
+                    ));
                 };
                 let controller = data
                     .get("controller_id")
@@ -298,8 +343,21 @@ impl Cross {
                     .and_then(Value::as_object)
                     .cloned()
                     .unwrap_or_default();
-                self.send_inbound(&window, "call", controller, func, &args, &kwargs, timeout)
-                    .map_err(|message| protocol_error("cross_call_failed", &message))
+                match self.send_inbound(&window, "call", controller, func, &args, &kwargs, timeout)
+                {
+                    Ok(value) => Ok(value),
+                    Err(message) => {
+                        let target = window.label();
+                        if message.starts_with("window_not_ready:") {
+                            Err(InvokeError::new(
+                                "AxonWindowNotReadyError",
+                                not_ready_message(target),
+                            ))
+                        } else {
+                            Err(protocol_error("cross_call_failed", &message))
+                        }
+                    }
+                }
             }
             "broadcast" => {
                 let controller = data
@@ -380,5 +438,43 @@ impl Server for CrossServer {
 
     fn set(&mut self, name: &str, _value: &Value) -> Result<Value, InvokeError> {
         Err(protocol_error("unknown_property", name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_window_is_not_connected() {
+        let cross = Arc::new(Cross::default());
+        let err = cross
+            .handle(&json!({ "action": "call", "web_name": "nope" }))
+            .unwrap_err();
+        assert_eq!(err.type_name, "AxonNotConnectedError");
+        assert_eq!(err.message, "web `nope` not found");
+    }
+
+    #[test]
+    fn readiness_follows_lifecycle() {
+        let cross = Cross::default();
+        assert!(!cross.is_ready("main"));
+        cross.mark_ready("main");
+        assert!(cross.is_ready("main"));
+        // 页面开始加载/重载：回到未就绪
+        cross.mark_not_ready("main");
+        assert!(!cross.is_ready("main"));
+        cross.mark_ready("main");
+        // 窗口注销：一并清掉就绪标记
+        cross.unregister_window("main");
+        assert!(!cross.is_ready("main"));
+    }
+
+    #[test]
+    fn not_ready_message_is_stable() {
+        assert_eq!(
+            not_ready_message("charts"),
+            "窗口 `charts` 还没有就绪（页面还没有完成 AxonInit）"
+        );
     }
 }

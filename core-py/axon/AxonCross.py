@@ -108,13 +108,23 @@ def broadcast(
 def emit(
     type: str, *args: Any, exclude: Iterable[WebName] = ()
 ) -> list[AxonFuture[Any]]:
-    """把一个事件发给所有窗口（对方用 ``AxonEvent.addListener`` 接）。"""
+    """把一个事件发给所有**已就绪**的窗口（对方用 ``AxonEvent.addListener`` 接）。
+
+    页面还没完成 ``AxonInit()`` 的窗口会被跳过（不算送达）；单点 ``emit_to`` 则对
+    未就绪窗口立即报 :class:`AxonWindowNotReadyError`。
+    """
+    from .AxonGUI import AxonGUI
+
     skipped = set(exclude)
-    return [
-        AxonEvent.dispatch_js_event(web_name, type, list(args))
-        for web_name in windows()
-        if web_name not in skipped
-    ]
+    out: list[AxonFuture[Any]] = []
+    for web_name in windows():
+        if web_name in skipped:
+            continue
+        web = AxonGUI.get_web(web_name)
+        if web is None or not getattr(web, "_js_ready", True):
+            continue
+        out.append(AxonEvent.dispatch_js_event(web_name, type, list(args)))
+    return out
 
 
 def emit_to(web_name: WebName, type: str, *args: Any) -> AxonFuture[Any]:

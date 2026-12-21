@@ -118,6 +118,24 @@ loaded → crashed（渲染进程崩溃）→ 可重建
 - 重连：窗口重载后由前端重新 hello，宿主不得依赖旧注册表；事件订阅在重载后失效，需重新订阅（文档已声明）；
 - 重启窗口（重建 webview）必须重新注册 scheme 与受限目录（宿主负责）。
 
+### 5.3 窗口就绪（`AxonInit`）语义（6.0.18）
+
+「窗口存在」与「页面里的 Axon 通道就绪」是两件事：窗口一创建就进窗口表（`windows()` 可见），
+但只有页面完成 `AxonInit()` 并向宿主发 `AxonEnv.ready` 之后，跨窗口调用才能落到它上面。
+三宿主（PySide6 / pywebview / Tauri 2）统一如下，且文案一致：
+
+| 情况 | 行为 | 错误 / 结果 |
+| --- | --- | --- |
+| 目标窗口不在表里（没创建或已关闭）| 立即失败 | `AxonNotConnectedError`，文案 ``web `x` not found``（宿主侧：`窗口 x 不存在`）|
+| 目标窗口在表里但页面还没完成 `AxonInit()` | 立即失败，**不**等 `timeout` | `AxonWindowNotReadyError`（`code=WINDOW_NOT_READY`，继承 `AxonNotConnectedError`），文案 ``窗口 `x` 还没有就绪（页面还没有完成 AxonInit）`` |
+| 广播 `broadcast` | 不等未就绪窗口，其余窗口照常返回 | 未就绪窗口逐窗口给出 `{web, ok: false, error: "AxonWindowNotReadyError: …"}` |
+| 事件广播 `emit` / `emit_to` | `emit` 跳过未就绪窗口，不计数；`emit_to` 立即失败 | 同上的 `AxonWindowNotReadyError` |
+| 页面开始加载 / 重载 / 崩溃 | 该窗口回到未就绪，直到再次 `ready` | 次调用按「未就绪」处理 |
+
+就绪标记由各行宿主维护：Qt / pywebview 看 `AxonGUI._js_ready`（`AxonEnv.ready` 置位、`loadStarted` 与崩溃清零）；
+Tauri 宿主在 `Cross` 里按窗口 label 记录（`dispatch_store` 收到 `AxonEnv.ready` 置位，`on_page_load(Started)`
+与窗口注销清零）。JS 里看到的是 `AxonRemoteError`，`message` 以 `AxonWindowNotReadyError: 窗口 …` 开头。
+
 ## 6. 崩溃与诊断
 
 | 事件 | 载荷 | 语义 |

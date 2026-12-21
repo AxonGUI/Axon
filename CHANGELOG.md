@@ -1,3 +1,17 @@
+## 6.0.18
+
+### 变更：未就绪窗口的跨窗口调用改为立即失败、三宿主文案统一
+
+- **立即失败，不等超时**：窗口创建后页面还没完成 `AxonInit()` 时，`AxonCross.call` / `AxonCross.emit_to` / 宿主侧 `runtime::call_js` 等定向调用立刻失败，不再等 `timeout` 或报模糊的 `cross_call_failed`。新错误类 `AxonWindowNotReadyError`（`code="WINDOW_NOT_READY"`，继承 `AxonNotConnectedError`），文案 ``窗口 `x` 还没有就绪（页面还没有完成 AxonInit）``；Python 导出 `AxonWindowNotReadyError`，Rust 宿主 `InvokeError` 的类型名同。
+- **广播与事件**：`broadcast` 对未就绪窗口逐窗口返回 `{web, ok: false, error: "AxonWindowNotReadyError: …"}`，不拖其它窗口；`emit` 跳过未就绪窗口不计数；pywebview 的广播结果键由 `webName` 改为 `web`（与 Python / Rust 宿主一致）。
+- **不存在的窗口文案统一**：不存在或已关闭的窗口调用报 `AxonNotConnectedError`，文案 ``web `x` not found``（宿主侧 `窗口 x 不存在`）。
+- **就绪标记**：Qt / pywebview 走 `AxonGUI._js_ready`（`AxonEnv.ready` 置位，`loadStarted` / 崩溃清零）；Tauri 宿主在 `Cross` 里按 label 记录（3 宿主同语义）。
+- **设计文档**：`docs/design/host-protocol.md` §5.3。
+
+### 验证
+
+- 本机（Linux）：`python -m unittest discover -s core-py/tests -p 'test_*.py'` 通过（新增 4 条）；`xvfb` 下 `tests/run_multi_window_tests.py` 42/42（新增 5 条 not-ready）；`tests/run_pywebview_host_tests.py` 18/18；`tests/run_web_tests.py` 76/76、`run_resilience_tests.py` 20/20、`run_media_tests.py` 11/11、`run_host_caps_tests.py` 4/4；`cargo test -p axon-tauri-host --lib` 8/8；`tools/typecheck_hosts.py`（mypy --strict）通过；`core-js` 的 `npx tsc --noEmit` 通过。
+
 ## 6.0.17
 
 ### 修复：Windows 上验收脚本被注入两遍（自检并发跑两个循环）；Windows 资产请求 404
