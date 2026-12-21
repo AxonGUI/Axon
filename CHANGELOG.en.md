@@ -1,3 +1,17 @@
+## 6.0.18
+
+### Changed: cross-window calls to a not-ready window now fail fast, with unified messages across all three hosts
+
+- **Fail fast instead of waiting for the timeout**: while a window exists but its page has not finished `AxonInit()`, targeted calls (`AxonCross.call` / `AxonCross.emit_to` / host-side `runtime::call_js`) fail immediately rather than waiting out `timeout` or reporting a vague `cross_call_failed`. New error `AxonWindowNotReadyError` (`code="WINDOW_NOT_READY"`, extends `AxonNotConnectedError`), message ``窗口 `x` 还没有就绪（页面还没有完成 AxonInit）``; exported from Python, and the Rust host `InvokeError` type name matches.
+- **Broadcast and events**: `broadcast` reports a not-ready window per entry as `{web, ok: false, error: "AxonWindowNotReadyError: …"}` without holding up other windows; `emit` skips not-ready windows (not counted); the pywebview broadcast result key is now `web` (was `webName`), matching the Python / Rust hosts.
+- **Missing-window message unified**: calling a window that does not exist or has closed raises `AxonNotConnectedError` with message ``web `x` not found`` (host side: `窗口 x 不存在`).
+- **Readiness flags**: Qt / pywebview use `AxonGUI._js_ready` (set on `AxonEnv.ready`, cleared on `loadStarted` / crash); the Tauri host keeps it per label in `Cross` (same semantics on all three hosts).
+- **Design doc**: `docs/design/host-protocol.md` §5.3.
+
+### Verification
+
+- Local (Linux): `python -m unittest discover -s core-py/tests -p 'test_*.py'` passes (4 new cases); under xvfb `tests/run_multi_window_tests.py` 42/42 (5 new not-ready cases); `tests/run_pywebview_host_tests.py` 18/18; `tests/run_web_tests.py` 76/76, `run_resilience_tests.py` 20/20, `run_media_tests.py` 11/11, `run_host_caps_tests.py` 4/4; `cargo test -p axon-tauri-host --lib` 8/8; `tools/typecheck_hosts.py` (mypy --strict) passes; `core-js` `npx tsc --noEmit` passes.
+
 ## 6.0.17
 
 ### Fixed: verify script injected twice on Windows (two concurrent verify loops); Windows asset requests 404

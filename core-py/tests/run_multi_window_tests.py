@@ -320,6 +320,57 @@ def main() -> int:
                 any(e.get("webName") == "bad" for e in failed_events),
                 f"events={failed_events}",
             )
+
+            # 12b. 窗口还在但未就绪（页面没完成 AxonInit）：立即失败，不等 timeout
+            t0 = time.time()
+            try:
+                wait_future(app, AxonCross.call("bad", "Node", "who", timeout=5), 3)
+                record("not-ready/py-call", False, "本应报错却成功了")
+            except Exception as exc:  # noqa: BLE001
+                took = time.time() - t0
+                record(
+                    "not-ready/py-call",
+                    type(exc).__name__ == "AxonWindowNotReadyError"
+                    and "还没有就绪" in str(exc)
+                    and took < 1.5,
+                    f"{type(exc).__name__}: {exc} in {took:.2f}s",
+                )
+            t0 = time.time()
+            try:
+                wait_future(app, AxonCross.emit_to("bad", "cross:ping", "x"), 3)
+                record("not-ready/py-emit-to", False, "本应报错却成功了")
+            except Exception as exc:  # noqa: BLE001
+                took = time.time() - t0
+                record(
+                    "not-ready/py-emit-to",
+                    type(exc).__name__ == "AxonWindowNotReadyError" and took < 1.5,
+                    f"{type(exc).__name__}: {exc} in {took:.2f}s",
+                )
+            ok, detail = driver.assert_js(
+                win_a,
+                "not_ready_js",
+                'async () => { const t0 = Date.now(); try { await AxonCross.web("bad").Node.who(); return "no-error"; } catch (e) { return `${e.name}|${Date.now() - t0}|${e.message}`; } }',
+                lambda v: v.startswith("AxonRemoteError|")
+                and "AxonWindowNotReadyError: 窗口 `bad` 还没有就绪（页面还没有完成 AxonInit）" in v,
+            )
+            record("not-ready/js-call", ok, detail)
+            ok, detail = driver.assert_js(
+                win_a,
+                "not_ready_broadcast",
+                'async () => { const r = await AxonCross.broadcast({ controller: "Node", func: "who" }); const bad = r.find((x) => x.web === "bad"); return { len: r.length, bad, keys: Object.keys(r[0] || {}), good: r.filter((x) => x.ok).map((x) => x.value).sort() }; }',
+                lambda v: v.get("len") == 3
+                and v.get("bad", {}).get("ok") is False
+                and str(v.get("bad", {}).get("error", "")).startswith("AxonWindowNotReadyError: 窗口 `bad` 还没有就绪")
+                and v.get("good") == ["A", "B"],
+            )
+            record("not-ready/js-broadcast", ok, detail)
+            ok, detail = driver.assert_js(
+                win_a,
+                "not_ready_emit",
+                'async () => await AxonCross.emit("cross:ping", "not-ready-skip")',
+                lambda v: v.get("count") == 2,
+            )
+            record("not-ready/js-emit-skip", ok, detail)
         finally:
             AxonEvent.remove_listener("loadFailed", failed_events.append)
             win_bad.close()

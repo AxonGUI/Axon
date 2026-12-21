@@ -22,6 +22,7 @@ if TYPE_CHECKING or _HAS_QT:
         AxonError,
         AxonNotConnectedError,
         AxonTimeoutError,
+        AxonWindowNotReadyError,
         JSRuntimeError,
     )
     from .AxonEvent import AxonEvent
@@ -48,6 +49,7 @@ __all__ = [
     "AxonChannelLostError",
     "AxonNotConnectedError",
     "AxonTimeoutError",
+    "AxonWindowNotReadyError",
     "JSRuntimeError",
     "AxonCross",
     "AxonEvent",

@@ -28,6 +28,15 @@ class AxonNotConnectedError(AxonError):
     code = "NOT_CONNECTED"
 
 
+class AxonWindowNotReadyError(AxonNotConnectedError):
+    """目标窗口还在，但页面还没有完成 `AxonInit()`（通道没就绪）。
+
+    对未就绪窗口的调用不发出去，立即以这个错误失败（不等超时）。
+    """
+
+    code = "WINDOW_NOT_READY"
+
+
 class AxonChannelLostError(AxonError):
     """通道**中途**断开：页面被卸载、渲染进程崩溃/被杀。
 
@@ -48,3 +57,13 @@ class JSRuntimeError(AxonError):
 
 class AxonCapabilityError(AxonError):
     """宿主不支持某个能力（见 caps）；调用方按 caps 降级，不要 catch 后静默。"""
+
+
+def window_not_ready_message(web_name: str) -> str:
+    """未就绪窗口的统一错误文案（Python / pywebview / Tauri 三宿主同文）。"""
+    return f"窗口 `{web_name}` 还没有就绪（页面还没有完成 AxonInit）"
+
+
+def window_not_found_message(web_name: str) -> str:
+    """窗口不存在的统一错误文案（三宿主同文）。"""
+    return f"web `{web_name}` not found"

@@ -421,6 +421,9 @@ def cross_window_call_and_broadcast() -> None:
         host.open_window("main", "http://127.0.0.1/")
         host.open_window("second", "http://127.0.0.1/2")
         main_bridge = host._bridges["main"]
+        # 两个页面都完成了 AxonInit()（ready 到达宿主）
+        host._bridges["main"].web._js_ready = True
+        host._bridges["second"].web._js_ready = True
 
         reply = json.loads(
             main_bridge.handle_request(
@@ -463,7 +466,82 @@ def cross_window_call_and_broadcast() -> None:
             )
         )
         assert results[1] == "resolve", results
-        assert results[2] == [{"webName": "second", "ok": True, "value": 2}], results
+        assert results[2] == [{"web": "second", "ok": True, "value": 2}], results
+
+        # 未就绪窗口：定向调用立即失败，广播逐窗口报错
+        host._bridges["second"].web._js_ready = False
+        not_ready = json.loads(
+            main_bridge.handle_request(
+                {
+                    "call_id": "nr",
+                    "controller_id": "AxonCrossCallHandler",
+                    "prop": "onCall",
+                    "type": "call",
+                    "args": [
+                        {
+                            "action": "call",
+                            "web_name": "second",
+                            "controller_id": "Echo",
+                            "func": "add",
+                            "args": [2, 3],
+                        }
+                    ],
+                }
+            )
+        )
+        assert not_ready[1] == "reject", not_ready
+        assert "AxonWindowNotReadyError" in not_ready[2], not_ready
+        assert "还没有就绪" in not_ready[2] and "AxonInit" in not_ready[2], not_ready
+
+        wide = json.loads(
+            main_bridge.handle_request(
+                {
+                    "call_id": "wide",
+                    "controller_id": "AxonCrossCallHandler",
+                    "prop": "onCall",
+                    "type": "call",
+                    "args": [
+                        {
+                            "action": "broadcast",
+                            "controller_id": "Echo",
+                            "func": "add",
+                            "args": [1, 1],
+                        }
+                    ],
+                }
+            )
+        )
+        assert wide[1] == "resolve", wide
+        by_web = {item["web"]: item for item in wide[2]}
+        assert by_web["second"] == {
+            "web": "second",
+            "ok": False,
+            "error": "AxonWindowNotReadyError: 窗口 `second` 还没有就绪（页面还没有完成 AxonInit）",
+        }, wide[2]
+        assert by_web["main"] == {"web": "main", "ok": True, "value": 2}, wide[2]
+
+        # 不存在的窗口：报错文案三宿主统一
+        missing = json.loads(
+            main_bridge.handle_request(
+                {
+                    "call_id": "missing",
+                    "controller_id": "AxonCrossCallHandler",
+                    "prop": "onCall",
+                    "type": "call",
+                    "args": [
+                        {
+                            "action": "call",
+                            "web_name": "nope",
+                            "controller_id": "Echo",
+                            "func": "add",
+                            "args": [2, 3],
+                        }
+                    ],
+                }
+            )
+        )
+        assert missing[1] == "reject", missing
+        assert "AxonNotConnectedError" in missing[2] and "web `nope` not found" in missing[2], missing
     finally:
         if saved is None:
             del sys.modules["webview"]
@@ -489,6 +567,7 @@ def kernel_call_routes_to_window() -> None:
     try:
         host = PyWebviewHost()
         host.open_window("main", "http://127.0.0.1/")
+        host._bridges["main"].web._js_ready = True  # 页面已完成 AxonInit()
         window = host._windows["main"]
         sent: list[str] = []
 

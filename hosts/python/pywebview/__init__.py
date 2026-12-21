@@ -256,6 +256,7 @@ class AxonBridge:
             elif prop == "ready":
                 if self.web is not None:
                     self.web._js_codec = True
+                    self.web._js_ready = True
                 # 与 Qt 一样：延后一轮再派发，让前端把监听器注册完。
                 # 走内核事件循环（和控制器方法同一条线程），避免在 Timer 线程
                 # 里 evaluate_js 等回包时和 GUI 线程互相卡住。
@@ -313,44 +314,56 @@ class AxonBridge:
         name = str(request.get("controller_id") or "")
         if name == "AxonCrossCallHandler":
             payload = request.get("args") or [{}]
-            action = payload[0].get("action") if isinstance(payload, list) and payload else None
+            data = payload[0] if isinstance(payload, list) and payload else {}
+            action = data.get("action") if isinstance(data, dict) else None
             if action == "windows":
                 return list(self._windows_provider())
             if action == "call":
-                target_web = str(payload[0].get("web_name") or self._web_name)
-                peer = self.peers.get(target_web) or self
-                return peer.dispatch_cross(payload[0])
+                target_web = str(data.get("web_name") or self._web_name)
+                peer = self._cross_peer(target_web)
+                return self._cross_dispatch(target_web, peer, data)
             if action == "broadcast":
-                exclude = str(payload[0].get("exclude") or "")
+                exclude = self._cross_exclude(data.get("exclude"))
                 results = []
-                for web, peer in self.peers.items():
-                    if web == exclude:
+                for web, peer in self._cross_targets():
+                    if web in exclude:
                         continue
                     try:
                         results.append(
                             {
-                                "webName": web,
+                                "web": web,
                                 "ok": True,
-                                "value": peer.dispatch_cross(payload[0]),
+                                "value": self._cross_dispatch(web, peer, data),
                             }
                         )
                     except Exception as exc:  # noqa: BLE001 - 单窗口失败不影响其他窗口
                         results.append(
-                            {"webName": web, "ok": False, "error": str(exc)}
+                            {
+                                "web": web,
+                                "ok": False,
+                                "error": f"{type(exc).__name__}: {exc}",
+                            }
                         )
                 return results
             if action == "emit":
+                exclude = self._cross_exclude(data.get("exclude"))
+                event_args = [data.get("type"), *(data.get("args") or [])]
                 count = 0
-                for peer in self.peers.values():
-                    peer._dispatch(
-                        {
-                            "controller_id": "AxonEvent",
-                            "prop": "dispatchEvent",
-                            "type": "call",
-                            "args": [payload[0].get("type"), *(payload[0].get("args") or [])],
-                        }
-                    )
-                    count += 1
+                for web, peer in self._cross_targets():
+                    if web in exclude or not self._cross_ready(peer):
+                        continue
+                    try:
+                        peer._dispatch(
+                            {
+                                "controller_id": "AxonEvent",
+                                "prop": "dispatchEvent",
+                                "type": "call",
+                                "args": event_args,
+                            }
+                        )
+                        count += 1
+                    except Exception:  # noqa: BLE001 - 单个窗口失败不影响其他窗口
+                        continue
                 return {"count": count}
             raise LookupError(f"AxonCross 的 {action} 还没有在 pywebview 宿主实现")
         controller = self._controllers.get(name)
@@ -394,6 +407,51 @@ class AxonBridge:
         except AttributeError:
             raise RuntimeError(f"Property {prop} not found") from None
         return method(*args, **kwargs)
+
+    def _cross_targets(self) -> list[tuple[str, "AxonBridge"]]:
+        """当前活着的窗口（含自己）：broadcast / emit 默认也落回发送方。"""
+        out: list[tuple[str, "AxonBridge"]] = []
+        for web in self._windows_provider():
+            if web == self._web_name:
+                out.append((web, self))
+                continue
+            peer = self.peers.get(web)
+            if peer is not None:
+                out.append((web, peer))
+        return out
+
+    @staticmethod
+    def _cross_exclude(raw: Any) -> set[str]:
+        if not raw:
+            return set()
+        if isinstance(raw, str):
+            return {raw}
+        return {str(item) for item in raw}
+
+    @staticmethod
+    def _cross_ready(peer: "AxonBridge") -> bool:
+        return bool(getattr(getattr(peer, "web", None), "_js_ready", False))
+
+    def _cross_peer(self, target_web: str) -> "AxonBridge":
+        """按窗口名找对端 bridge；不存在报 not found（三宿主同文）。"""
+        if target_web == self._web_name:
+            return self
+        peer = self.peers.get(target_web)
+        if peer is None:
+            from ...AxonError import AxonNotConnectedError, window_not_found_message
+
+            raise AxonNotConnectedError(window_not_found_message(target_web))
+        return peer
+
+    def _cross_dispatch(
+        self, target_web: str, peer: "AxonBridge", data: dict[str, Any]
+    ) -> Any:
+        """把一次跨窗口调用落到目标 bridge；目标未就绪立即失败（不等超时）。"""
+        if not self._cross_ready(peer):
+            from ...AxonError import AxonWindowNotReadyError, window_not_ready_message
+
+            raise AxonWindowNotReadyError(window_not_ready_message(target_web))
+        return peer.dispatch_cross(data)
 
     def dispatch_cross(self, payload: dict[str, Any]) -> Any:
         """AxonCross 的 call：在目标窗口的 bridge 上执行同一条请求。"""
@@ -446,6 +504,8 @@ class PywebviewWeb:
     def __init__(self, bridge: AxonBridge) -> None:
         self._bridge = bridge
         self._js_codec = False
+        # 页面完成 AxonInit()（AxonEnv.ready 到达宿主）后才置 True
+        self._js_ready = False
         self._channels: dict[str, Any] = {
             "AxonPYCall": _PywebviewChannel(self._send_call)
         }

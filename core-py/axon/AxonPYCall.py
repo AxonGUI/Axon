@@ -19,7 +19,10 @@ from .AxonError import (
     AxonError,
     AxonNotConnectedError,
     AxonTimeoutError,
+    AxonWindowNotReadyError,
     JSRuntimeError,
+    window_not_found_message,
+    window_not_ready_message,
 )
 
 if TYPE_CHECKING:
@@ -107,7 +110,11 @@ def _call(
     future: AxonFuture[Any] = AxonFuture()
     web = AxonGUI.get_web(web_name)
     if web is None:
-        future.set_exception(AxonNotConnectedError(f"web `{web_name}` not found"))
+        future.set_exception(AxonNotConnectedError(window_not_found_message(web_name)))
+        return future
+    # 窗口还在但页面没完成 AxonInit：立即失败（不等 timeout，也不去碰通道）
+    if not getattr(web, "_js_ready", True):
+        future.set_exception(AxonWindowNotReadyError(window_not_ready_message(web_name)))
         return future
 
     call_id = str(uuid.uuid4())

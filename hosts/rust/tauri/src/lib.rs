@@ -146,7 +146,7 @@ fn reply_tuple(response: &serde_json::Value) -> serde_json::Value {
 
 /// store 走宿主自己的表：JS 侧的 `__AxonStore_<id>__` 与 TestController 的
 /// `store_read/store_write` 必须看到同一份数据；其余请求交给 Rust 内核。
-fn dispatch_store(host: &axon_controller::Host, raw: &str) -> String {
+fn dispatch_store(host: &axon_controller::Host, raw: &str, cross: &Cross, label: &str) -> String {
     let parsed: serde_json::Value = serde_json::from_str(raw).unwrap_or(serde_json::Value::Null);
     let controller = parsed
         .get("controller_id")
@@ -171,6 +171,9 @@ fn dispatch_store(host: &axon_controller::Host, raw: &str) -> String {
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             test_controller::set_js_codec(enabled);
+        } else if prop == "ready" {
+            // 页面完成了 AxonInit()：跨窗口调用可以落到这个窗口了（三宿主同一语义）。
+            cross.mark_ready(label);
         }
         return resolve(serde_json::Value::Null);
     }
@@ -291,6 +294,8 @@ fn axon_handle(
     // 分派放到工作线程：控制器里可能反过来等前端（`js::call`），
     // 若在 IPC 线程上阻塞，`axon_return` 会排在后面，直到超时才被处理。
     let host = Arc::clone(&state.host);
+    let cross = Arc::clone(&state.cross);
+    let label = window.label().to_string();
     std::thread::spawn(move || {
         if std::env::var_os("AXON_DEBUG").is_some() {
             println!("REQ {}", raw.chars().take(120).collect::<String>());
@@ -306,7 +311,7 @@ fn axon_handle(
                     .map(|item| {
                         let text = item.to_string();
                         let response: serde_json::Value =
-                            serde_json::from_str(&dispatch_store(&host, &text))
+                            serde_json::from_str(&dispatch_store(&host, &text, &cross, &label))
                                 .unwrap_or(serde_json::Value::Null);
                         reply_tuple(&response)
                     })
@@ -315,7 +320,7 @@ fn axon_handle(
             }
             None => {
                 let response: serde_json::Value =
-                    serde_json::from_str(&dispatch_store(&host, &raw))
+                    serde_json::from_str(&dispatch_store(&host, &raw, &cross, &label))
                         .unwrap_or(serde_json::Value::Null);
                 ("reply", vec![reply_tuple(&response)])
             }
@@ -559,6 +564,16 @@ pub fn builder(
             axon_last_load
         ])
         .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                // 开始加载/重载：窗口还没就绪，跨窗口调用立即失败而不是等超时。
+                let label = webview.label().to_string();
+                webview
+                    .app_handle()
+                    .state::<AppState>()
+                    .cross
+                    .mark_not_ready(&label);
+                return;
+            }
             if payload.event() != tauri::webview::PageLoadEvent::Finished {
                 return;
             }
