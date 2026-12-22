@@ -127,18 +127,18 @@ class TestController:
         用来观察：新前端遇到老后端（协议版本缺失）时，**不能**再补发一次
         ``codec(true)`` —— 否则后端会开始发老前端解不开的压缩块。
         """
-        from axon import AxonGUI
+        from axon.AxonWindows import get_web
 
-        web = AxonGUI.get_web(TEST_WEB)
+        web = get_web(TEST_WEB)
         if web is None:
             return False
         web._js_codec = False
         return True
 
     def codec_flag(self) -> bool:
-        from axon import AxonGUI
+        from axon.AxonWindows import get_web
 
-        web = AxonGUI.get_web(TEST_WEB)
+        web = get_web(TEST_WEB)
         return bool(getattr(web, "_js_codec", False))
 
     # ---- 二进制：走 axon:// URL，不走通道 ----

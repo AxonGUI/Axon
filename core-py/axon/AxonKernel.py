@@ -38,6 +38,11 @@ from .AxonCodec import encode as codec_encode
 if TYPE_CHECKING:
     from .AxonGUI import AxonGUI
 
+# 桥接协议版本（AxonEnv 通过 supports_protocol_version 暴露给前端）。
+# 线格式（压缩标记怎么长）不变就不用加，变的是「方向表」：
+# 初始版 = 1：call/get 的返回值两个方向都过 codec、reject 文案首行摘要。
+PROTOCOL_VERSION = 1
+
 WebName = str
 ControllerId = str
 ControllerPropName = str

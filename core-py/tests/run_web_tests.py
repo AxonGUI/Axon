@@ -289,7 +289,7 @@ def python_tests(host_name: str = "qt") -> list[dict]:
         版本号就是「握手该怎么读」的说明：前端读到 0 表示对面是老后端，
         只按 5.8.3 的老规矩走（不压缩）。两个数字写在不同语言里，必须对得上。
         """
-        from axon.AxonEnv import PROTOCOL_VERSION as PY_VERSION
+        from axon.AxonKernel import PROTOCOL_VERSION as PY_VERSION
 
         js_text = (REPO / "core-js" / "lib" / "AxonCodec.ts").read_text(encoding="utf-8")
         found = re.search(r"export const PROTOCOL_VERSION\s*=\s*(\d+);", js_text)

@@ -7,10 +7,7 @@ from PySide6.QtCore import Property, QObject, Slot
 if TYPE_CHECKING:
     from .AxonGUI import AxonGUI
 
-# 桥接协议版本。线格式（压缩标记怎么长）不变就不用加，变的是「方向表」：
-# 初始版 = 1：call/get 的返回值两个方向都过 codec、reject 文案首行摘要。
-# 老后端根本没有这个属性 ⇒ 前端读到 0，按「什么都不压」的老规矩走。
-PROTOCOL_VERSION = 1
+from .AxonKernel import PROTOCOL_VERSION  # noqa: F401  # 协议版本放在宿主无关内核，环境对象转出
 
 
 class AxonEnv(QObject):
