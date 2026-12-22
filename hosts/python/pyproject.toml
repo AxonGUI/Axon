@@ -27,7 +27,7 @@ dependencies = []
 qt = ["PySide6>=6.7,<7.0"]
 webview = ["pywebview>=6.2"]
 # CI 与本机用同一套版本；pyright 走 npm（npx pyright@<同版本>），见 ci.yml
-dev = ["mypy>=2.4,<3"]
+dev = ["mypy>=2.5.0,<3"]
 
 [tool.setuptools]
 # 包根目录就是 hosts/python（本文件所在目录）；宿主适配层在 axon/hosts/ 下。
