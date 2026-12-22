@@ -10,7 +10,7 @@
 
 ### Verification
 
-- Local (Linux, Python 3.12, PySide6 6.11.1, xvfb): `unittest` 16/16; `tests/run_web_tests.py` 76/76; `run_multi_window_tests.py` 42/42; `run_resilience_tests.py` 20/20; `run_media_tests.py` 11/11; `run_window_visibility_test.py` 6/6; `run_pywebview_host_tests.py` 18/18; `run_host_caps_tests.py` 4/4; `mypy --strict` (33 files), `tools/typecheck_hosts.py`, `pyright` (0 errors) and `npx tsc --noEmit` pass; the 7.0.0 wheel built by `uv build` imports `axon` and `axon.hosts.pywebview` without PySide6 and rejects the top-level `AxonGUI` import; `npm run build` emits dist stamped 3.0.0.
+- Local (Linux, Python 3.12, PySide6 6.11.1, xvfb): `unittest` 16/16; `tests/run_web_tests.py` 76/76; `run_multi_window_tests.py` 42/42; `run_resilience_tests.py` 20/20; `run_media_tests.py` 11/11; `run_window_visibility_test.py` 6/6; `run_pywebview_host_tests.py` 18/18; pywebview smoke 15/15; `run_host_caps_tests.py` 4/4; `mypy --strict` (33 files), `tools/typecheck_hosts.py`, `pyright` (0 errors) and `npx tsc --noEmit` pass; the 7.0.0 wheel built by `uv build` imports `axon` and `axon.hosts.pywebview` without PySide6 and rejects the top-level `AxonGUI` import; `npm run build` emits dist stamped 3.0.0.
 
 ## 6.0.20
 

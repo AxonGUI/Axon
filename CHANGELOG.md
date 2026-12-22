@@ -10,7 +10,7 @@
 
 ### 验证
 
-- 本机（Linux，Python 3.12，PySide6 6.11.1，xvfb）：`unittest` 16/16；`tests/run_web_tests.py` 76/76；`run_multi_window_tests.py` 42/42；`run_resilience_tests.py` 20/20；`run_media_tests.py` 11/11；`run_window_visibility_test.py` 6/6；`run_pywebview_host_tests.py` 18/18；`run_host_caps_tests.py` 4/4；`mypy --strict`（33 文件）、`tools/typecheck_hosts.py`、`pyright`（0 错误）与 `npx tsc --noEmit` 通过；`uv build` 的 7.0.0 wheel 在无 PySide6 环境可导入 `axon`、`axon.hosts.pywebview`，顶层 `AxonGUI` 导入被拒绝；`npm run build` 产出带 3.0.0 指纹的 dist。
+- 本机（Linux，Python 3.12，PySide6 6.11.1，xvfb）：`unittest` 16/16；`tests/run_web_tests.py` 76/76；`run_multi_window_tests.py` 42/42；`run_resilience_tests.py` 20/20；`run_media_tests.py` 11/11；`run_window_visibility_test.py` 6/6；`run_pywebview_host_tests.py` 18/18；pywebview 冒烟 15/15；`run_host_caps_tests.py` 4/4；`mypy --strict`（33 文件）、`tools/typecheck_hosts.py`、`pyright`（0 错误）与 `npx tsc --noEmit` 通过；`uv build` 的 7.0.0 wheel 在无 PySide6 环境可导入 `axon`、`axon.hosts.pywebview`，顶层 `AxonGUI` 导入被拒绝；`npm run build` 产出带 3.0.0 指纹的 dist。
 
 ## 6.0.20
 

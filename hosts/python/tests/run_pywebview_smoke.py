@@ -48,13 +48,13 @@ class Echo:
 
 def build_bundle() -> None:
     name = "esbuild.cmd" if os.name == "nt" else "esbuild"
-    esbuild = HERE.parent.parent / "core-js" / "node_modules" / ".bin" / name
+    esbuild = HERE.parents[2] / "core-js" / "node_modules" / ".bin" / name
     if not esbuild.exists():
         raise SystemExit("缺少 esbuild: 先在 core-js 执行 npm ci")
     subprocess.run(
         [
             str(esbuild),
-            str(HERE.parent.parent / "core-js" / "lib" / "index.ts"),
+            str(HERE.parents[2] / "core-js" / "lib" / "index.ts"),
             "--bundle",
             "--format=iife",
             "--global-name=AxonLib",
