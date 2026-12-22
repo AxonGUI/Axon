@@ -25,7 +25,7 @@ dependencies = []
 #   pip install "axon-gui[qt]"       PySide6 + QWebEngine 宿主
 #   pip install "axon-gui[webview]"  pywebview 系统 WebView 宿主
 qt = ["PySide6>=6.7,<7.0"]
-webview = ["pywebview>=6.2"]
+webview = ["pywebview>=6.2.1"]
 # CI 与本机用同一套版本；pyright 走 npm（npx pyright@<同版本>），见 ci.yml
 dev = ["mypy>=2.4,<3"]
 
