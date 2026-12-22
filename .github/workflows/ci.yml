@@ -128,7 +128,7 @@ jobs:
         working-directory: core-js
         run: npm ci
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
@@ -408,7 +408,7 @@ jobs:
             libglib2.0-0 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2 \
             libxshmfence1 fonts-noto-cjk
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
@@ -470,7 +470,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       - name: 同步依赖（PySide6 自带 .pyi 桩，装了才查得准）
@@ -824,7 +824,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: 全部编译一遍
         run: uv run --python 3.12 python -m compileall -q hosts/python/axon hosts/python/tests tools
         env:
