@@ -19,7 +19,7 @@ echo -- step4 pip install pyside6
 echo -- pip exit=%ERRORLEVEL%
 "%PY%" -c "import PySide6;print('pyside6',PySide6.__version__)"
 echo -- step5 harness
-cd /d C:\axon-test\core-py\tests
+cd /d C:\axon-test\hosts\python\tests
 set QT_QPA_PLATFORM=offscreen
 set QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox --disable-gpu --disable-dev-shm-usage
 "%PY%" run_web_tests.py --no-build

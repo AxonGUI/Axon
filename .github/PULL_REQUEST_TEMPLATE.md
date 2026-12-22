@@ -4,7 +4,7 @@
 
 ## 验证 / Verification
 
-- [ ] `core-py/.venv/bin/python core-py/tests/run_web_tests.py` 全绿 / all green
+- [ ] `hosts/python/.venv/bin/python hosts/python/tests/run_web_tests.py` 全绿 / all green
 - [ ] `docs/.venv/bin/python docs/verify_docs.py` 全绿（改了文档站或库的行为时 / when docs or runtime behaviour changed）
 - [ ] `docs/verify_offline.py` 全绿（同上 / same as above）
 - [ ] 改了 `core-js/lib/**` 时，`cd core-js && npm run build` 且 `dist/build-info.json` 一并提交 /

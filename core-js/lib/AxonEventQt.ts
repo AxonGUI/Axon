@@ -72,7 +72,7 @@ export type QDropEvent = {
     proposedAction: DropAction;
 };
 // 事件名必须与 Python 侧 AxonGUI 派发的字符串一致
-// （core-py/axon/AxonGUI.py: dragEnter/dragMove/drop/dragLeave/hide/show）
+// （hosts/python/axon/hosts/pyside6/AxonGUI.py: dragEnter/dragMove/drop/dragLeave/hide/show）
 export interface AxonQtEventMap {
     loadFinished: () => any;
     contextMenu: (e: {

@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""对 `hosts/python/<框架>/` 跑 mypy（与 `axon/` 同一套严格参数）。
+"""对 `hosts/python/axon/` 跑 mypy（与 `axon/` 同一套严格参数）。
 
-宿主适配层的源码在仓库根的 `hosts/python/`（与 `hosts/rust/` 并列），但它的公开
-导入路径是 `axon.hosts.<框架>`（wheel 里靠 core-py/pyproject.toml 的 package-dir
-映射）。mypy 没有 package-dir 概念，所以这里把 `axon/` 与两个宿主目录拼进一个
-临时树，按真实模块路径检查。
+Python 运行时分发根就是 `hosts/python/`，宿主适配层在 `axon/hosts/<框架>` 下。
+这里把整个 `axon/` 拷进临时目录，避免把 `.venv`/缓存影响类型检查。
 
-用法：uv run python tools/typecheck_hosts.py   （在 core-py 的 venv 里跑）
+用法：uv run python tools/typecheck_hosts.py   （在 hosts/python 的 venv 里跑）
 """
 
 from __future__ import annotations
@@ -24,8 +22,7 @@ HOSTS = REPO / "hosts" / "python"
 def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        shutil.copytree(REPO / "core-py" / "axon", root / "axon")
-        shutil.copytree(HOSTS, root / "axon" / "hosts")
+        shutil.copytree(HOSTS / "axon", root / "axon")
         return subprocess.call(
             [
                 sys.executable,

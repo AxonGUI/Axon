@@ -8,7 +8,7 @@ body:
         报之前先跑一遍这三条，能省一半来回：
 
         ```bash
-        core-py/.venv/bin/python core-py/tests/run_web_tests.py   # 接口层 / interface suite
+        hosts/python/.venv/bin/python hosts/python/tests/run_web_tests.py   # 接口层 / interface suite
         docs/.venv/bin/python docs/verify_docs.py                  # 文档站示例 / docs examples
         docs/verify_offline.py                                     # 纯网页形态 / docs-only mode
         ```

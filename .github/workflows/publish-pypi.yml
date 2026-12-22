@@ -24,10 +24,10 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
 
       - name: 构建 wheel + sdist
-        working-directory: core-py
+        working-directory: hosts/python
         run: uv build
 
       - name: 发布
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: core-py/dist/
+          packages-dir: hosts/python/dist/

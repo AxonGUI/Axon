@@ -16,7 +16,7 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: pip
-    directory: /core-py
+    directory: /hosts/python
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

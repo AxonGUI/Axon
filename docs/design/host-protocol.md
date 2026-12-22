@@ -44,13 +44,13 @@ class AxonHost(Protocol):
 
 ### 2.2b Qt 专属能力的归位
 
-`AxonMagicGUI` 靠 Qt 主线程的 `runSignal` 把 Python 可调用对象投递过去（`AxonMagicGUI.py:5` import `QObject`/`Signal`/`Slot`，`run()` 走 `runSignal.emit`），没有 Qt 事件循环就无法工作，因此归 Qt 宿主，已从 `axon/AxonMagicGUI.py` 移到 `hosts/python/pyside6/magicgui.py`（旧路径保留 shim，导入行为不变）。
+`AxonMagicGUI` 靠 Qt 主线程的 `runSignal` 把 Python 可调用对象投递过去（`magicgui.py:5` import `QObject`/`Signal`/`Slot`，`run()` 走 `runSignal.emit`），没有 Qt 事件循环就无法工作，因此归 Qt 宿主：代码在 `hosts/python/axon/hosts/pyside6/magicgui.py`，公开入口是 `axon.hosts.pyside6.AxonMagicGUI`（7.0.0 起不再从 `axon` 顶层导出，旧入口删除）。
 
-`AxonCall`（`AxonPYCall.py`）现在是宿主无关的：窗口注册表在 `AxonWindows.py`，JS 回包入口 `return_receiver` 不依赖 Qt，`qwebchannel` 的 `QObject`/`Signal` 外壳拆到 `AxonPYCallQt.py`（仅 Qt 宿主导入）。无 Qt 环境可导入 `axon` 的 `Axon` / `AxonEvent` / `AxonStore` / `AxonCross` / `AxonCall` / `AxonController` 与宿主无关内核。
+`AxonCall`（`hosts/python/axon/AxonPYCall.py`）现在是宿主无关的：窗口注册表在 `hosts/python/axon/AxonWindows.py`，JS 回包入口 `return_receiver` 不依赖 Qt，`qwebchannel` 的 `QObject`/`Signal` 外壳拆到 `hosts/python/axon/hosts/pyside6/AxonPYCallQt.py`（仅 Qt 宿主导入）。无 Qt 环境可导入 `axon` 的 `Axon` / `AxonEvent` / `AxonStore` / `AxonCross` / `AxonCall` / `AxonController` 与宿主无关内核。
 
 ### 2.1 Step 1a 的实现范围
 
-第一版只落 `open_window` / `close_window` / `windows` / `eval` / `on` / `off` / `caps` / `register_controller`（`hosts/python/host.py` 的 `AxonHost`，`hosts/python/pyside6/__init__.py` 的 `Pyside6Host`）。`register_scheme` / `serve` 留到 pywebview 接入时再收：Qt 的 `axon://` 是进程级注册（`AxonEngineView` 导入即注册），没有可抽象的对象；事件循环由应用自己起，宿主不接管。
+第一版只落 `open_window` / `close_window` / `windows` / `eval` / `on` / `off` / `caps` / `register_controller`（`hosts/python/axon/hosts/host.py` 的 `AxonHost`，`hosts/python/axon/hosts/pyside6/__init__.py` 的 `Pyside6Host`）。`register_scheme` / `serve` 留到 pywebview 接入时再收：Qt 的 `axon://` 是进程级注册（`AxonEngineView` 导入即注册），没有可抽象的对象；事件循环由应用自己起，宿主不接管。
 
 约束：
 
@@ -150,7 +150,7 @@ Qt 宿主用 `renderProcessTerminated`，Tauri 用 webview 进程事件；pywebv
 
 宿主在引导阶段声明能力集；前端据此判断窗口与资源能力，不支持就降级。语义层（调用/属性/事件/编解码/多控制器/远程控制器/Store）在所有宿主上一致，**不进 caps**。
 
-词表固定，单一真相源是 `core-py/tests/run_host_caps_tests.py` 的 `VOCAB`（11 个）；新增 cap 必须同时改词表、本表与文档矩阵 `AxonDocs/web/guide/hosts.md`（中英）。
+词表固定，单一真相源是 `hosts/python/tests/run_host_caps_tests.py` 的 `VOCAB`（11 个）；新增 cap 必须同时改词表、本表与文档矩阵 `AxonDocs/web/guide/hosts.md`（中英）。
 
 | cap | 含义 | Qt（`Pyside6Host`）| pywebview（`PyWebviewHost`）| Tauri 2（`hosts/rust/tauri`）| MyGo（`hosts/go/mygo`）|
 | --- | --- | --- | --- | --- | --- |

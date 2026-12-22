@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "axon-gui"
+version = "7.0.0"
+description = "Python + Web hybrid desktop framework with pluggable hosts (PySide6 / pywebview / Tauri / MyGo): expose Python objects to the page and call JS back / 宿主可选的 Python + Web 混合桌面框架"
+readme = "README.md"
+requires-python = ">=3.12,<3.16"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+# 默认安装只含 Python SDK / 内核；宿主依赖按需选。
+#   pip install "axon-gui[qt]"       PySide6 + QWebEngine 宿主
+#   pip install "axon-gui[webview]"  pywebview 系统 WebView 宿主
+qt = ["PySide6>=6.7,<7.0"]
+webview = ["pywebview>=6.2"]
+# CI 与本机用同一套版本；pyright 走 npm（npx pyright@<同版本>），见 ci.yml
+dev = ["mypy>=2.4,<3"]
+
+[tool.setuptools]
+# 包根目录就是 hosts/python（本文件所在目录）；宿主适配层在 axon/hosts/ 下。
+packages = ["axon", "axon.typecodegen", "axon.hosts", "axon.hosts.pyside6", "axon.hosts.pywebview"]
+
+[tool.setuptools.package-data]
+axon = ["py.typed", "typecodegen/*.mjs"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+files = ["axon"]
+
+
+[project.scripts]
+axon-gui = "axon.cli:main"

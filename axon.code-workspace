@@ -1,8 +1,8 @@
 {
   "folders": [
     {
-      "name": "core-py",
-      "path": "core-py",
+      "name": "hosts/python",
+      "path": "hosts/python",
     },
     {
       "name": "core-js",
