@@ -6,8 +6,8 @@
 
 # Axon (package name `axon-gui`)
 
-[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%206.0.20-3451b2)](https://pypi.org/project/axon-gui/)
-[![npm](https://img.shields.io/badge/npm-axon--gui%202.0.20-cb3837)](https://www.npmjs.com/package/axon-gui)
+[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%207.0.0-3451b2)](https://pypi.org/project/axon-gui/)
+[![npm](https://img.shields.io/badge/npm-axon--gui%203.0.0-cb3837)](https://www.npmjs.com/package/axon-gui)
 [![docs](https://img.shields.io/badge/docs-GitHub%20Pages-3451b2)](https://axongui.github.io/en/)
 [![release](https://img.shields.io/badge/download-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
@@ -68,14 +68,15 @@ The chrome lives in its own package because "what the window looks like" is not 
 
 | Path | Contents |
 | --- | --- |
-| `core-py/axon/` | Python runtime: `AxonGUI` (Qt window), `Axon` (the call-JS sugar), `AxonController` (register Python controllers), `AxonStore`, `AxonEvent`, `AxonMagicGUI` |
-| `hosts/python/` | Python host adapters: `pyside6` (Qt WebEngine) and `pywebview` (system WebView), imported as `axon.hosts.*` |
+| `hosts/python/axon/` | Python runtime (distribution root): `Axon` (the call-JS sugar), `AxonController` (register Python controllers), `AxonStore`, `AxonEvent`, host-neutral kernel |
+| `hosts/python/axon/hosts/pyside6/` | PySide6 host (Qt WebEngine): `AxonGUI`, `AxonGUIOptions`, `AxonMagicGUI`, `Pyside6Host` |
+| `hosts/python/axon/hosts/pywebview/` | pywebview host (system WebView): `PyWebviewHost` |
 | `hosts/rust/tauri/` + `sdk/rust/` | Rust host (Tauri 2) and Rust controller SDK (`axon-controller`, `axon-tauri-host`, …) |
 | `hosts/go/mygo/` + `sdk/go/` | MyGo host (Go, with the `Host` kernel) and Go controller SDK (including the `Host` interface) |
 | `core-js/lib/` | Frontend runtime: `AxonInit`, `Axon` (the Proxy that calls the host), `AxonController`, `AxonStore`, `AxonEvent` |
 | `assets/` | icons: master `axon-mark.svg` (the A plus the channel in the middle), glyph-only `axon-mark-glyph.svg`, the traced legacy icon `axon-mark-legacy.svg`; `tools/make_icons.py` generates the PNGs / `axon.ico` / the org avatar from the master, so the site favicon, the exe icon, the window icon and the template logo all come from one file |
 | `tools/make_icons.py` | change the icon by editing the master, then run this once |
-| `core-py/axon/cli.py` | `axon-gui init`: fetch a template from the templates repo and vendor the runtime into the project |
+| `hosts/python/axon/cli.py` | `axon-gui init`: fetch a template from the templates repo and vendor the runtime into the project |
 | `docs/design/` | multi-host design: host contract, transport contract, language × side matrix (paired with `spec/controller.md`) |
 
 ## Quickstart
@@ -100,7 +101,7 @@ To hack on this repository itself:
 
 ```bash
 sudo apt-get install -y libxkbfile1      # QtWebEngine needs it on Linux
-cd core-py && uv sync --extra qt --extra dev && cd ..   # Python 3.12 + PySide6 + dev
+cd hosts/python && uv sync --extra qt --extra dev && cd ../..   # Python 3.12 + PySide6 + dev
 cd core-js && npm ci && npm run build && cd ..   # frontend runtime -> dist/
 ```
 
@@ -110,8 +111,8 @@ This is not "written and never run": the automation uses the real dependencies, 
 window and the real channel.
 
 ```bash
-core-py/.venv/bin/python core-py/tests/run_web_tests.py           # 76 interface assertions (real WebEngine; 74 on the pywebview host)
-core-py/.venv/bin/python core-py/tests/run_multi_window_tests.py  # 37 cross-window assertions (two real windows)
+hosts/python/.venv/bin/python hosts/python/tests/run_web_tests.py           # 76 interface assertions (real WebEngine; 74 on the pywebview host)
+hosts/python/.venv/bin/python hosts/python/tests/run_multi_window_tests.py  # 37 cross-window assertions (two real windows)
 ```
 
 Each native host has its own verifier: the Rust host (`hosts/rust/tauri`) and the Go host (`hosts/go/mygo`) run their Linux / Windows / macOS smoke and 53-check verifier in CI.
@@ -128,8 +129,8 @@ A personal project, the API still moves: the core channels (calls / properties /
 main thread) work end to end, Linux / Windows / macOS (arm64 + Intel) all have regression scripts,
 and macOS also runs a real-window visibility check in CI. A crashed renderer or a mid-flight channel
 loss has defined behaviour (`AxonChannelLostError` + `renderProcessCrashed` + automatic reload) instead
-of leaving a call hanging forever. `pip install "axon-gui[qt]"` resolves from PyPI (6.0.20) and
-`axon-gui@2.0.20` is on npm; all four hosts expose the same message semantics to the web page —
+of leaving a call hanging forever. `pip install "axon-gui[qt]"` resolves from PyPI (7.0.0) and
+`axon-gui@3.0.0` is on npm; all four hosts expose the same message semantics to the web page —
 differences are in the [host capability matrix](https://axongui.github.io/en/guide/hosts).
 Good as an architecture reference or as source you read and adapt; not something to put into
 production as a dependency yet.

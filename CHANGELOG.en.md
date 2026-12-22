@@ -1,3 +1,17 @@
+## 7.0.0
+
+### Breaking change: the Python distribution root moves to `hosts/python`, Qt entry points move to `axon.hosts.pyside6`
+
+- **Layout**: the Python runtime distribution moves from `core-py/` to `hosts/python/` (`pyproject.toml`, `uv.lock`, `axon/`, `tests/`, `benchmarks/`, `README.md`). The PyPI package name and the `axon` import path are unchanged; `pip install "axon-gui[qt]"` / `[webview]` still work.
+- **Qt-only entry points**: `AxonGUI`, `AxonGUIOptions` and `AxonMagicGUI` are no longer exported from top-level `axon`, and no compatibility shim remains; `axon.AxonGUI` / `axon.AxonMagicGUI` raise an `AttributeError` naming the replacement. Use `from axon.hosts.pyside6 import AxonGUI, AxonGUIOptions, AxonMagicGUI`. `AxonMagicGUI` ships inside the PySide6 host package rather than a separate repository.
+- **Qt implementations moved**: `AxonEngineView`, `AxonEnv`, `AxonPYCallQt`, `AxonJSCallHandler` and `magicgui.py` now live only under `hosts/python/axon/hosts/pyside6/`; the cross-window handler `AxonCrossCallHandler` moved down to the host-neutral `hosts/python/axon/AxonCrossHandler.py`.
+- **Frontend / JS API**: the `axon-gui` npm package version is aligned with the Python major as `3.0.0`; there are no breaking JS API changes, and the Python and npm packages continue to release together.
+- **Tooling and CI**: workflows, release scripts, typecheck, docs and `axon-gui init` vendoring all use the new paths; generated projects still vendor the runtime from `hosts/python/axon`.
+
+### Verification
+
+- Local (Linux, Python 3.12, PySide6 6.11.1, xvfb): `unittest` 16/16; `tests/run_web_tests.py` 76/76; `run_multi_window_tests.py` 42/42; `run_resilience_tests.py` 20/20; `run_media_tests.py` 11/11; `run_window_visibility_test.py` 6/6; `run_pywebview_host_tests.py` 18/18; `run_host_caps_tests.py` 4/4; `mypy --strict` (33 files), `tools/typecheck_hosts.py`, `pyright` (0 errors) and `npx tsc --noEmit` pass; the 7.0.0 wheel built by `uv build` imports `axon` and `axon.hosts.pywebview` without PySide6 and rejects the top-level `AxonGUI` import; `npm run build` emits dist stamped 3.0.0.
+
 ## 6.0.20
 
 ### Changed: Qt is no longer a default dependency; install the extra for your host

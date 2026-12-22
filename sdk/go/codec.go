@@ -7,7 +7,7 @@ import (
 	"io"
 )
 
-// 跨端大字符串压缩，规则与 core-py/axon/AxonCodec.py 逐条对齐：
+// 跨端大字符串压缩，规则与 hosts/python/axon/AxonCodec.py 逐条对齐：
 //
 //   - 只压 str，长度 >= GZThreshold，且压完（含 base64）比原串小 10% 以上；
 //   - 压过的串换成 {"__axon_gz": "<base64>"}；

@@ -14,7 +14,7 @@
 
 用法::
 
-    core-py/.venv/bin/python tools/make_icons.py
+    hosts/python/.venv/bin/python tools/make_icons.py
 """
 
 from __future__ import annotations

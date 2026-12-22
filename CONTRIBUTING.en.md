@@ -10,7 +10,7 @@ channel**.
 
 ```bash
 git clone https://github.com/AxonGUI/Axon
-cd Axon/core-py && uv sync --extra qt --extra dev   # Python 3.12 + PySide6 + dev
+cd Axon/hosts/python && uv sync --extra qt --extra dev   # Python 3.12 + PySide6 + dev
 cd ../core-js && npm ci               # frontend runtime
 cd ../docs/web && npm ci              # docs site (only when you touch the docs)
 ```
@@ -24,7 +24,7 @@ sudo apt-get install -y libxkbfile1
 ## Three verification commands (run all of them before committing)
 
 ```bash
-core-py/.venv/bin/python core-py/tests/run_web_tests.py   # interface assertions on a real QWebEngine
+hosts/python/.venv/bin/python hosts/python/tests/run_web_tests.py   # interface assertions on a real QWebEngine
 docs/.venv/bin/python docs/verify_docs.py                  # 22 clickable examples on the docs site
 docs/verify_offline.py                                     # docs-only mode (no Python backend)
 ```
@@ -42,7 +42,7 @@ file — do not edit it by hand.
 
 | Path | What is in it | Run after changing it |
 | --- | --- | --- |
-| `core-py/axon/` | Python runtime: window, channels, controllers, store, events | the interface suite |
+| `hosts/python/axon/` | Python runtime (distribution root): channels, controllers, store, events and host adapters | the interface suite |
 | `core-js/lib/` | JS runtime: proxy calls, events, store | the interface suite + `npm run build` |
 | `docs/web/` | the docs site (VitePress); one build, two modes | `npm run docs:build` + both verifiers |
 | `template/` | the template used by `axon-gui init` | generate a project and `npm run build` |
@@ -74,7 +74,7 @@ For changes that span directories, paste the verification results into the PR de
 
 ## Release
 
-1. Bump the version in `core-py/pyproject.toml`, and both wheel URLs in
+1. Bump the version in `hosts/python/pyproject.toml`, and both wheel URLs in
    `docs/web/guide/quickstart.md` (plus the English page).
 2. Update `CHANGELOG.md` and `CHANGELOG.en.md` (move `Unreleased` under the new version).
 3. `git tag -a v<version> -m "Axon <version>"` and push the tag → `.github/workflows/release.yml`

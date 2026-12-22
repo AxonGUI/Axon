@@ -1,3 +1,17 @@
+## 7.0.0
+
+### 破坏性变更：Python 分发根迁到 `hosts/python`，Qt 入口归位 `axon.hosts.pyside6`
+
+- **目录布局**：Python 运行时发行包从 `core-py/` 整体迁到 `hosts/python/`（`pyproject.toml`、`uv.lock`、`axon/`、`tests/`、`benchmarks/`、`README.md`）。PyPI 包名与导入路径 `axon` 不变；`pip install "axon-gui[qt]"` / `[webview]` 用法不变。
+- **Qt 专用入口**：`AxonGUI`、`AxonGUIOptions`、`AxonMagicGUI` 不再从顶层 `axon` 导出，也不保留兼容 shim；`axon.AxonGUI` / `axon.AxonMagicGUI` 会抛出带迁移目标的 `AttributeError`，请改用 `from axon.hosts.pyside6 import AxonGUI, AxonGUIOptions, AxonMagicGUI`。`AxonMagicGUI` 与 PySide6 宿主同包发布，不另开仓库。
+- **Qt 实现归位**：`AxonEngineView`、`AxonEnv`、`AxonPYCallQt`、`AxonJSCallHandler` 与 `magicgui.py` 只存在于 `hosts/python/axon/hosts/pyside6/`；跨窗口处理器 `AxonCrossCallHandler` 下移到宿主无关的 `hosts/python/axon/AxonCrossHandler.py`。
+- **前端与 JS API**：`axon-gui` npm 包版本随 Python 主版本号对齐为 `3.0.0`，JS API 无破坏性变化；Python 包与 npm 包继续同批发布。
+- **工程与 CI**：工作流、发布脚本、typecheck、文档与 `axon-gui init` 的 vendor 逻辑全部改到新路径；`axon-gui init` 生成的工程继续从 `hosts/python/axon` vendor 运行时。
+
+### 验证
+
+- 本机（Linux，Python 3.12，PySide6 6.11.1，xvfb）：`unittest` 16/16；`tests/run_web_tests.py` 76/76；`run_multi_window_tests.py` 42/42；`run_resilience_tests.py` 20/20；`run_media_tests.py` 11/11；`run_window_visibility_test.py` 6/6；`run_pywebview_host_tests.py` 18/18；`run_host_caps_tests.py` 4/4；`mypy --strict`（33 文件）、`tools/typecheck_hosts.py`、`pyright`（0 错误）与 `npx tsc --noEmit` 通过；`uv build` 的 7.0.0 wheel 在无 PySide6 环境可导入 `axon`、`axon.hosts.pywebview`，顶层 `AxonGUI` 导入被拒绝；`npm run build` 产出带 3.0.0 指纹的 dist。
+
 ## 6.0.20
 
 ### 变更：Qt 不再是默认依赖，按宿主装 extra

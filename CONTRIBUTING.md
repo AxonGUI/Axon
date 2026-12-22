@@ -9,8 +9,8 @@
 
 ```bash
 git clone https://github.com/AxonGUI/Axon
-cd Axon/core-py && uv sync --extra qt --extra dev   # Python 3.12 + PySide6 + dev
-cd ../core-js && npm ci               # 前端运行时
+cd Axon/hosts/python && uv sync --extra qt --extra dev   # Python 3.12 + PySide6 + dev
+cd ../../core-js && npm ci               # 前端运行时
 cd ../docs/web && npm ci              # 文档站（只在改文档时需要）
 ```
 
@@ -23,7 +23,7 @@ sudo apt-get install -y libxkbfile1
 ## 三条验证命令（提交前都跑一遍）
 
 ```bash
-core-py/.venv/bin/python core-py/tests/run_web_tests.py   # 真 QWebEngine 上的接口断言
+hosts/python/.venv/bin/python hosts/python/tests/run_web_tests.py   # 真 QWebEngine 上的接口断言
 docs/.venv/bin/python docs/verify_docs.py                  # 文档站 22 个可点示例（含英文页）
 docs/verify_offline.py                                     # 纯网页形态（无 Python 后端）
 ```
@@ -40,7 +40,7 @@ cd core-js && npm run build    # 产物进仓库，dist/build-info.json 会跟�
 
 | 目录 | 里面是什么 | 改动后要跑 |
 | --- | --- | --- |
-| `core-py/axon/` | Python 运行时：窗口、通道、控制器、Store、事件 | 验证台 |
+| `hosts/python/axon/` | Python 运行时（分发根）：通道、控制器、Store、事件与宿主适配层 | 验证台 |
 | `core-js/lib/` | JS 运行时：Proxy 调用、事件、Store | 验证台 + `npm run build` |
 | `docs/web/` | 文档站（VitePress），同一份产物两种形态 | `npm run docs:build` + 两个 verify |
 | `template/` | `axon-gui init` 用的模板 | 生成一个项目并 `npm run build` |
@@ -69,7 +69,7 @@ git push -u origin fix/something
 
 ## 发版
 
-1. 改版本号：`core-py/pyproject.toml` **与 `core-js/package.json` 一起改**（Python 5.x 与 npm 1.x 成对），
+1. 改版本号：`hosts/python/pyproject.toml` **与 `core-js/package.json` 一起改**（Python 7.x 与 npm 3.x 成对），
    顺序是「改版本 → `cd core-js && npm run build` → 提交 `core-js/dist`」——`dist/build-info.json`
    记的是构建时的版本，先 build 后改版本会让 CI 的「前端类型与产物指纹」变红。另外改
    `docs/web/guide/quickstart.md` 与 `docs/web/en/guide/quickstart.md` 里的 wheel URL。

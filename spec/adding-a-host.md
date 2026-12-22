@@ -5,7 +5,7 @@
 - **新增宿主**（换窗口/事件循环/JS 通道，例如再加一个 WebView 框架）；
 - **新增语言控制器 SDK**（让 Node/Go/C#/Rust 之外的语言也能写业务）。
 
-两条路的共同底线：**语义只有一份**（`core-py` 的 `AxonController` 语义是参考实现），
+两条路的共同底线：**语义只有一份**（`hosts/python` 的 `AxonController` 语义是参考实现），
 新增的东西只做「翻译」，不重新实现一套语义。
 
 ---
@@ -70,12 +70,12 @@ onSignal(kind, cb): () => void;              // 下行：reply / ready
 
 ### 2.4 能力声明（caps）
 
-- 只列**已经实现并有断言**的能力。词表固定 11 个（单一真相源：`core-py/tests/run_host_caps_tests.py`
+- 只列**已经实现并有断言**的能力。词表固定 11 个（单一真相源：`hosts/python/tests/run_host_caps_tests.py`
   的 `VOCAB`）：`asset`、`codec`、`renderCrash`、`scheme.range`、`tray`、`window.control`、
   `window.drag`、`window.frameless`、`window.menu`、`window.multi`、`window.screens`；
   其中 `tray` 只在托盘**真正创建成功**时条件声明（能力名是 `tray`，不是 `window.tray`）；
   `sync` 与 `devtools` 不在词表里，任何宿主都不许声明；
-- Python 宿主在 `core-py/tests/run_host_caps_tests.py` 的 `EXPECTED` 里加你的集合——不加，
+- Python 宿主在 `hosts/python/tests/run_host_caps_tests.py` 的 `EXPECTED` 里加你的集合——不加，
   CI 会红；加了但不实现，是你在骗自己；非 Python 宿主在自己的验证台用
   `__axonExpectedCaps` 的 `need` / `forbid` 断言同一份期望集；
 - 文档矩阵 `AxonDocs/web/guide/hosts.md`（中英）同步；
@@ -83,8 +83,8 @@ onSignal(kind, cb): () => void;              // 下行：reply / ready
 
 ### 2.5 验收（缺一层不算过）
 
-1. 无 GUI 单元测试：照 `core-py/tests/run_pywebview_host_tests.py` 的写法（假窗口 + 断言 caps/分派）；
-2. 真窗口冒烟：照 `core-py/tests/run_pywebview_smoke.py`、`hosts/rust/tauri/smoke` 与 `hosts/go/mygo` 的写法，
+1. 无 GUI 单元测试：照 `hosts/python/tests/run_pywebview_host_tests.py` 的写法（假窗口 + 断言 caps/分派）；
+2. 真窗口冒烟：照 `hosts/python/tests/run_pywebview_smoke.py`、`hosts/rust/tauri/smoke` 与 `hosts/go/mygo` 的写法，
    断言 `hello → call → reply` 与 codec 往返；
 3. CI 作业：至少 Linux 真窗口（xvfb/offscreen），WebView 类宿主尽量加 Windows/macOS；
 4. 文档：`AxonDocs/web/guide/hosts.md` 中英矩阵 + `notes/verified.md` 读数。
@@ -136,7 +136,7 @@ sdk/<lang>/            # 控制器运行时（尽量单文件或少量文件）
 ```
 
 - CI 加一个 `-sdk` 作业：`build`（warn-as-error）→ 单控制器套件 → 多控制器套件；
-- 示例进 `core-py/tests/run_web_tests.py` 的 `controllers.py`（`AXON_REMOTE_<LANG>` 开关），
+- 示例进 `hosts/python/tests/run_web_tests.py` 的 `controllers.py`（`AXON_REMOTE_<LANG>` 开关），
   让真窗口验证台也能用你的语言跑控制器；
 - 文档：`AxonDocs/web/guide/controllers/<lang>.md` 中英 + 侧栏 + `notes/verified.md`。
 
@@ -144,7 +144,7 @@ sdk/<lang>/            # 控制器运行时（尽量单文件或少量文件）
 
 ## 四、发版与同步（宿主/语言改动同样适用）
 
-1. 框架版本 `core-py/pyproject.toml` + `core-js/package.json` 同步改，**再**重建 `dist`；
+1. 框架版本 `hosts/python/pyproject.toml` + `core-js/package.json` 同步改，**再**重建 `dist`；
 2. 四仓配套：templates 的 pins/lock、AxonShell 依赖与 CI、AxonDocs 的 notes 与矩阵、
    README 徽章与版本表；
 3. 四仓 `grep` 旧版本号必须 0 命中；

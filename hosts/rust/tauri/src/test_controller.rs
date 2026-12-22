@@ -1,6 +1,6 @@
 //! 验证台用的 TestController（Tauri/Rust 宿主）。
 //!
-//! 与 `core-py/tests/controllers.py` 的方法面保持一致；Rust 内核还没有的语义
+//! 与 `hosts/python/tests/controllers.py` 的方法面保持一致；Rust 内核还没有的语义
 //! （store / asset / 宿主调 JS / 事件总线）在页面侧按前缀记 skip，不假装通过。
 
 use axon_controller as axon;

@@ -81,7 +81,7 @@ Python 侧 `hosts/python/pywebview/__init__.py` 的 `AxonBridge` 分派逻辑由
 transport 用空壳顶上（回包走 `onSignal("reply")`，`returnReceiver` 走 `api.axon_return`）。
 
 **Windows 打包（2026-12-10 已通）**：CI 作业 `windows-pywebview` 用 PyInstaller
-`--onefile` 打包冒烟（`--paths core-py`、`--add-data web`、hidden imports
+`--onefile` 打包冒烟（`--paths hosts/python`、`--add-data web`、hidden imports
 `webview.platforms.edgechromium`/`winforms`），在 windows-latest 上跑真实 WebView2 窗口，
 读数 `PASS 4/4`。
 
@@ -169,6 +169,6 @@ transport 用空壳顶上（回包走 `onSignal("reply")`，`returnReceiver` 走
 
 - `PyWebviewTransport`（`core-js/lib/PyWebviewTransport.ts`）合成 `AxonEnv`（`supports_codec=false`、`supports_sync=false`），并在 `connect()` 里补 `AxonPYCall` / `AxonJSCallHandler` 两个 Qt 空壳——否则 `AxonInit` 会在缺通道时抛错；
 - 下行（JS→Python）：`window.pywebview.api.axon_handle(json)`；上行（Python→JS）：`window.__axonInbound(json)`，回程走 `window.pywebview.api.axon_return({call_id, state, data})`，按 `call_id` 配对；
-- 端到端验证：`core-py/tests/run_pywebview_smoke.py` 在真窗口里走 `AxonInit()` → `Axon.Ctl.add(2,3)` / 属性读 / 未知控制器 rejection，CI 作业 `pywebview`（ubuntu-24.04 + WebKitGTK + xvfb）`PASS 5/5`；
+- 端到端验证：`hosts/python/tests/run_pywebview_smoke.py` 在真窗口里走 `AxonInit()` → `Axon.Ctl.add(2,3)` / 属性读 / 未知控制器 rejection，CI 作业 `pywebview`（ubuntu-24.04 + WebKitGTK + xvfb）`PASS 5/5`；
 - Windows：同一脚本经 PyInstaller 打包后跑 `edgechromium`，CI 作业 `windows-pywebview` `PASS 5/5`（含 Python→JS 回程）；
 - 尚未做：`codec` 开关、events/store 的跨窗口信号、多窗口、demo 应用打包；这些不影响「可换宿主」这条证明。

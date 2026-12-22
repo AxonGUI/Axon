@@ -1,7 +1,7 @@
 # 验证脚本生成的报告与临时产物
 docs/verify_report.json
-core-py/tests/last_report.json
-core-py/tests/web/axon.bundle.js
+hosts/python/tests/last_report.json
+hosts/python/tests/web/axon.bundle.js
 
 # Windows 验证用的离线载荷（wheel / python 安装包 / 打包产物，体积大）
 verify/windows/*.tar.gz
@@ -11,10 +11,10 @@ verify/windows/*.exe
 # 打包产物
 docs/web/.vitepress/dist/
 build/
-core-py/tests/last_multi_window_report.json
-core-py/tests/last_resilience_report.json
-core-py/tests/last_media_report.json
-core-py/benchmarks/last_bench.json
+hosts/python/tests/last_multi_window_report.json
+hosts/python/tests/last_resilience_report.json
+hosts/python/tests/last_media_report.json
+hosts/python/benchmarks/last_bench.json
 sdk/rust/target/
 sdk/dotnet/**/bin/
 sdk/dotnet/**/obj/

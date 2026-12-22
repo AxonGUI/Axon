@@ -6,7 +6,7 @@
 
 本文件是**唯一**的线格式定义。语言绑定只允许实现它，不允许各自加方言；
 兼容性由 `sdk/node/conformance.mjs`（各语言共用）与
-`core-py/tests/run_web_tests.py` 的 `remote/*` 断言把关。
+`hosts/python/tests/run_web_tests.py` 的 `remote/*` 断言把关。
 
 ## 传输与分帧
 

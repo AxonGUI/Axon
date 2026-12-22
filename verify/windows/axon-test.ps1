@@ -32,7 +32,7 @@ tar -xzf (Join-Path $share "axon-win-payload.tar.gz") -C $dst 2>&1 | ForEach-Obj
 Log ("payload files: " + ((Get-ChildItem -Recurse $dst -File | Measure-Object).Count))
 
 Log "running harness (offscreen)"
-Push-Location "$dst\core-py\tests"
+Push-Location "$dst\hosts\python\tests"
 $env:QT_QPA_PLATFORM = "offscreen"
 $env:QTWEBENGINE_DISABLE_SANDBOX = "1"
 $env:QTWEBENGINE_CHROMIUM_FLAGS = "--no-sandbox --disable-gpu --disable-dev-shm-usage --disable-software-rasterizer"
@@ -40,8 +40,8 @@ $env:QTWEBENGINE_CHROMIUM_FLAGS = "--no-sandbox --disable-gpu --disable-dev-shm-
 $code = $LASTEXITCODE
 Pop-Location
 Log ("exit code: " + $code)
-if (Test-Path "$dst\core-py\tests\last_report.json") {
-  Copy-Item "$dst\core-py\tests\last_report.json" (Join-Path $share "axon-win-report.json") -Force
+if (Test-Path "$dst\hosts\python\tests\last_report.json") {
+  Copy-Item "$dst\hosts\python\tests\last_report.json" (Join-Path $share "axon-win-report.json") -Force
   Log "report copied to shared\\axon-win-report.json"
 }
 Log "=== DONE ==="

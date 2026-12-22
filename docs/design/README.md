@@ -36,10 +36,10 @@
 
 | 现有 | 新角色 |
 | --- | --- |
-| `core-py/axon` | Python 内核 + Python SDK（sidecar 实现）+ Qt 宿主（过渡期） |
+| `hosts/python/axon` | Python 内核 + Python SDK（sidecar 实现）+ 宿主适配层（`hosts/pyside6`、`hosts/pywebview`） |
 | `core-js` | 前端与传输层，JSONC 协议不变；新增 `IAxonTransport` |
 | `spec/controller.md` | 控制器协议（sidecar 唯一入口），继续演进 |
-| `AxonShell` / `AxonMagicGUI` | Qt 专用工具，归 extras / 独立包 |
+| `AxonShell` / `AxonMagicGUI` | `AxonShell` 是独立包；`AxonMagicGUI` 归 `axon.hosts.pyside6`（7.0 起不再从 `axon` 顶层导出） |
 | `tests/run_web_tests.py` | 一致性套件，扩为「每宿主 × 每部署」跑道 |
 
 ## 不在本设计内
