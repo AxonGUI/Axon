@@ -156,9 +156,9 @@ class AxonBridge:
             entry["event"].set()
             return "{}"
         # 不是 bridge 发的（内核 AxonCall / store 推给前端）：交给 callFutures。
-        from ...AxonPYCall import AxonPYCall  # 局部导入：避免循环依赖
+        from ...AxonPYCall import return_receiver  # 局部导入：避免循环依赖
 
-        AxonPYCall.returnReceiver(None, {"call_id": call_id, "state": state, "data": data})  # type: ignore[arg-type]
+        return_receiver({"call_id": call_id, "state": state, "data": data})
         return "{}"
 
     def call_js(
@@ -713,11 +713,11 @@ class PyWebviewHost:
         self._last_load[name] = {"ok": None if reachable else False, "url": url}
         self._wire_window_events(name, window)
         self._bridges[name] = bridge
-        from ...AxonGUI import AxonGUI  # 局部导入：避免循环依赖
+        from ...AxonWindows import register as _register_window
 
         shim = PywebviewWeb(bridge)
         bridge.web = shim
-        AxonGUI.instance_dict[name] = shim  # type: ignore[assignment]
+        _register_window(name, shim)
         for peer in self._bridges.values():
             peer.peers = {k: b for k, b in self._bridges.items() if k != peer._web_name}
         return window
@@ -907,12 +907,13 @@ class PyWebviewHost:
         self._tracks.pop(name, None)
         self._bridges.pop(name, None)
         from ...AxonError import AxonNotConnectedError
-        from ...AxonGUI import AxonGUI  # 局部导入：避免循环依赖
         from ...AxonPYCall import fail_pending_for
+        from ...AxonWindows import get_web as _get_web
+        from ...AxonWindows import unregister as _unregister_window
 
-        shim = AxonGUI.instance_dict.get(name)
+        shim = _get_web(name)
         if isinstance(shim, PywebviewWeb):
-            AxonGUI.instance_dict.pop(name, None)
+            _unregister_window(name, shim)
         fail_pending_for(
             name, f"web `{name}` 已经关闭", AxonNotConnectedError
         )

@@ -3,8 +3,9 @@ from __future__ import annotations
 import threading
 from typing import Any, cast
 
-from .AxonJSCallHandler import AxonController
+from .AxonKernel import AxonController
 from .AxonPYCall import AxonCall
+from .AxonWindows import windows as _windows
 
 
 class AxonStoreProperty:
@@ -188,10 +189,8 @@ class SharedAxonStore(AxonStore):
 
     @property
     def web_names(self):  # type: ignore
-        from .AxonGUI import AxonGUI
-
         # 返回 list 而不是 dict_keys: 迭代过程中可能有窗口创建/销毁
-        return AxonGUI.windows()
+        return _windows()
 
 
 AxonStore.shared = SharedAxonStore()

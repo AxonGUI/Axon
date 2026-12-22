@@ -27,8 +27,9 @@ import asyncio
 from typing import Any, Iterable, Mapping
 
 from .AxonEvent import AxonEvent
-from .AxonJSCallHandler import ControllerId, ControllerPropName, WebName
+from .AxonKernel import ControllerId, ControllerPropName, WebName
 from .AxonPYCall import AxonFuture, call as _py_call
+from .AxonWindows import get_web as _get_web, windows as _windows
 
 __all__ = [
     "windows",
@@ -43,16 +44,12 @@ __all__ = [
 
 def windows() -> list[WebName]:
     """当前还活着的窗口名（关掉的窗口会自动从列表里消失）。"""
-    from .AxonGUI import AxonGUI
-
-    return AxonGUI.windows()
+    return _windows()
 
 
 def has(web_name: WebName) -> bool:
     """这个窗口现在还在不在。"""
-    from .AxonGUI import AxonGUI
-
-    return AxonGUI.get_web(web_name) is not None
+    return _get_web(web_name) is not None
 
 
 def call(
@@ -87,11 +84,9 @@ def broadcast(
     exclude: Iterable[WebName] = (),
 ) -> dict[WebName, AxonFuture[Any]]:
     """一次调所有窗口（可跳过 sender 之类的窗口），按窗口返回 Future。"""
-    from .AxonGUI import AxonGUI
-
     skipped = set(exclude)
     futures: dict[WebName, AxonFuture[Any]] = {}
-    for web_name in AxonGUI.windows():
+    for web_name in _windows():
         if web_name in skipped:
             continue
         futures[web_name] = call(
@@ -113,14 +108,12 @@ def emit(
     页面还没完成 ``AxonInit()`` 的窗口会被跳过（不算送达）；单点 ``emit_to`` 则对
     未就绪窗口立即报 :class:`AxonWindowNotReadyError`。
     """
-    from .AxonGUI import AxonGUI
-
     skipped = set(exclude)
     out: list[AxonFuture[Any]] = []
     for web_name in windows():
         if web_name in skipped:
             continue
-        web = AxonGUI.get_web(web_name)
+        web = _get_web(web_name)
         if web is None or not getattr(web, "_js_ready", True):
             continue
         out.append(AxonEvent.dispatch_js_event(web_name, type, list(args)))

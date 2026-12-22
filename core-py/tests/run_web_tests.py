@@ -38,7 +38,8 @@ os.environ.setdefault(
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "core-py"))
 
-from axon import Axon, AxonGUI, AxonMagicGUI, AxonStore, AxonController  # noqa: E402
+from axon import Axon, AxonStore, AxonController  # noqa: E402
+from axon.AxonWindows import get_web as _get_web  # noqa: E402
 
 import controllers as ctl  # noqa: E402
 from host_backend import PyWebviewBackend, QtBackend  # noqa: E402
@@ -85,7 +86,7 @@ def start_server(directory: Path):
 # --------------------------------------------------------------------------- #
 # Python 侧测试（在后台线程跑, 主线程保持 Qt 事件循环运转）
 # --------------------------------------------------------------------------- #
-def python_tests() -> list[dict]:
+def python_tests(host_name: str = "qt") -> list[dict]:
     results: list[dict] = []
 
     def record(name, fn, expected=None, snippet=None, expect_exc=None):
@@ -174,23 +175,25 @@ def python_tests() -> list[dict]:
         expect_exc=AxonNotConnectedError,
     )
     # 7. 多 web 装饰器（旧版 return 在 for 里, 只注册第一个）
-    from axon.AxonJSCallHandler import AxonController as _AC
-    from axon.AxonJSCallHandler import controllerClassDict
+    from axon.AxonKernel import controllerClassDict
 
     def multi_web():
         keys = [k for k in ("multiA", "multiB") if "MultiWebController" in controllerClassDict[k]]
         return keys
 
     record("py/multi_web_decorator", multi_web, ["multiA", "multiB"])
-    # 8. AxonMagicGUI 投递到 Qt 主线程
-    from PySide6.QtCore import QThread
-    from PySide6.QtWidgets import QApplication
+    # 8. AxonMagicGUI 投递到 Qt 主线程（只有 Qt 宿主有这条投递路径）
+    if host_name == "qt":
+        from PySide6.QtCore import QThread
+        from PySide6.QtWidgets import QApplication
 
-    record(
-        "py/magic_gui_main_thread",
-        lambda: AxonMagicGUI.run(lambda: QThread.currentThread() is QApplication.instance().thread()).result(5),
-        True,
-    )
+        from axon import AxonMagicGUI
+
+        record(
+            "py/magic_gui_main_thread",
+            lambda: AxonMagicGUI.run(lambda: QThread.currentThread() is QApplication.instance().thread()).result(5),
+            True,
+        )
     # 9. store 在 Python 侧写入（旧版 value 是普通字段, 改值不会通知 JS）
     def store_write():
         ctl.store.prop("k3").set("py-direct")
@@ -265,11 +268,18 @@ def python_tests() -> list[dict]:
     import base64
 
     from axon.AxonCodec import GZ_THRESHOLD
-    from axon.AxonJSCallHandler import AxonJSCallHandler as _handler_cls
+    from axon.AxonKernel import Kernel
+
+    def _outbound(value):
+        return Kernel(
+            codec_probe=lambda n: bool(getattr(_get_web(n), "_js_codec", False)),
+            schedule_flush=lambda: None,
+            send=lambda items: None,
+        ).outbound(web, value)
 
     record(
         "codec/handshake_on",
-        lambda: getattr(AxonGUI.get_web(web), "_js_codec", None),
+        lambda: getattr(_get_web(web), "_js_codec", None),
         True,
     )
 
@@ -279,7 +289,7 @@ def python_tests() -> list[dict]:
         版本号就是「握手该怎么读」的说明：前端读到 0 表示对面是老后端，
         只按 5.8.3 的老规矩走（不压缩）。两个数字写在不同语言里，必须对得上。
         """
-        from axon.AxonEnv import PROTOCOL_VERSION as PY_VERSION
+        from axon.AxonKernel import PROTOCOL_VERSION as PY_VERSION
 
         js_text = (REPO / "core-js" / "lib" / "AxonCodec.ts").read_text(encoding="utf-8")
         found = re.search(r"export const PROTOCOL_VERSION\s*=\s*(\d+);", js_text)
@@ -329,13 +339,13 @@ def python_tests() -> list[dict]:
 
     def guard_handshake() -> dict:
         big = "x" * (GZ_THRESHOLD + 1024)
-        target = AxonGUI.get_web(web)
+        target = _get_web(web)
         saved = target._js_codec
         try:
             target._js_codec = True
-            on = _handler_cls._outbound(web, big)
+            on = _outbound(big)
             target._js_codec = False
-            off = _handler_cls._outbound(web, big)
+            off = _outbound(big)
         finally:
             target._js_codec = saved
         return {
@@ -351,13 +361,13 @@ def python_tests() -> list[dict]:
 
     def codec_edge_cases() -> dict:
         """阈值以下不压；压不动的（压完仍 >= 90%）也原样返回。"""
-        target = AxonGUI.get_web(web)
+        target = _get_web(web)
         saved = target._js_codec
         try:
             target._js_codec = True
-            below = _handler_cls._outbound(web, "y" * (GZ_THRESHOLD - 1))
+            below = _outbound("y" * (GZ_THRESHOLD - 1))
             noisy = base64.b64encode(os.urandom(GZ_THRESHOLD * 3 // 4)).decode("ascii")
-            packed = _handler_cls._outbound(web, noisy)
+            packed = _outbound(noisy)
         finally:
             target._js_codec = saved
         return {
@@ -543,7 +553,7 @@ def main() -> int:
     def start_py():
         state["phase"] = "py"
         threading.Thread(
-            target=lambda: state.__setitem__("py", python_tests()), daemon=True
+            target=lambda: state.__setitem__("py", python_tests(host_name)), daemon=True
         ).start()
         backend.call_later(100, poll_py)
 
@@ -617,9 +627,6 @@ def main() -> int:
             }
         ]
 
-    if host_name != "qt":
-        # AxonMagicGUI 是 Qt 宿主专属的投递路径，其他宿主上不存在
-        py_results = [r for r in py_results if not r["name"].startswith("py/magic_gui")]
     if not js_results and not py_results:
         print("[verifier] 没有收到任何断言结果（页面没起来？）", file=sys.stderr)
         return 1

@@ -11,6 +11,9 @@ from PySide6.QtWebEngineCore import QWebEnginePage
 from .AxonError import AxonNotConnectedError
 from .AxonEngineView import AxonWebEngineView
 from .AxonEvent import AxonEvent
+from .AxonWindows import get_web as _registry_get_web
+from .AxonWindows import windows as _registry_windows
+from .AxonWindows import windows_dict as _registry_windows_dict
 
 # need import to register controller
 from .AxonStore import AxonStoreBase, AxonStoreSyncManager  # noqa: F401  # pyright: ignore[reportUnusedImport]
@@ -61,13 +64,19 @@ _retired_windows: list[AxonGUI] = []
 
 # noinspection DuplicatedCode,PyShadowingBuiltins
 class AxonGUI(AxonWebEngineView):
-    instance_dict: dict[WebName, AxonGUI] = {}
+    # 与宿主无关的窗口注册表共用同一个 dict（pywebview 等宿主也写这里）
+    instance_dict: dict[WebName, AxonGUI] = _registry_windows_dict
 
     # 宿主能力表（前端通过 AxonEnv.caps / Axon.caps 读）。有活动宿主时取宿主的，
     # 否则退回 Qt 的能力集——AxonGUI 本身就是 Qt 引擎，这个默认不会误报。
     host_caps: frozenset[str] = frozenset()
 
-    get_web = instance_dict.get
+    @staticmethod
+    def get_web(web_name: WebName) -> AxonGUI | None:
+        """按窗口名取当前活着的窗口（宿主无关注册表里的对象）。"""
+        from typing import cast
+
+        return cast("AxonGUI | None", _registry_get_web(web_name))
 
     @classmethod
     def windows(cls) -> list[WebName]:
@@ -76,7 +85,7 @@ class AxonGUI(AxonWebEngineView):
         这是唯一的窗口枚举入口：``AxonGUI.windows()`` 与 ``AxonCross.windows()``
         内容一致。
         """
-        return list(cls.instance_dict)
+        return _registry_windows()
 
     def __init__(
         self, web_name: WebName, url: str, options: Optional[AxonGUIOptions] = None
@@ -122,7 +131,7 @@ class AxonGUI(AxonWebEngineView):
         # 内置channel注册
         from .AxonEnv import AxonEnv
         from .AxonJSCallHandler import AxonController, AxonJSCallHandler
-        from .AxonPYCall import AxonPYCall
+        from .AxonPYCallQt import AxonPYCall
 
         self.registerChannel("AxonEnv", AxonEnv(self))
         self.registerChannel("AxonJSCallHandler", AxonJSCallHandler())

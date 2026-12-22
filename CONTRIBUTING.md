@@ -9,7 +9,7 @@
 
 ```bash
 git clone https://github.com/AxonGUI/Axon
-cd Axon/core-py && uv sync            # Python 3.12 + PySide6
+cd Axon/core-py && uv sync --extra qt --extra dev   # Python 3.12 + PySide6 + dev
 cd ../core-js && npm ci               # 前端运行时
 cd ../docs/web && npm ci              # 文档站（只在改文档时需要）
 ```
@@ -48,7 +48,7 @@ cd core-js && npm run build    # 产物进仓库，dist/build-info.json 会跟�
 
 ## 风格
 
-- Python 侧不引第三方依赖（除 PySide6），保持 `uv sync` 就能跑。
+- Python 基础包不引第三方依赖；宿主依赖走 extras（`[qt]` / `[webview]`），开发用 `uv sync --extra qt --extra dev`。
 - 对外接口改名/改语义要同时改：文档站对应页、`CHANGELOG.md` / `CHANGELOG.en.md`、验证台断言。
 - 错误信息写清楚「谁找不到 / 期望什么」，用户看到的最后一个报错往往就是提示本身。
 

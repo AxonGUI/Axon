@@ -10,10 +10,9 @@ from __future__ import annotations
 import threading
 import uuid
 from concurrent.futures import Future
-from typing import TYPE_CHECKING, Any, Callable, Literal, TypeVar, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Callable, Literal, TypeVar, TypedDict
 
-from PySide6.QtCore import QObject, Signal, Slot
-
+from .AxonWindows import get_web, windows as live_windows
 from .AxonError import (
     AxonChannelLostError,
     AxonError,
@@ -26,7 +25,7 @@ from .AxonError import (
 )
 
 if TYPE_CHECKING:
-    from .AxonJSCallHandler import ControllerId, ControllerPropName, WebName
+    from .AxonKernel import ControllerId, ControllerPropName, WebName
 
 CallId = str
 callFutures: dict[CallId, "AxonFuture[Any]"] = {}
@@ -105,10 +104,8 @@ def _call(
     kwargs: dict[str, Any] | None = None,
     timeout: float | None = None,
 ) -> AxonFuture[Any]:
-    from .AxonGUI import AxonGUI
-
     future: AxonFuture[Any] = AxonFuture()
-    web = AxonGUI.get_web(web_name)
+    web = get_web(web_name)
     if web is None:
         future.set_exception(AxonNotConnectedError(window_not_found_message(web_name)))
         return future
@@ -151,7 +148,7 @@ def _call(
         callFutures.pop(call_id, None)
         future.set_exception(AxonNotConnectedError(f"web `{web_name}` 还没有 AxonPYCall 通道"))
         return future
-    cast("AxonPYCall", channel).onCallSignal.emit(data)
+    channel.onCallSignal.emit(data)
     return future
 
 
@@ -197,10 +194,8 @@ def broadcast(
     excluding: tuple[str, ...] | list[str] = (),
 ) -> list[AxonFuture[Any]]:
     """把一次调用发给所有开着的窗口；``excluding`` 里的窗口跳过。"""
-    from .AxonGUI import AxonGUI
-
     futures: list[AxonFuture[Any]] = []
-    for web_name in AxonGUI.windows():
+    for web_name in live_windows():
         if web_name in excluding:
             continue
         futures.append(
@@ -228,23 +223,34 @@ class JSRetData(TypedDict):
     data: Any
 
 
-class AxonPYCall(QObject):
-    """QWebChannel 对象 ``AxonPYCall``：JS 回包从这里进来。"""
+def return_receiver(data: JSRetData) -> None:
+    """处理一条 JS 回包（宿主调用；不依赖 Qt）。"""
+    future = callFutures.pop(data.get("call_id"), None)
+    if future is None or future.done():
+        return
+    if data["state"] == "resolve":
+        # 新前端会在 supports_codec_ret 为真时压返回值；没有压缩块时
+        # decode 是恒等变换，老前端也安全。
+        future.set_result(codec_decode(data.get("data")))
+    else:
+        future.set_exception(JSRuntimeError(data["data"]))
 
-    onCallSignal = Signal(dict)
-    hasControllerSignal = Signal(dict)
 
-    @Slot(dict)
+class AxonPYCall:
+    """JS 回包入口的宿主无关形状；Qt 下由 ``AxonPYCallQt.AxonPYCall`` 覆盖。
+
+    无 Qt 的宿主（pywebview 等）直接调 ``return_receiver`` 即可；保留这个类
+    是为了兼容旧代码 ``AxonPYCall.returnReceiver(None, data)`` 的写法。
+    """
+
     def returnReceiver(self, data: JSRetData) -> None:
-        future = callFutures.pop(data.get("call_id"), None)
-        if future is None or future.done():
-            return
-        if data["state"] == "resolve":
-            # 新前端会在 supports_codec_ret 为真时压返回值；没有压缩块时
-            # decode 是恒等变换，老前端也安全。
-            future.set_result(codec_decode(data.get("data")))
-        else:
-            future.set_exception(JSRuntimeError(data["data"]))
+        return_receiver(data)
+
+
+try:  # Qt 环境里保持旧的类对象（QWebChannel 注册需要 QObject + Signal）
+    from .AxonPYCallQt import AxonPYCall as AxonPYCall  # type: ignore[assignment]
+except ImportError:  # 没装 PySide6：保留上面的宿主无关实现
+    pass
 
 
 from .AxonCodec import decode as codec_decode  # noqa: E402  (循环导入: 放最后)

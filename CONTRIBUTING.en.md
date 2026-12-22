@@ -10,7 +10,7 @@ channel**.
 
 ```bash
 git clone https://github.com/AxonGUI/Axon
-cd Axon/core-py && uv sync            # Python 3.12 + PySide6
+cd Axon/core-py && uv sync --extra qt --extra dev   # Python 3.12 + PySide6 + dev
 cd ../core-js && npm ci               # frontend runtime
 cd ../docs/web && npm ci              # docs site (only when you touch the docs)
 ```
@@ -50,7 +50,7 @@ file — do not edit it by hand.
 
 ## Style
 
-- No third-party dependencies on the Python side (beyond PySide6); `uv sync` should be enough.
+- The base Python package has no third-party dependencies; host deps live in extras (`[qt]` / `[webview]`); use `uv sync --extra qt --extra dev` for development.
 - Renaming or changing the semantics of a public API means changing, in the same PR: the matching
   docs page, `CHANGELOG.md` / `CHANGELOG.en.md`, and the verification assertions.
 - Error messages should say *who was not found* and *what was expected* — the last error a user

@@ -554,8 +554,8 @@ def kernel_call_routes_to_window() -> None:
     import sys
     import types
 
-    from axon.AxonGUI import AxonGUI
     from axon.AxonPYCall import call as axon_call
+    from axon.AxonWindows import get_web, unregister
     from axon.hosts.pywebview import PyWebviewHost
 
     fake = types.ModuleType("webview")
@@ -590,9 +590,9 @@ def kernel_call_routes_to_window() -> None:
         result = axon_call("main", "JsEcho", "add", [40, 2]).result(timeout=5)
         assert result == 42, result
         assert sent, "没有发出 __axonInbound"
-        assert AxonGUI.get_web("main") is not None
+        assert get_web("main") is not None
     finally:
-        AxonGUI.instance_dict.pop("main", None)
+        unregister("main")
         if saved is None:
             del sys.modules["webview"]
         else:

@@ -14,8 +14,9 @@ import threading
 import traceback
 from typing import Any, Callable, Literal, Sequence, TypedDict
 
-from .AxonJSCallHandler import AxonController
+from .AxonKernel import AxonController
 from .AxonPYCall import AxonCall, AxonFuture
+from .AxonWindows import windows as _windows
 
 EventType = Literal["test"] | str
 EventListener = Callable[..., Any]
@@ -120,9 +121,7 @@ class _AxonEvent:
         web_names: Literal["*"] | list[str] = "*",
     ) -> list[AxonFuture[Any]]:
         """把同一个事件发给多个窗口（默认全部）。"""
-        from .AxonGUI import AxonGUI
-
-        targets = AxonGUI.windows() if web_names == "*" else web_names
+        targets = _windows() if web_names == "*" else web_names
         return [_AxonEvent.dispatch_js_event(wn, type, args) for wn in targets]
 
 

@@ -158,20 +158,33 @@ def _copy_python_core(source: Path, target: Path, version: str) -> None:
     pkg_dir = target / "vendor" / "axon-py"
     pkg_dir.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, pkg_dir / "axon", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    # 宿主适配层在仓库根的 hosts/python（与 pyside6 / pywebview 并列），vendor 时放进
+    # axon/hosts，生成的工程也能用 axon.hosts.*；缺了它 pywebview 模板 import 不到宿主。
+    hosts_src = source.parent.parent / "hosts" / "python"
+    if hosts_src.is_dir():
+        shutil.copytree(
+            hosts_src,
+            pkg_dir / "axon" / "hosts",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
     (pkg_dir / "pyproject.toml").write_text(
         f"""[project]
 name = "axon-gui"
 version = "{version}"
 description = "Axon: Python + Web 桌面应用框架（随项目 vendor 的运行时）"
 requires-python = ">=3.12"
-dependencies = ["PySide6"]
+dependencies = []
+
+[project.optional-dependencies]
+qt = ["PySide6>=6.7,<7.0"]
+webview = ["pywebview>=6.2"]
 
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["axon"]
+packages = ["axon", "axon.typecodegen", "axon.hosts", "axon.hosts.pyside6", "axon.hosts.pywebview"]
 """,
         encoding="utf-8",
     )
@@ -208,7 +221,11 @@ def _vendorize_web_dependency(web_dir: Path) -> None:
 def _write_project_pyproject(
     target: Path, name: str, template_id: str, shell_deps: list[str], extra_deps: list[str] | None = None
 ) -> None:
-    deps = ["axon-gui", *shell_deps, *(extra_deps or [])]
+    # 宿主 extra：PySide6 模板装 Qt 宿主（qt），pywebview 模板装系统 WebView 宿主（webview）。
+    host = template_id.split("-", 1)[0]
+    extra = {"pyside6": "qt", "pywebview": "webview"}.get(host)
+    axon_dep = f"axon-gui[{extra}]" if extra else "axon-gui"
+    deps = [axon_dep, *shell_deps, *(extra_deps or [])]
     deps_text = ", ".join(json.dumps(d) for d in deps)
     (target / "pyproject.toml").write_text(
         f"""[project]

@@ -107,7 +107,7 @@ jobs:
 
       - name: 同步 Python 依赖
         working-directory: core-py
-        run: uv sync --extra dev --python 3.12
+        run: uv sync --extra qt --extra dev --python 3.12
 
       - name: 包能被 import
         working-directory: core-py

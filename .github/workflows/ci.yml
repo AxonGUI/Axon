@@ -132,9 +132,9 @@ jobs:
         with:
           enable-cache: true
 
-      - name: 同步 Python 依赖（含 dev extra：mypy 版本钉在 pyproject 里）
+      - name: 同步 Python 依赖（Qt 宿主 + dev extra：mypy 版本钉在 pyproject 里）
         working-directory: core-py
-        run: uv sync --extra dev --python ${{ matrix.python-version }}
+        run: uv sync --extra qt --extra dev --python ${{ matrix.python-version }}
 
       # 同一组 remote/* 断言，控制器换成真 Go 进程：证明「换语言不用改前端」。
       # 只挑一个 Python 版本跑，避免四条矩阵各多一轮 12 分钟。
@@ -244,7 +244,7 @@ jobs:
           node-version: 24
       - name: 依赖（esbuild + pywebview + pyinstaller）
         run: |
-          python -m pip install -q ./core-py pywebview pyinstaller
+          python -m pip install -q "./core-py[webview]" pyinstaller
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # 冻结包必须拿到安装后的 axon/hosts（它经 package-dir 映射自仓库根 hosts/python）
           python -c "import axon.hosts.pywebview; print('hosts in site-packages ok')"
@@ -279,8 +279,7 @@ jobs:
           node-version: 24
       - name: 依赖（pywebview + 前端打包）
         run: |
-          python -m pip install -q -e core-py
-          python -m pip install -q pywebview
+          python -m pip install -q -e "./core-py[webview]"
       - name: 前端 bundle
         working-directory: core-js
         run: npm ci
@@ -416,7 +415,7 @@ jobs:
 
       - name: 同步 Python 依赖
         working-directory: core-py
-        run: uv sync --extra dev --python 3.12
+        run: uv sync --extra qt --extra dev --python 3.12
 
       # 阈值都是「差一个数量级」级别的（见 run_bench.py 的 GUARD 表）：
       # 真正要挡的是批处理被去掉（burst-800 会从 0.28 ms/次退化成 ~200 ms/次）、
@@ -477,10 +476,10 @@ jobs:
           enable-cache: true
       - name: 同步依赖（PySide6 自带 .pyi 桩，装了才查得准）
         working-directory: core-py
-        run: uv sync
+        run: uv sync --extra qt
       - name: 装 mypy（dev extra 里已钉住版本；装进项目 venv 才能看到 PySide6 的桩）
         working-directory: core-py
-        run: uv sync --extra dev
+        run: uv sync --extra qt --extra dev
       # axon + hosts/python：宿主的源码在仓库根 hosts/python（运行期由 package-dir 映射成
       # axon.hosts.*），mypy 没有 package-dir 概念，所以用脚本拼一棵临时树按真实模块路径查。
       - name: 类型检查（axon + hosts/python，同一套严格参数）
@@ -526,8 +525,7 @@ jobs:
         run: python3 -m venv --system-site-packages .venv-pw
       - name: 装本体与 pywebview
         run: |
-          .venv-pw/bin/pip install -q -e core-py
-          .venv-pw/bin/pip install -q pywebview
+          .venv-pw/bin/pip install -q -e "core-py[webview]"
       - name: 真实窗口冒烟（xvfb）
         working-directory: core-py
         run: xvfb-run -a -s "-screen 0 1280x800x24" ../.venv-pw/bin/python tests/run_pywebview_smoke.py

@@ -62,7 +62,7 @@
 
 | 包 | 内容 | 依赖 |
 | --- | --- | --- |
-| `axon-gui` | Python SDK + Python 内核 + Qt 宿主（过渡期） | PySide6（`[qt]` 可选） |
+| `axon-gui` | Python SDK + Python 内核（基础包不装宿主） | 无（按 extras 装宿主：`[qt]` / `[webview]`） |
 | `axon-gui[qt]` | PySide6 宿主 | PySide6 |
 | `axon-gui-webview` | pywebview 宿主 | pywebview |
 | `axon-tauri`（Rust crate + Tauri 插件） | Rust 内核 + Tauri 宿主 | tauri 2 |
@@ -71,7 +71,7 @@
 | `axon-magicgui-qt` | Qt 专用小工具 | `axon-gui[qt]` |
 | `axon-shell` | 窗口层（独立包） | `axon-gui[qt]` |
 
-命名规则：宿主包以宿主命名；工具包以工具命名；`axon-gui` 保持「Python SDK + 默认宿主」的入口语义。
+命名规则：宿主包以宿主命名；工具包以工具命名；`axon-gui` 保持「Python SDK + 宿主按 extras 装」的入口语义：基础包 `pip install axon-gui` 不拉 Qt，Qt 宿主用 `axon-gui[qt]`，系统 WebView 宿主用 `axon-gui[webview]`。`axon-hosts` 留在 `axon-gui` 包内（`axon.hosts.*`），不单独发包。
 
 ## 8. 实施顺序
 

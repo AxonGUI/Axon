@@ -84,6 +84,9 @@ jobs:
             - **桌面客户端**: 说明书的可交互客户端在 [axongui.github.io 的 Release](https://github.com/AxonGUI/axongui.github.io/releases) 里
 
             ```bash
-            pip install axon-gui==${{ github.ref_name }}
+            # Qt 宿主（PySide6）
+            pip install "axon-gui[qt]==${{ github.ref_name }}"
+            # 系统 WebView 宿主（pywebview）
+            pip install "axon-gui[webview]==${{ github.ref_name }}"
             npm i axon-gui@latest
             ```
