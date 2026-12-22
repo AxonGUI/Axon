@@ -6,8 +6,8 @@
 
 # Axon（分发包名 `axon-gui`）
 
-[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%206.0.19-3451b2)](https://pypi.org/project/axon-gui/)
-[![npm](https://img.shields.io/badge/npm-axon--gui%202.0.19-cb3837)](https://www.npmjs.com/package/axon-gui)
+[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%206.0.20-3451b2)](https://pypi.org/project/axon-gui/)
+[![npm](https://img.shields.io/badge/npm-axon--gui%202.0.20-cb3837)](https://www.npmjs.com/package/axon-gui)
 [![docs](https://img.shields.io/badge/%E8%AF%B4%E6%98%8E%E4%B9%A6-GitHub%20Pages-3451b2)](https://axongui.github.io/)
 [![release](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
@@ -88,8 +88,9 @@ axon-gui init myapp && cd myapp
 uv sync && ( cd web && npm install && npm run build && cd .. )
 python main.py
 
-# 方式二：装现成的包（pip / npm 各一条）
-pip install axon-gui
+# 方式二：装现成的包（按宿主装 extra；包本体不再强依赖 Qt）
+pip install "axon-gui[qt]"        # Qt 宿主（PySide6）
+pip install "axon-gui[webview]"   # 系统 WebView 宿主（pywebview）
 npm install axon-gui
 ```
 
@@ -97,7 +98,7 @@ npm install axon-gui
 
 ```bash
 sudo apt-get install -y libxkbfile1      # 仅 Linux：QtWebEngine 需要（macOS / Windows 不需要）
-cd core-py && uv sync && cd ..           # Python 3.12 + PySide6（3.13 / 3.14 同样跑通验证台）
+cd core-py && uv sync --extra qt --extra dev && cd ..   # Python 3.12 + PySide6 + dev
 cd core-js && npm ci && npm run build && cd ..   # 前端运行时 -> dist/
 ```
 
@@ -122,7 +123,7 @@ core-py/.venv/bin/python core-py/tests/run_multi_window_tests.py  # 37 条跨窗
 个人项目，API 还在动：核心通道（调用/属性/事件/Store/主线程）已经端到端跑通，
 Linux / Windows / macOS（arm64 + Intel）三平台都有回归脚本，macOS 还会在 CI 上做真窗口可见性检查。
 渲染进程崩溃与通道中途断开也有确定行为（`AxonChannelLostError` + `renderProcessCrashed` 事件 + 自动重载），
-不是让调用永远悬着。PyPI 上是 `axon-gui` 6.0.19，npm 上是 `axon-gui@2.0.19`；四套宿主对网页暴露同一套消息语义，差异见[宿主能力矩阵](https://axongui.github.io/guide/hosts)。
+不是让调用永远悬着。PyPI 上是 `axon-gui` 6.0.20，npm 上是 `axon-gui@2.0.20`；四套宿主对网页暴露同一套消息语义，差异见[宿主能力矩阵](https://axongui.github.io/guide/hosts)。
 适合当架构参考或直接读源码改造，不建议现在作为生产依赖引入。
 
 ---

@@ -1,3 +1,15 @@
+## 6.0.20
+
+### Changed: Qt is no longer a default dependency; install the extra for your host
+
+- **Dependency split**: `axon-gui` now has an empty `dependencies` list — `pip install axon-gui` no longer pulls `PySide6`. Use `pip install "axon-gui[qt]"` for the Qt host (`PySide6>=6.7,<7.0`) and `pip install "axon-gui[webview]"` for the pywebview host (`pywebview>=6.2`). The CLI, Python kernel and `axon.hosts.pywebview` import and run without Qt installed.
+- **Generated projects**: `axon-gui init` requests `axon-gui[qt]` for PySide6 templates and `axon-gui[webview]` for pywebview templates; the vendored runtime also declares `qt` / `webview` extras and now copies `axon.hosts` (fixing pywebview projects that could not import `axon.hosts.pywebview`).
+- **CI / release notes**: workflows and verifiers install the host extra (`uv sync --extra qt --extra dev` for Qt jobs, `-e "core-py[webview]"` for pywebview jobs), and release notes show both install commands.
+
+### Verification
+
+- Local (Linux): `python -m unittest tests.test_cli_packaging` 2/2; the `uv build` wheel imports `axon`, `axon.cli` and `axon.hosts.pywebview` with no PySide6 installed; `tests/run_web_tests.py` 76/76, `run_multi_window_tests.py` 42/42, `run_resilience_tests.py` 20/20, `run_media_tests.py` 11/11; `mypy --strict` and `typecheck_hosts.py` pass; `npx tsc --noEmit` and `npm run build` pass.
+
 ## 6.0.19
 
 ### New: MyGo (Go) host — the fifth host, with in-process Go controllers

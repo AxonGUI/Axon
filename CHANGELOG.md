@@ -1,3 +1,15 @@
+## 6.0.20
+
+### 变更：Qt 不再是默认依赖，按宿主装 extra
+
+- **依赖拆分**：`axon-gui` 的 `dependencies` 现为空——`pip install axon-gui` 不再强制拉 `PySide6`。Qt 宿主用 `pip install "axon-gui[qt]"`（`PySide6>=6.7,<7.0`），pywebview 宿主用 `pip install "axon-gui[webview]"`（`pywebview>=6.2`）。`axon-gui` CLI、Python 内核与 `axon.hosts.pywebview` 在无 Qt 环境下可导入与运行。
+- **CLI 生成工程**：`axon-gui init` 生成的 PySide6 模板请求 `axon-gui[qt]`，pywebview 模板请求 `axon-gui[webview]`；随项目 vendor 的运行时同样拆成 `qt` / `webview` extras，并补上 `axon.hosts` 的复制（修复 pywebview 模板在生成的工程里 import 不到 `axon.hosts.pywebview`）。
+- **CI / 发布说明**：工作流与验证台改为按宿主装 extra（Qt 作业 `uv sync --extra qt --extra dev`，pywebview 作业 `-e "core-py[webview]"`），release 说明给出 `[qt]` / `[webview]` 两种安装命令。
+
+### 验证
+
+- 本机（Linux）：`python -m unittest tests.test_cli_packaging` 2/2；`uv build` 的 wheel 在无 PySide6 环境可导入 `axon`、`axon.cli` 与 `axon.hosts.pywebview`；`tests/run_web_tests.py` 76/76、`run_multi_window_tests.py` 42/42、`run_resilience_tests.py` 20/20、`run_media_tests.py` 11/11；`mypy --strict` 与 `typecheck_hosts.py` 通过；`npx tsc --noEmit` 与 `npm run build` 通过。
+
 ## 6.0.19
 
 ### 新增：MyGo（Go）宿主——第五个宿主，Go 进程内控制器
