@@ -1,3 +1,17 @@
+## 7.1.0
+
+### 新增：`axon-gui types` 覆盖 Rust / Go 控制器，并生成多语言前端调用客户端
+
+- **四向生成**：Python 控制器（`@AxonController`）、Rust 控制器（`#[axon_controller::controller]` / `#[axon::controller]`）与 Go 控制器（`axonmygo.New` 注册的结构体）合并生成 `web/src/axon.generated.ts`；前端 `AxonController.register` 生成的控制器按项目宿主同时生成 Python（`controller/js_controllers.py`）、Rust（`src-tauri/src/axon_generated.rs`）或 Go（`host/axon_generated.go`）强类型调用客户端。
+- **自动探测与 CLI**：`axon-gui types` 不带参数时按项目目录自动探测（`controller/` / `src-tauri/src` / `host/` / `web/src`）；`--only auto|ts|py|rust|go|both|all` 选择方向；新增 `--rust-source` / `--go-source` / `--rust-out` / `--go-out` / `--go-package`；`--js` 可省略。
+- **生成物路径**：Rust 默认 `src-tauri/src/axon_generated.rs`（`main.rs` 加 `mod axon_generated;`），Go 默认 `host/axon_generated.go`（`package main`，依赖 `sdk/go` 的 `JSCall/JSGet/JSSet`）。
+- **模板**：13 套模板统一提供 `npm run types` / `npm run types:check`，删除过时的 `web/src/axon.d.ts`；Tauri 模板读 Rust 控制器，MyGo 模板读 Go 控制器，CI 增加 `types:check`。
+- **文档**：`AxonDocs` 的中英「类型生成」页重写为四向生成表与宿主标签说明。
+
+### 验证
+
+- 本机（Linux，Python 3.12，Go 1.27.5）：`unittest` 24/24（含 `test_typecodegen.py` 与 `test_typecodegen_langs.py`）；`mypy --strict`（38 文件）、`tools/typecheck_hosts.py`、`pyright` 0 错误；`npx tsc --noEmit` 与 `npm run build` 通过（dist 指纹 3.1.0）；临时 Tauri / MyGo 模板中生成的空客户端与含前端控制器的客户端分别通过 `cargo check --offline` 与 `go build`。
+
 ## 7.0.0
 
 ### 破坏性变更：Python 分发根迁到 `hosts/python`，Qt 入口归位 `axon.hosts.pyside6`

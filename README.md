@@ -6,8 +6,8 @@
 
 # Axon（分发包名 `axon-gui`）
 
-[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%207.0.0-3451b2)](https://pypi.org/project/axon-gui/)
-[![npm](https://img.shields.io/badge/npm-axon--gui%203.0.0-cb3837)](https://www.npmjs.com/package/axon-gui)
+[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%207.1.0-3451b2)](https://pypi.org/project/axon-gui/)
+[![npm](https://img.shields.io/badge/npm-axon--gui%203.1.0-cb3837)](https://www.npmjs.com/package/axon-gui)
 [![docs](https://img.shields.io/badge/%E8%AF%B4%E6%98%8E%E4%B9%A6-GitHub%20Pages-3451b2)](https://axongui.github.io/)
 [![release](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
@@ -57,7 +57,7 @@ await Axon.Users.add(["Ada", 36])                 # 打包写法（要带 kwargs
 | --- | --- |
 | [AxonGUI/Axon](https://github.com/AxonGUI/Axon) | 框架本体：通道、控制器、事件、Store、语法糖 |
 | [AxonGUI/AxonShell](https://github.com/AxonGUI/AxonShell) | 可选的窗口外观层（`pip install axon-shell`）：无边框窗口、拖拽/缩放命中、窗口控制、原生菜单 |
-| [AxonGUI/templates](https://github.com/AxonGUI/templates) | 项目模板：10 套（PySide6 / pywebview / Tauri 2 × Vue 3 / React 19 / Angular 22）；`axon-gui init` 取 Python 宿主的 7 套，Tauri 3 套从仓库克隆 |
+| [AxonGUI/templates](https://github.com/AxonGUI/templates) | 项目模板：13 套（PySide6 / pywebview / Tauri 2 / MyGo × Vue 3 / React 19 / Angular 22，外加 pywebview-vanilla）；`axon-gui init` 取 Python 宿主的 7 套，Tauri / MyGo 各 3 套从仓库克隆 |
 | [AxonGUI/axongui.github.io](https://github.com/AxonGUI/axongui.github.io) | 说明书站（含可交互示例与桌面客户端打包） |
 
 外观层单独成包，是因为窗口 chrome 属于「应用长什么样」，不属于「通道怎么走」。想用自己画的标题栏就装 `axon-shell`，只要能力就不要多一个依赖。
@@ -124,7 +124,7 @@ hosts/python/.venv/bin/python hosts/python/tests/run_multi_window_tests.py  # 37
 个人项目，API 还在动：核心通道（调用/属性/事件/Store/主线程）已经端到端跑通，
 Linux / Windows / macOS（arm64 + Intel）三平台都有回归脚本，macOS 还会在 CI 上做真窗口可见性检查。
 渲染进程崩溃与通道中途断开也有确定行为（`AxonChannelLostError` + `renderProcessCrashed` 事件 + 自动重载），
-不是让调用永远悬着。PyPI 上是 `axon-gui` 7.0.0，npm 上是 `axon-gui@3.0.0`；四套宿主对网页暴露同一套消息语义，差异见[宿主能力矩阵](https://axongui.github.io/guide/hosts)。
+不是让调用永远悬着。PyPI 上是 `axon-gui` 7.1.0，npm 上是 `axon-gui@3.1.0`；四套宿主对网页暴露同一套消息语义，差异见[宿主能力矩阵](https://axongui.github.io/guide/hosts)。
 适合当架构参考或直接读源码改造，不建议现在作为生产依赖引入。
 
 ---

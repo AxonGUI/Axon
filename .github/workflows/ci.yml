@@ -497,6 +497,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: 类型生成单元测试（Python / Rust / Go 控制器 + 前端控制器）
+        working-directory: hosts/python
+        run: |
+          uv run python tests/test_typecodegen.py
+          uv run python tests/test_typecodegen_langs.py
       # 第二道门禁: mypy 不查未使用导入/函数, pyright 补上（配置见 hosts/python/pyrightconfig.json）
       - name: pyright（basic + 未用导入/未用函数）
         working-directory: hosts/python
