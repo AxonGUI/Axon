@@ -1,3 +1,17 @@
+## 7.1.0
+
+### New: `axon-gui types` covers Rust / Go controllers and emits typed clients for front-end controllers
+
+- **Four directions**: Python controllers (`@AxonController`), Rust controllers (`#[axon_controller::controller]` / `#[axon::controller]`) and Go controllers (structs registered with `axonmygo.New`) merge into `web/src/axon.generated.ts`; controllers registered with `AxonController.register` in the front end also generate typed clients for the project host: Python (`controller/js_controllers.py`), Rust (`src-tauri/src/axon_generated.rs`) or Go (`host/axon_generated.go`).
+- **Auto-detection and CLI**: `axon-gui types` without arguments detects the project layout (`controller/` / `src-tauri/src` / `host/` / `web/src`); `--only auto|ts|py|rust|go|both|all` selects directions; new `--rust-source` / `--go-source` / `--rust-out` / `--go-out` / `--go-package`; `--js` is optional.
+- **Output paths**: Rust defaults to `src-tauri/src/axon_generated.rs` (`mod axon_generated;` in `main.rs`); Go defaults to `host/axon_generated.go` (`package main`, using `JSCall/JSGet/JSSet` from `sdk/go`).
+- **Templates**: all 13 templates ship `npm run types` / `npm run types:check`, drop the stale `web/src/axon.d.ts`; Tauri templates read Rust controllers, MyGo templates read Go controllers, and CI runs `types:check`.
+- **Docs**: the Chinese and English "type generation" pages in `AxonDocs` now document all four directions and per-host tabs.
+
+### Verification
+
+- Local (Linux, Python 3.12, Go 1.27.5): `unittest` 24/24 (including `test_typecodegen.py` and `test_typecodegen_langs.py`); `mypy --strict` (38 files), `tools/typecheck_hosts.py` and `pyright` report 0 errors; `npx tsc --noEmit` and `npm run build` pass (dist stamp 3.1.0); generated empty and populated clients in temporary Tauri / MyGo templates pass `cargo check --offline` and `go build`.
+
 ## 7.0.0
 
 ### Breaking change: the Python distribution root moves to `hosts/python`, Qt entry points move to `axon.hosts.pyside6`

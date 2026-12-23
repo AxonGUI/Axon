@@ -341,3 +341,8 @@ def _package_version() -> str:
         return version("axon-gui")
     except PackageNotFoundError:
         return "0.0.0"
+
+
+def package_version() -> str:
+    """当前安装的 axon-gui 版本（供源码提取器填 schema.axonVersion）。"""
+    return _package_version()

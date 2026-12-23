@@ -6,8 +6,8 @@
 
 # Axon (package name `axon-gui`)
 
-[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%207.0.0-3451b2)](https://pypi.org/project/axon-gui/)
-[![npm](https://img.shields.io/badge/npm-axon--gui%203.0.0-cb3837)](https://www.npmjs.com/package/axon-gui)
+[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%207.1.0-3451b2)](https://pypi.org/project/axon-gui/)
+[![npm](https://img.shields.io/badge/npm-axon--gui%203.1.0-cb3837)](https://www.npmjs.com/package/axon-gui)
 [![docs](https://img.shields.io/badge/docs-GitHub%20Pages-3451b2)](https://axongui.github.io/en/)
 [![release](https://img.shields.io/badge/download-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
@@ -59,7 +59,7 @@ The docs desktop client (`AxonDocs`, with a bundled Python runtime) follows the 
 | --- | --- |
 | [AxonGUI/Axon](https://github.com/AxonGUI/Axon) | The framework itself: channels, controllers, events, store, sugar |
 | [AxonGUI/AxonShell](https://github.com/AxonGUI/AxonShell) | Optional window chrome (`pip install axon-shell`): frameless window, drag/resize hit-testing, window controls, native menus |
-| [AxonGUI/templates](https://github.com/AxonGUI/templates) | 10 project templates (PySide6 / pywebview / Tauri 2 × Vue 3 / React 19 / Angular 22); `axon-gui init` takes the 7 Python-host ones, the 3 Tauri ones are cloned from the repo |
+| [AxonGUI/templates](https://github.com/AxonGUI/templates) | 13 project templates (PySide6 / pywebview / Tauri 2 / MyGo × Vue 3 / React 19 / Angular 22, plus pywebview-vanilla); `axon-gui init` takes the 7 Python-host ones, the 3 Tauri and 3 MyGo ones are cloned from the repo |
 | [AxonGUI/axongui.github.io](https://github.com/AxonGUI/axongui.github.io) | Documentation site (with live examples and the desktop client build) |
 
 The chrome lives in its own package because "what the window looks like" is not "how the channel works". Install `axon-shell` if you want the drawn title bar; skip it if you only want the bridge.
@@ -129,8 +129,8 @@ A personal project, the API still moves: the core channels (calls / properties /
 main thread) work end to end, Linux / Windows / macOS (arm64 + Intel) all have regression scripts,
 and macOS also runs a real-window visibility check in CI. A crashed renderer or a mid-flight channel
 loss has defined behaviour (`AxonChannelLostError` + `renderProcessCrashed` + automatic reload) instead
-of leaving a call hanging forever. `pip install "axon-gui[qt]"` resolves from PyPI (7.0.0) and
-`axon-gui@3.0.0` is on npm; all four hosts expose the same message semantics to the web page —
+of leaving a call hanging forever. `pip install "axon-gui[qt]"` resolves from PyPI (7.1.0) and
+`axon-gui@3.1.0` is on npm; all four hosts expose the same message semantics to the web page —
 differences are in the [host capability matrix](https://axongui.github.io/en/guide/hosts).
 Good as an architecture reference or as source you read and adapt; not something to put into
 production as a dependency yet.
