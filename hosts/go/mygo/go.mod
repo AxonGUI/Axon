@@ -3,7 +3,7 @@ module github.com/AxonGUI/Axon/hosts/go/mygo
 go 1.27.3
 
 require (
-	github.com/AxonGUI/Axon/sdk/go v0.0.0
+	github.com/AxonGUI/Axon/sdk/go v0.3.0
 	github.com/egoist/mygo v0.11.1
 )
 
