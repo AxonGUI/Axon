@@ -6,8 +6,8 @@
 
 # Axon (package name `axon-gui`)
 
-[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%207.1.0-3451b2)](https://pypi.org/project/axon-gui/)
-[![npm](https://img.shields.io/badge/npm-axon--gui%203.1.0-cb3837)](https://www.npmjs.com/package/axon-gui)
+[![PyPI](https://img.shields.io/badge/PyPI-axon--gui%207.1.1-3451b2)](https://pypi.org/project/axon-gui/)
+[![npm](https://img.shields.io/badge/npm-axon--gui%203.1.1-cb3837)](https://www.npmjs.com/package/axon-gui)
 [![docs](https://img.shields.io/badge/docs-GitHub%20Pages-3451b2)](https://axongui.github.io/en/)
 [![release](https://img.shields.io/badge/download-Windows%20%7C%20Linux-2ea44f)](https://github.com/AxonGUI/Axon/releases)
 
@@ -129,8 +129,8 @@ A personal project, the API still moves: the core channels (calls / properties /
 main thread) work end to end, Linux / Windows / macOS (arm64 + Intel) all have regression scripts,
 and macOS also runs a real-window visibility check in CI. A crashed renderer or a mid-flight channel
 loss has defined behaviour (`AxonChannelLostError` + `renderProcessCrashed` + automatic reload) instead
-of leaving a call hanging forever. `pip install "axon-gui[qt]"` resolves from PyPI (7.1.0) and
-`axon-gui@3.1.0` is on npm; all four hosts expose the same message semantics to the web page —
+of leaving a call hanging forever. `pip install "axon-gui[qt]"` resolves from PyPI (7.1.1) and
+`axon-gui@3.1.1` is on npm; all four hosts expose the same message semantics to the web page —
 differences are in the [host capability matrix](https://axongui.github.io/en/guide/hosts).
 Good as an architecture reference or as source you read and adapt; not something to put into
 production as a dependency yet.

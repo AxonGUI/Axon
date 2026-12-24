@@ -1,3 +1,14 @@
+## 7.1.1
+
+### 修复：Vite 插件与 `axon-gui types` 的自动生成死循环
+
+- **Vite 插件忽略自身产物**：`axon-gui/vite-plugin` 监听文件变化时跳过生成器写出的 `axon.generated.ts`、`js_controllers.py`、`axon_generated.rs`、`axon_generated.go`，不再触发下一轮生成。
+- **CLI 不重写未变文件**：`axon-gui types` 在非 `--check` 模式下对比已有内容，未变化时保留文件不写入，避免改 mtime 导致开发服务器反复触发。
+
+### 验证
+
+- `python3 hosts/python/tests/test_typecodegen.py`、`test_typecodegen_langs.py` 通过；修复后在 pywebview-vanilla 模板启动 Vite 实测：删除生成物后只写入一次（修复前 8 秒内触发 30 次写入）。
+
 ## 7.1.0
 
 ### 新增：`axon-gui types` 覆盖 Rust / Go 控制器，并生成多语言前端调用客户端
