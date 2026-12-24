@@ -104,6 +104,8 @@ def _write(path: Path, content: str, *, check: bool) -> bool:
             print(f"[types] 生成物过期: {path}", file=sys.stderr)
             return False
         return True
+    if path.exists() and path.read_text(encoding="utf-8") == content:
+        return True
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     print(f"[types] 写入 {path}")

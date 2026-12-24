@@ -1,3 +1,14 @@
+## 7.1.1
+
+### Fixed: regeneration loop in the default Vite plugin and `axon-gui types`
+
+- **Vite plugin ignores its own output**: when watching file changes, `axon-gui/vite-plugin` skips the generator's outputs (`axon.generated.ts`, `js_controllers.py`, `axon_generated.rs`, `axon_generated.go`) so it cannot trigger another generation round.
+- **CLI does not rewrite unchanged files**: in non-`--check` mode `axon-gui types` compares against the existing file and leaves it untouched when unchanged, so mtime changes no longer retrigger dev servers.
+
+### Verification
+
+- `python3 hosts/python/tests/test_typecodegen.py` and `test_typecodegen_langs.py` pass; after the fix, launching Vite in the pywebview-vanilla template with deleted outputs wrote them exactly once (30 writes in 8 seconds before the fix).
+
 ## 7.1.0
 
 ### New: `axon-gui types` covers Rust / Go controllers and emits typed clients for front-end controllers

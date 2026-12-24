@@ -228,6 +228,43 @@ class GeneratorTests(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
+    def test_second_run_does_not_rewrite_unchanged_outputs(self) -> None:
+        """未变化的生成物不应重写：改了 mtime 会让 Vite/Angular 的文件监听无限触发。"""
+        import contextlib
+        import io
+        import os
+        import tempfile
+
+        from axon.typecodegen.cli import main as gen_main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "controller").mkdir()
+            (root / "controller" / "__init__.py").write_text(
+                "from axon import AxonController\n\n"
+                "@AxonController('W', id='Stable')\n"
+                "class Stable:\n"
+                "    def ping(self) -> str:\n"
+                "        return 'pong'\n",
+                encoding="utf-8",
+            )
+            (root / "web" / "src").mkdir(parents=True)
+            (root / "web" / "src" / "main.ts").write_text("export const placeholder = 1;\n", encoding="utf-8")
+            cwd = os.getcwd()
+            os.chdir(root)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()) as first:
+                    self.assertEqual(gen_main([]), 0)
+                self.assertIn("写入", first.getvalue())
+                ts = root / "web" / "src" / "axon.generated.ts"
+                before = ts.stat().st_mtime_ns
+                with contextlib.redirect_stdout(io.StringIO()) as second:
+                    self.assertEqual(gen_main([]), 0)
+                self.assertEqual(ts.stat().st_mtime_ns, before)
+                self.assertNotIn("写入", second.getvalue())
+            finally:
+                os.chdir(cwd)
+
     def test_registry_is_clean(self) -> None:
         # 生成器会 import 控制器模块；确认没有把测试类漏进框架自己的注册表
         self.assertIn("Typed", controllerClassDict[WEB])

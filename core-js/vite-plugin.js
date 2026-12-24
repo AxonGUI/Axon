@@ -8,6 +8,13 @@
 //
 import { spawn } from "node:child_process";
 
+// 生成器自己写出的文件不能再反过来触发一次生成，否则 dev server 会原地死循环。
+const GENERATED_FILES = ["axon.generated.ts", "js_controllers.py", "axon_generated.rs", "axon_generated.go"];
+const isGeneratedFile = (file) => {
+  const normalized = file.replace(/\\/g, "/");
+  return GENERATED_FILES.includes(normalized.slice(normalized.lastIndexOf("/") + 1));
+};
+
 const DEFAULTS = {
   /** 执行生成器的命令；带参数。找不到第一个时退回 `python -m axon.typecodegen` */
   command: ["axon-gui", "types"],
@@ -75,12 +82,12 @@ export function axonTypes(options = {}) {
       run();
     },
     configureServer(server) {
-      server.watcher.on("change", (file) => {
+      const onFile = (file) => {
+        if (isGeneratedFile(file)) return;
         if (opts.extensions.some((ext) => file.endsWith(ext))) schedule();
-      });
-      server.watcher.on("add", (file) => {
-        if (opts.extensions.some((ext) => file.endsWith(ext))) schedule();
-      });
+      };
+      server.watcher.on("change", onFile);
+      server.watcher.on("add", onFile);
     },
   };
 }
