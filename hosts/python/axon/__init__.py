@@ -25,6 +25,17 @@ from .AxonKernel import AxonController
 from .AxonPYCall import AxonCall
 from .AxonRemote import RemoteController, RemoteControllerError, RemoteControllers
 from .AxonStore import AxonStore
+from .tools import (
+    ToolArgumentError,
+    ToolCallContext,
+    ToolError,
+    ToolNotFoundError,
+    ToolRegistry,
+    ToolResult,
+    ToolSchemaError,
+    ToolSpec,
+    tool,
+)
 
 # 跨窗口调用（模块级 API：AxonCross.windows() / call() / broadcast() / emit()）
 from . import AxonCross
@@ -53,6 +64,15 @@ __all__ = [
     "RemoteControllers",
     "RemoteControllerError",
     "AxonStore",
+    "ToolArgumentError",
+    "ToolCallContext",
+    "ToolError",
+    "ToolNotFoundError",
+    "ToolRegistry",
+    "ToolResult",
+    "ToolSchemaError",
+    "ToolSpec",
+    "tool",
     "ui_call",
 ]
 

@@ -23,6 +23,7 @@
 | [transport.md](transport.md) | 前端传输契约 `IAxonTransport`、同步语义、三实现差异 |
 | [language-matrix.md](language-matrix.md) | 语言×端矩阵、SDK 与部署解耦、三内核、实施顺序、风险 |
 | [ui-thread-and-shell.md](ui-thread-and-shell.md) | UI 线程投递（替代 AxonMagicGUI）与窗口壳（AxonShell 多宿主） |
+| [tools.md](tools.md) | 工具投影层（`@tool` / `ToolRegistry`）与可选 MCP 适配包 |
 
 ## 硬约束（不可协商）
 
