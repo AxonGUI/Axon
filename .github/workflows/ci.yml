@@ -506,10 +506,10 @@ jobs:
         working-directory: hosts/python
         run: |
           uv run python tests/test_tools.py
-          PYTHONPATH=.:../../mcp uv run python -m unittest discover -s ../../mcp/tests -p 'test_*.py'
+          uv run python -m unittest discover -s tests -p 'test_mcp.py'
       - name: MCP 适配层类型检查（mypy --strict）
         working-directory: hosts/python
-        run: PYTHONPATH=.:../../mcp uv run mypy --strict --ignore-missing-imports ../../mcp/axon_gui_mcp
+        run: uv run mypy --strict --ignore-missing-imports --follow-imports=silent axon/mcp
       # 第二道门禁: mypy 不查未使用导入/函数, pyright 补上（配置见 hosts/python/pyrightconfig.json）
       - name: pyright（basic + 未用导入/未用函数）
         working-directory: hosts/python

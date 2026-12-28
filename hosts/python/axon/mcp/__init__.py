@@ -1,4 +1,4 @@
-"""Optional MCP adapter for AxonGUI controller tools."""
+"""MCP adapter for AxonGUI controller tools (extra: ``axon-gui[mcp]``)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,12 @@ from .transports import (
     load_or_create_token,
 )
 
-__version__ = "0.1.0"
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
+
+try:
+    __version__ = _pkg_version("axon-gui")
+except PackageNotFoundError:  # 源码树里未安装时
+    __version__ = "0.0.0"
 
 __all__ = [
     "AuditEvent",

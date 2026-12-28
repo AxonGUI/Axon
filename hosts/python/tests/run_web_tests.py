@@ -573,6 +573,8 @@ def main() -> int:
             backend.call_later(200, tick)
 
     def tick():
+        if state["phase"] == "done":
+            return
         if state["phase"] != "loaded":
             backend.call_later(200, tick)
             return

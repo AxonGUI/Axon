@@ -1,4 +1,4 @@
-"""Allow ``python -m axon_gui_mcp``."""
+"""Allow ``python -m axon.mcp``."""
 
 from __future__ import annotations
 

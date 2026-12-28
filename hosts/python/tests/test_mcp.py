@@ -1,4 +1,4 @@
-"""Tests for the optional axon-gui-mcp adapter (stdlib only)."""
+"""Tests for the axon.mcp adapter (stdlib only)."""
 
 from __future__ import annotations
 
@@ -18,10 +18,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "hosts" / "python"))
-sys.path.insert(0, str(ROOT / "mcp"))
 
 from axon import ToolCallContext, ToolRegistry, tool  # noqa: E402
-from axon_gui_mcp import (  # noqa: E402
+from axon.mcp import (  # noqa: E402
     AuditEvent,
     HttpMcpServer,
     JsonlAuditWriter,

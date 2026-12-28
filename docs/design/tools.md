@@ -1,12 +1,12 @@
 # 工具投影层与 MCP 适配
 
-> 状态：已实现（7.2.0）· 读者：框架维护者；用户文档见 AxonDocs「MCP 工具」。
+> 状态：已实现（7.2.0；7.3.0 起 MCP 适配并入主包 `axon.mcp`，经 `axon-gui[mcp]` 安装）· 读者：框架维护者；用户文档见 AxonDocs「MCP 工具」。
 
 ## 结论
 
 - **控制器就是工具源**：控制器的 Python 方法加 `@tool` 即成为工具；工具 id、参数 JSON Schema、描述与注解都从方法与类型注解推导，不再维护第二套 schema。
 - **内核不依赖 MCP**：`axon.tools` 是零第三方依赖的工具投影层，负责注册、Schema、参数校验、调用、超时、取消、进度与结果归一；任何适配器（MCP、HTTP、CLI）都只消费 `ToolRegistry`。
-- **MCP 是可选包**：`axon-gui-mcp` 不随 `axon-gui` 安装；它把 `ToolRegistry` 投影为 MCP 的 `tools/list` / `tools/call`，支持 stdio 与带 Bearer 鉴权的本地 HTTP。
+- **MCP 是内置可选功能**：`pip install "axon-gui[mcp]"`；代码在 `axon.mcp`，核心运行不依赖任何第三方 MCP SDK；它把 `ToolRegistry` 投影为 MCP 的 `tools/list` / `tools/call`，支持 stdio 与带 Bearer 鉴权的本地 HTTP。
 - **权限默认保守**：`dangerous=True` 的工具默认拒绝，HTTP 默认只监听 `127.0.0.1` 并强制 token；不在工具 schema 中暴露 `ctx` 参数。
 
 ## 分层
@@ -14,9 +14,9 @@
 | 层 | 位置 | 职责 |
 | --- | --- | --- |
 | 工具投影 | `hosts/python/axon/tools.py` | `@tool`、`ToolRegistry`、Schema、校验、调用、取消/进度、结果截断 |
-| MCP 协议 | `mcp/axon_gui_mcp/server.py` / `protocol.py` | JSON-RPC 2.0、`initialize`、`tools/*`、`notifications/*`、审计 |
-| 传输 | `mcp/axon_gui_mcp/transports.py` | stdio 一行一消息；HTTP `POST` + Bearer，`GET`/其他方法 405 |
-| 入口 | `mcp/axon_gui_mcp/cli.py` | `--app module:attr` 发现控制器/注册表并启动 |
+| MCP 协议 | `hosts/python/axon/mcp/server.py` / `protocol.py` | JSON-RPC 2.0、`initialize`、`tools/*`、`notifications/*`、审计 |
+| 传输 | `hosts/python/axon/mcp/transports.py` | stdio 一行一消息；HTTP `POST` + Bearer，`GET`/其他方法 405 |
+| 入口 | `hosts/python/axon/mcp/cli.py` | `--app module:attr` 发现控制器/注册表并启动 |
 
 ## 公开 API
 

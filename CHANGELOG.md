@@ -1,10 +1,22 @@
+## 7.3.0
+
+### 变更：MCP 适配并入主包，`pip install "axon-gui[mcp]"`
+
+- **内置 `axon.mcp`**：MCP 协议、传输、鉴权与审计代码从独立 `axon-gui-mcp` 包移入 `axon.mcp`；安装 `pip install "axon-gui[mcp]"` 即可使用（纯 stdlib，无第三方 MCP 依赖）。
+- **入口**：新增 `axon-gui mcp --app myapp:Files --transport stdio`；原 `axon-gui-mcp` 命令保留；HTTP token 默认位于 `$XDG_CONFIG_HOME/axon-gui-mcp/token`（0600）。
+- **移除**：不再发布独立 `axon-gui-mcp` 包与 `mcp/` 目录；`axon-gui` 默认安装仍不含 Qt/pywebview 宿主依赖。
+
+### 验证
+
+- 本机（Linux，Python 3.12）：`hosts/python/tests/test_tools.py` 10/10、`hosts/python/tests/test_mcp.py` 11/11；`mypy --strict`（含 `axon.mcp`）、`pyright` 0 错误；`axon-gui mcp` stdio 冒烟通过；既有测试全过。
+
 ## 7.2.0
 
 ### 新增：控制器工具投影层与可选 MCP 适配包
 
 - **`@tool` + `ToolRegistry`**（`axon.tools`，零依赖）：控制器方法加 `@tool` 即可投影为工具——id、参数 JSON Schema、描述与 MCP 注解从签名/类型注解推导；支持分组过滤、参数校验、同步/异步调用、超时、取消、进度（`ToolCallContext`）、输出截断与 `ToolResult.structured`。
 - **可选 MCP 包 `axon-gui-mcp`**（`mcp/`，独立发行）：`tools/list` / `tools/call`、`initialize`、取消与进度通知、`notifications/tools/list_changed`、JSONL 审计；stdio 与本地 HTTP（强制 Bearer token、默认 127.0.0.1）；`dangerous=True` 的工具默认拒绝，可显式 `--dangerous-policy allow`。
-- **CLI**：`axon-gui-mcp --app myapp:Files --transport stdio`（`--app` 支持控制器实例、类、列表、工厂或 `ToolRegistry`）；HTTP 默认 token 存于 `$XDG_CONFIG_HOME/axon-mcp/token`（0600），不打印。
+- **CLI**：`axon-gui-mcp --app myapp:Files --transport stdio`（`--app` 支持控制器实例、类、列表、工厂或 `ToolRegistry`）；HTTP 默认 token 存于 `$XDG_CONFIG_HOME/axon-gui-mcp/token`（0600），不打印。
 - **边界**：核心 `axon` 不依赖 MCP；MCP 包不依赖 PySide6；包名因 PyPI 上 `axon-mcp` 已被无关项目占用而改用 `axon-gui-mcp`。
 
 ### 验证

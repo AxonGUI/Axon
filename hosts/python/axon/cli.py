@@ -311,6 +311,10 @@ def main(argv: list[str] | None = None) -> int:
         from .typecodegen.cli import main as types_main
 
         return types_main(raw[1:])
+    if raw and raw[0] == "mcp":
+        from .mcp.cli import main as mcp_main
+
+        return mcp_main(raw[1:])
     parser = argparse.ArgumentParser(prog="axon-gui", description="Axon 项目脚手架")
     sub = parser.add_subparsers(dest="command")
 

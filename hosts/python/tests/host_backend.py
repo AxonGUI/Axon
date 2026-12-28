@@ -110,6 +110,7 @@ class PyWebviewBackend(HostBackend):
         self.window: Any = None
         self._on_loaded: Callable[[bool], None] | None = None
         self._done = threading.Event()
+        self._stop = threading.Event()
 
     def start(self, on_loaded: Callable[[bool], None]) -> None:
         from axon import AxonKernel
@@ -133,7 +134,7 @@ class PyWebviewBackend(HostBackend):
         deadline = started + 120
         reported = False
         last_report = 0.0
-        while time.time() < deadline:
+        while time.time() < deadline and not self._stop.is_set():
             try:
                 if not reported and self.window.evaluate_js("!!window.__axonBooted"):
                     reported = True
@@ -141,6 +142,8 @@ class PyWebviewBackend(HostBackend):
                         self._on_loaded(True)
             except Exception:  # noqa: BLE001 - 窗口还没就绪
                 pass
+            if self._stop.is_set():
+                return
             if time.time() - last_report > 10:
                 last_report = time.time()
                 try:
@@ -163,7 +166,7 @@ class PyWebviewBackend(HostBackend):
                 except Exception as exc:  # noqa: BLE001
                     print("[PyWebviewBackend] 状态读取失败:", exc, flush=True)
             time.sleep(0.25)
-        if self._on_loaded is not None:
+        if not self._stop.is_set() and self._on_loaded is not None:
             self._on_loaded(False)
 
     def eval_js(self, script: str, callback: Callable[[object], None]) -> None:
@@ -176,7 +179,9 @@ class PyWebviewBackend(HostBackend):
         threading.Thread(target=run, daemon=True).start()
 
     def call_later(self, ms: int, fn: Callable[[], None]) -> None:
-        threading.Timer(ms / 1000.0, fn).start()
+        timer = threading.Timer(ms / 1000.0, fn)
+        timer.daemon = True
+        timer.start()
 
     def run(self) -> None:
         worker = threading.Thread(target=self._wait_ready, daemon=True)
@@ -190,6 +195,7 @@ class PyWebviewBackend(HostBackend):
         self._done.set()
 
     def quit(self) -> None:
+        self._stop.set()
         try:
             self.window.destroy()
         except Exception:  # noqa: BLE001
