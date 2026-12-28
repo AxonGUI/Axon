@@ -1,3 +1,16 @@
+## 7.2.0
+
+### Added: controller tool projection and an optional MCP adapter package
+
+- **`@tool` + `ToolRegistry`** (`axon.tools`, zero dependencies): decorate controller methods with `@tool` to expose them as tools — id, input JSON Schema, description and MCP annotations derive from the signature/type hints; groups, argument validation, sync/async calls, timeouts, cancellation, progress via `ToolCallContext`, output truncation and `ToolResult.structured`.
+- **Optional MCP package `axon-gui-mcp`** (`mcp/`, separate distribution): `tools/list` / `tools/call`, `initialize`, cancellation and progress notifications, `notifications/tools/list_changed`, JSONL audit; stdio and local HTTP (mandatory Bearer token, 127.0.0.1 by default); `dangerous=True` tools are denied by default unless `--dangerous-policy allow`.
+- **CLI**: `axon-gui-mcp --app myapp:Files --transport stdio` (`--app` accepts a controller instance, class, list, factory, or `ToolRegistry`); HTTP tokens default to `$XDG_CONFIG_HOME/axon-mcp/token` (0600) and are never printed.
+- **Boundaries**: core `axon` has no MCP dependency; the MCP package has no PySide6 dependency; the distribution is named `axon-gui-mcp` because `axon-mcp` is taken on PyPI by an unrelated project.
+
+### Verification
+
+- Local (Linux, Python 3.12): `hosts/python/tests/test_tools.py` 10/10, `mcp/tests/test_mcp.py` 11/11; `mypy --strict` (`axon.tools` and `mcp/axon_gui_mcp`), `pyright` 0 errors; CLI stdio smoke passed; existing `tests/test_*.py` all passed.
+
 ## 7.1.1
 
 ### Fixed: regeneration loop in the default Vite plugin and `axon-gui types`
